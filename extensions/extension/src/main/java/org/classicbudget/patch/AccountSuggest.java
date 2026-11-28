@@ -114,32 +114,45 @@ public final class AccountSuggest {
         } catch (RuntimeException error) { return base; }
     }
 
-    /** Account suggestion by mode (no rules). Parameter ?1 = payee name. */
+    /** Rows the original scheduler entered on this device carry its version but were not typed by the user. */
+    static final String TYPED = "t.dateEnteredFromSchedule IS NULL";
+
+    /**
+     * Account suggestion by mode (no rules). Parameter ?1 = payee name.
+     * Order: my own typed entry with this payee, then this payee's history from every device on allowed accounts.
+     * No row means no suggestion; SuggestionSource then keeps the form's current account (see keepAccount).
+     * Until 1.0.2 a middle step took "my last account with any payee", which turned a scheduled transfer
+     * into the suggestion for unrelated payees.
+     */
     static String suggestionSql() {
         try {
             String mode = mode("payee_mode");
             if (ORIGINAL.equals(mode)) return ORIGINAL_PAYEE_SQL;
-            String ok = allowed(MY_ACCOUNTS.equals(mode)), mine = mine();
+            String ok = allowed(MY_ACCOUNTS.equals(mode));
+            String mine = mine();
             return "SELECT accountId FROM ("
                 + " SELECT t.accountId, 0 AS pri, t._id AS id FROM txnTable t JOIN payeeTable p ON t.payeeId = p._id JOIN accountTable a ON a._id = t.accountId"
-                + "  WHERE p.name = ?1 AND t.deleted = 0 AND " + ok + " AND " + mine
-                + " UNION ALL SELECT t.accountId, 1, t._id FROM txnTable t JOIN accountTable a ON a._id = t.accountId"
-                + "  WHERE t.deleted = 0 AND " + ok + " AND " + mine + " AND ?1 IS NOT NULL"
-                + " UNION ALL SELECT t.accountId, 2, t._id FROM txnTable t JOIN payeeTable p ON t.payeeId = p._id JOIN accountTable a ON a._id = t.accountId"
-                + "  WHERE p.name = ?1 AND " + ok
+                + "  WHERE p.name = ?1 AND t.deleted = 0 AND " + ok + " AND " + mine + " AND " + TYPED
+                + " UNION ALL SELECT t.accountId, 1, t._id FROM txnTable t JOIN payeeTable p ON t.payeeId = p._id JOIN accountTable a ON a._id = t.accountId"
+                + "  WHERE p.name = ?1 AND t.deleted = 0 AND " + ok
                 + ") ORDER BY pri, id DESC LIMIT 1";
         } catch (RuntimeException error) { return ORIGINAL_PAYEE_SQL; }
     }
 
-    /** Default account of a new transaction. No parameters. */
+    /** True when the payee lookup should keep the current account instead of the native "no account" (-1). */
+    static boolean keepAccountWithoutSuggestion() {
+        return !ORIGINAL.equals(mode("payee_mode"));
+    }
+
+    /** Default account of a new transaction. No parameters. Scheduler-entered rows do not count as "my last account". */
     public static String defaultSql() {
         try {
             String mode = mode("default_mode");
             if (ORIGINAL.equals(mode)) return ORIGINAL_DEFAULT_SQL;
             String ok = allowed(MY_ACCOUNTS.equals(mode));
             return "SELECT accountId FROM ("
-                + " SELECT t.accountId, 0 AS pri, t._id AS id FROM txnTable t JOIN accountTable a ON a._id = t.accountId WHERE t.deleted = 0 AND " + ok + " AND " + mine()
-                + " UNION ALL SELECT t.accountId, 1, t._id FROM txnTable t JOIN accountTable a ON a._id = t.accountId WHERE t.deleted = 0 AND " + ok
+                + " SELECT t.accountId, 0 AS pri, t._id AS id FROM txnTable t JOIN accountTable a ON a._id = t.accountId WHERE t.deleted = 0 AND " + ok + " AND " + mine() + " AND " + TYPED
+                + " UNION ALL SELECT t.accountId, 1, t._id FROM txnTable t JOIN accountTable a ON a._id = t.accountId WHERE t.deleted = 0 AND " + ok + " AND " + TYPED
                 + " UNION ALL SELECT t.accountId, 2, t._id FROM txnTable t LEFT OUTER JOIN accountTable a ON t.accountId = a._id WHERE a.hidden = 0 AND t.deleted = 0"
                 + ") ORDER BY pri, id DESC LIMIT 1";
         } catch (RuntimeException error) { return ORIGINAL_DEFAULT_SQL; }

@@ -140,11 +140,11 @@ public class PlusSettingsActivity extends Activity {
         addGpsPayeeSetting(layout);
         modes(layout, "payee_mode", tr("Account after choosing a payee", "Konto po wybraniu płatnika"), new String[]{
             tr("Original: last account used with this payee, by anyone", "Oryginalnie: ostatnie konto z tym płatnikiem, ktokolwiek je wpisał"),
-            tr("Prefer my entries: last account I used with this payee", "Preferuj moje wpisy: ostatnie konto, którego ja użyłem z tym płatnikiem"),
+            tr("Prefer my entries: last account I used with this payee, otherwise the last account used with it by anyone (scheduled transactions are not my entries)", "Preferuj moje wpisy: ostatnie konto, którego ja użyłem z tym płatnikiem, a gdy go brak, ostatnie konto z tym płatnikiem (zlecenia stałe nie są moimi wpisami)"),
             tr("My entries and my accounts only: as above, and accounts outside “My accounts” are never suggested", "Moje wpisy i tylko moje konta: jak wyżej, a konta spoza listy „Moje konta” nigdy nie są podpowiadane")});
         modes(layout, "default_mode", tr("Default account of a new transaction", "Konto domyślne nowej transakcji"), new String[]{
             tr("Original: account of the last transaction in the budget", "Oryginalnie: konto ostatniej transakcji w budżecie"),
-            tr("Last account I used", "Ostatnie konto, którego ja użyłem"),
+            tr("Last account I used (scheduled transactions are skipped)", "Ostatnie konto, którego ja użyłem (bez zleceń stałych)"),
             tr("My last account, skipping accounts outside “My accounts”", "Ostatnie moje konto, z pominięciem kont spoza listy „Moje konta”")});
         // Payee rules left the overflow menu in 076 (destinations moved to the drawer); this is their entry now.
         Button rules = new Button(this); rules.setAllCaps(false);

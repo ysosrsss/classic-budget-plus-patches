@@ -39,9 +39,32 @@ public final class SuggestionSource {
                 }
             }
         }
+        // The native editor stores -1 ("no account") without checking it. In the Plus modes a payee without
+        // usable history keeps the form's current account instead; the Original mode keeps the native -1.
+        if (field == ACCOUNT && id <= 0 && AccountSuggest.keepAccountWithoutSuggestion()) {
+            long current = currentAccount(activity);
+            if (current > 0) id = current;
+        }
         // The native setters only apply suggestions when the corresponding flag is enabled.
         if (activity.b(field)) set(activity, field, appliedRule);
         return id;
+    }
+
+    /**
+     * Account currently held by the editor's FullTxnState (private field m, getter u() reads "accountId").
+     * Workaround: the stub does not expose the field, so it is read by reflection; any failure means -1.
+     */
+    static long currentAccount(TxnEntryActivity activity) {
+        try {
+            java.lang.reflect.Field stateField = TxnEntryActivity.class.getDeclaredField("m");
+            stateField.setAccessible(true);
+            Object state = stateField.get(activity);
+            if (state == null) return -1;
+            Object value = state.getClass().getMethod("u").invoke(state);
+            return value instanceof Long ? (Long) value : -1;
+        } catch (ReflectiveOperationException | RuntimeException error) {
+            return -1;
+        }
     }
 
     public static void defaultAccount(TxnEntryActivity activity) {
