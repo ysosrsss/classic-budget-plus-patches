@@ -38,6 +38,12 @@ public class PlusSettingsActivity extends Activity {
             DeviceTakeover.chooseForNewDevice(this);
             return;
         }
+        // Opened when a letter recovery was refused: only the explanation dialog.
+        if ("refused".equals(getIntent().getStringExtra("takeover"))) {
+            setContentView(new LinearLayout(this));
+            DeviceTakeover.explainRefusal(this);
+            return;
+        }
         prefs = getSharedPreferences(AccountSuggest.PREFS, 0);
         Bundle draft = getIntent().getBundleExtra(TransactionPayeeRule.DRAFT);
         if (rulesOnly() && draft != null) {

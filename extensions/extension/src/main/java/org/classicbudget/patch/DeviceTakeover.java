@@ -123,8 +123,10 @@ public final class DeviceTakeover {
 
     /**
      * Registration of a new device (core.cloud.r, before it reads the device files). A transfer chosen on
-     * the "no free place" screen replaces the retired X.ydevice with a new GUID; the original then finds
-     * that GUID and goes on as "Previously registered as device X", the same path a reinstalled phone takes.
+     * the "no free place" screen rewrites the retired X.ydevice for this phone but keeps its deviceGUID, so
+     * the letter's diff folder stays where every client already reads it. The original then finds that GUID
+     * and goes on as "Previously registered as device X", the same path a reinstalled phone takes; its import
+     * (core.backend.f) applies the diffs of every device folder, this one included, by knowledge only.
      */
     public static String registrationGuid(Context context, Object accessor, File data, File devices, String original)
         throws IOException {
@@ -161,8 +163,9 @@ public final class DeviceTakeover {
             String guid = transfer.getString("guid");
             // The Folder transport must also finish cleanup if the replacement is already visible.
             storage.replaceRegistration(target, transfer);
-            require(guid.equals(parse(storage.registrationBytes(target)).optString("deviceGUID")),
-                "TAKEOVER_REPLACE_NOT_CONFIRMED");
+            // The GUID is unchanged, so only the exact payload proves that the replacement landed.
+            require(java.util.Arrays.equals(transfer.getString("payload").getBytes(WritePolicy.UTF8),
+                storage.registrationBytes(target)), "TAKEOVER_REPLACE_NOT_CONFIRMED");
             save(state.edit().putString("guid:" + data.getPath(), guid));
             JSONArray history = new JSONArray(state.getString("history:" + data.getPath(), "[]"));
             history.put(new JSONObject().put("id", id).put("at", transfer.getLong("at"))
@@ -181,11 +184,13 @@ public final class DeviceTakeover {
                 throw new IOException("TAKEOVER_RECOVERY_REQUIRED");
             }
             save(state.edit().remove(PENDING_NEW));
-            explain(context, refusal(failure));
             if (recovery) {
+                // A toast behind the original "Woops" screen was easy to miss: explain it in a dialog.
+                showRefusal(context, refusal(failure), pending);
                 // A rejected recovery must return to the chooser, without registering a different letter.
                 throw new IOException("DEVICE_RECOVERY_REFUSED");
             }
+            explain(context, refusal(failure));
             return scoped;
         }
     }
@@ -213,10 +218,11 @@ public final class DeviceTakeover {
         }
         require(!holdsFull(peer), "TAKEOVER_DEVICE_CONTAINS_FULL");
         int version = versionOf(WritePolicy.knowledge(peer.optString("knowledge", "")), id);
+        // No diff of the letter may lie beyond its declared knowledge: the new numbering starts there.
         verifyDiffs(accessor, new File(data, oldGuid), id, version);
-        verifyPeers(accessor, storage, devices, target, id, version, now);
-        verifyFullFiles(accessor, storage, data, devices, id, version);
-        String guid = UUID.randomUUID().toString().toUpperCase(Locale.ROOT);
+        // The old GUID keeps the letter's diff folder in place, so peers that are behind and full budget
+        // files that predate the letter's last diffs still reach them. Peers and full files need no check.
+        String guid = oldGuid;
         // Same fields as a new Android registration of the original (core.cloud.r$a); the knowledge stays
         // the retired device's own: this phone claims nothing it has not imported yet.
         String name = android.os.Build.MODEL;
@@ -225,27 +231,58 @@ public final class DeviceTakeover {
             .put("YNABVersion", "Android build " + appVersion(context)).put("formatVersion", "1.2")
             .put("hasFullKnowledge", false).put("knowledgeInFullBudgetFile", JSONObject.NULL).toString();
         transfer.put("profile", profile).put("previous", new String(previous, WritePolicy.UTF8)).put("payload", payload)
-            .put("guid", guid).put("version", version).put("token", guid.replace("-", "").toLowerCase(Locale.ROOT))
+            // The token names the temporary files of this attempt; with the GUID kept it must be new.
+            .put("guid", guid).put("version", version).put("token", UUID.randomUUID().toString().replace("-", ""))
             .put("at", now).put("previousName", peer.optString("friendlyName")).put("newName", name);
     }
 
-    /** Every device file that points to a full budget must already contain the retired device's history. */
-    private static void verifyFullFiles(z accessor, TakeoverStorage storage, File data, File devices,
-                                        String id, int version) throws Exception {
-        int checked = 0;
-        for (File file : accessor.c(devices, ".ydevice")) {
-            JSONObject peer = parse(storage.registrationBytes(new File(devices, file.getName())));
-            if (!holdsFull(peer)) continue;
-            String declared = peer.isNull("knowledgeInFullBudgetFile")
-                ? peer.optString("knowledge", "") : peer.optString("knowledgeInFullBudgetFile", "");
-            require(versionOf(WritePolicy.knowledge(declared), id) >= version, "TAKEOVER_FULL_BEHIND");
-            File full = new File(new File(data, peer.getString("deviceGUID")), "Budget.yfull");
-            try (InputStream stream = accessor.b(full)) {
-                require(versionOf(fullKnowledge(stream), id) >= version, "TAKEOVER_FULL_BEHIND");
-            }
-            checked++;
+    /**
+     * Shown when a recovery is refused. The original then shows "Woops"; this dialog says why and lets the
+     * user register the next free letter instead, through the same one-time flag as "Register as X".
+     */
+    private static void showRefusal(Context context, String reason, String pending) {
+        String automatic = null;
+        try {
+            JSONObject transfer = new JSONObject(pending);
+            automatic = AUTOMATIC + ":" + transfer.getString("recoveryProfile") + ":" + transfer.getString("data");
+        } catch (Exception missing) {
+            // Without the profile only the explanation is shown.
         }
-        require(checked > 0, "TAKEOVER_FULL_MISSING");
+        android.content.Intent intent = new android.content.Intent(context, PlusSettingsActivity.class)
+            .putExtra("takeover", "refused").putExtra("takeoverReason", reason)
+            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+        if (automatic != null) intent.putExtra("takeoverAutomatic", automatic);
+        try {
+            context.startActivity(intent);
+        } catch (Exception unavailable) {
+            explain(context, reason);
+        }
+    }
+
+    /** Dialog opened by showRefusal on top of the original "Woops" screen. */
+    static void explainRefusal(Activity activity) {
+        String reason = activity.getIntent().getStringExtra("takeoverReason");
+        String automatic = activity.getIntent().getStringExtra("takeoverAutomatic");
+        AlertDialog.Builder builder = new AlertDialog.Builder(activity)
+            .setTitle(PlusLang.tr("Letter not recovered", "Nie odzyskano litery"))
+            .setMessage((reason == null ? "" : reason + "\n\n") + PlusLang.tr(
+                "Nothing was changed. Tap Try Again, open the budget and choose again, or use a new letter.",
+                "Nic nie zostało zmienione. Stuknij „Try Again”, otwórz budżet i wybierz ponownie albo użyj nowej litery."))
+            .setNegativeButton(PlusLang.tr("Close", "Zamknij"), (dialog, which) -> activity.finish())
+            .setOnCancelListener(dialog -> activity.finish());
+        if (automatic != null) {
+            String flag = automatic;
+            builder.setPositiveButton(PlusLang.tr("Use a new letter", "Użyj nowej litery"), (dialog, which) -> {
+                try {
+                    save(prefs(activity).edit().putBoolean(flag, true));
+                    explain(activity, PlusLang.tr("Open the budget again.", "Otwórz budżet ponownie."));
+                } catch (Exception unavailable) {
+                    explain(activity, PlusLang.tr("The choice could not be saved.", "Nie udało się zapisać wyboru."));
+                }
+                activity.finish();
+            });
+        }
+        builder.show();
     }
 
     private static boolean holdsFull(JSONObject device) {
@@ -760,6 +797,9 @@ public final class DeviceTakeover {
             case "TAKEOVER_DEVICE_CONTAINS_FULL":
                 return PlusLang.tr("The full budget does not safely cover this device's history.",
                     "Pełny budżet nie zabezpiecza historii tego urządzenia.");
+            case "TAKEOVER_UNPUBLISHED_PEER_DIFF":
+                return PlusLang.tr("The previous installation left changes its registration does not list.",
+                    "Poprzednia instalacja zostawiła zmiany, których nie ma w jej rejestracji.");
             case "TAKEOVER_PEER_NEEDS_SYNC":
                 return PlusLang.tr("Sync the other active devices first.", "Najpierw zsynchronizuj pozostałe aktywne urządzenia.");
             default:
