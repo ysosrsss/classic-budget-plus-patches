@@ -142,10 +142,10 @@ public final class ConflictStore {
     JSONObject records=id==null?load(activity).getJSONObject("records"):active(activity,id);if(records.length()==0)return;
     ArrayList<String> keys=new ArrayList<String>();for(Iterator<String> it=records.keys();it.hasNext();)keys.add(it.next());Collections.sort(keys);String digest=keys.toString();
     if(digest.equals(shown.get(activity)))return;shown.put(activity,digest);
-    new AlertDialog.Builder(activity).setTitle("Konflikt synchronizacji").setMessage("Zachowano różne wersje transakcji. Otwórz podgląd i sprawdź różnice.")
+    new PlusTheme.Alert(activity).setTitle("Konflikt synchronizacji").setMessage("Zachowano różne wersje transakcji. Otwórz podgląd i sprawdź różnice.")
      .setPositiveButton("Zobacz wersje",new DialogInterface.OnClickListener(){public void onClick(DialogInterface dialog,int which){activity.startActivity(new Intent(activity,ConflictReviewActivity.class));}})
      .setNegativeButton("Później",null).show();
-   }catch(Exception e){try{new AlertDialog.Builder(activity).setTitle("Zapis konfliktów wymaga sprawdzenia").setMessage("Nie można odczytać zachowanych wersji. Dane pozostawiono do sprawdzenia.").setPositiveButton("Zamknij",null).show();}catch(RuntimeException gone){/* Activity can disappear between lifecycle check and show. */}}
+   }catch(Exception e){try{new PlusTheme.Alert(activity).setTitle("Zapis konfliktów wymaga sprawdzenia").setMessage("Nie można odczytać zachowanych wersji. Dane pozostawiono do sprawdzenia.").setPositiveButton("Zamknij",null).show();}catch(RuntimeException gone){/* Activity can disappear between lifecycle check and show. */}}
   }});
  }
  public static void menu(Activity activity,Menu menu){if(menu.findItem(MENU)==null)menu.add(0,MENU,1000,"Konflikty").setShowAsAction(MenuItem.SHOW_AS_ACTION_NEVER);}

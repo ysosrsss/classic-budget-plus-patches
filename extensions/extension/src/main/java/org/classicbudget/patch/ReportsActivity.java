@@ -441,7 +441,7 @@ public final class ReportsActivity extends Activity {
         actions.add(() -> startActivity(new android.content.Intent(this, PlusSettingsActivity.class).putExtra("section", "reports")));
         labels.add(tr("Filters…", "Filtry…"));
         actions.add(() -> {
-            if (report.equals("analysis")) new AlertDialog.Builder(this).setMessage(tr("This report shows the full monthly budget; change the month above the cards.", "Ten raport pokazuje pełny budżet miesięczny; miesiąc zmienisz nad kartami.")).setPositiveButton("OK", null).show();
+            if (report.equals("analysis")) new PlusTheme.Alert(this).setMessage(tr("This report shows the full monthly budget; change the month above the cards.", "Ten raport pokazuje pełny budżet miesięczny; miesiąc zmienisz nad kartami.")).setPositiveButton("OK", null).show();
             else filterMenu();
         });
         if (report.equals("income")) {
@@ -458,13 +458,13 @@ public final class ReportsActivity extends Activity {
             prefs.edit().putBoolean("hide_amounts", hide).apply();
             render();
         });
-        new AlertDialog.Builder(this).setTitle(tr("Report options", "Opcje raportu"))
+        new PlusTheme.Alert(this).setTitle(tr("Report options", "Opcje raportu"))
             .setItems(labels.toArray(new String[0]), (dialog, which) -> actions.get(which).run()).show();
     }
 
     void exportMenu() {
         if (hide) return;
-        new AlertDialog.Builder(this).setTitle(tr("Export", "Eksport"))
+        new PlusTheme.Alert(this).setTitle(tr("Export", "Eksport"))
             .setItems(new String[]{tr("Export CSV", "Eksport CSV"), tr("Print / PDF", "Drukuj / PDF")}, (dialog, which) -> {
                 if (which == 0) exportCsv();
                 else printReport();
@@ -501,7 +501,7 @@ public final class ReportsActivity extends Activity {
         }
         labels.add(tr("Reset filters", "Resetuj filtry"));
         actions.add(() -> resetFilters());
-        new AlertDialog.Builder(this).setTitle(tr("Filters", "Filtry"))
+        new PlusTheme.Alert(this).setTitle(tr("Filters", "Filtry"))
             .setItems(labels.toArray(new String[0]), (dialog, which) -> actions.get(which).run()).show();
     }
 
@@ -551,7 +551,7 @@ public final class ReportsActivity extends Activity {
                 });
             }
         }
-        new AlertDialog.Builder(this).setTitle(tr("Table", "Tabela"))
+        new PlusTheme.Alert(this).setTitle(tr("Table", "Tabela"))
             .setItems(labels.toArray(new String[0]), (dialog, which) -> actions.get(which).run()).show();
     }
 
@@ -617,7 +617,7 @@ public final class ReportsActivity extends Activity {
         String[] span = data.span(); String now = ReportData.thisMonth();
         final List<String> months = ReportData.months(span[0], span[1].compareTo(now) > 0 ? span[1] : now); Collections.reverse(months);
         String[] labels = new String[months.size()]; for (int i = 0; i < labels.length; i++) labels[i] = label(months.get(i));
-        new AlertDialog.Builder(this).setTitle(from ? tr("From month", "Od miesiąca") : tr("To month", "Do miesiąca")).setItems(labels, new DialogInterface.OnClickListener() {
+        new PlusTheme.Alert(this).setTitle(from ? tr("From month", "Od miesiąca") : tr("To month", "Do miesiąca")).setItems(labels, new DialogInterface.OnClickListener() {
             public void onClick(DialogInterface dialog, int which) {
                 prefs.edit().putString(key(from ? "from" : "to"), months.get(which)).apply();
                 incomeScrollX = 0;
@@ -887,7 +887,7 @@ public final class ReportsActivity extends Activity {
     void chooseWho() {
         final String[] values = {"all", "me", "others"}; String[] labels = new String[3]; int checked = 0;
         for (int i = 0; i < 3; i++) { labels[i] = whoLabel(values[i]); if (values[i].equals(prefs.getString(key("who"), "all"))) checked = i; }
-        new AlertDialog.Builder(this).setTitle(tr("Last edited on", "Ostatnia edycja")).setSingleChoiceItems(labels, checked, new DialogInterface.OnClickListener() {
+        new PlusTheme.Alert(this).setTitle(tr("Last edited on", "Ostatnia edycja")).setSingleChoiceItems(labels, checked, new DialogInterface.OnClickListener() {
             public void onClick(DialogInterface d, int which) { d.dismiss(); prefs.edit().putString(key("who"), values[which]).apply(); render(); } }).show();
     }
 

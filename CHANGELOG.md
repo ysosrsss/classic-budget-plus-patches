@@ -2,6 +2,12 @@
 
 For the full feature list and the menu paths, see the [user guide](docs/USER_GUIDE.md). Build numbers below identify internal Android builds. Public Morphe bundles are published as GitHub releases.
 
+## v1.0.4-dev.1 — 29 November 2026
+
+- **Recover a device letter.** Plus keeps the previous device identifier and sync history. The opt-in recovery chooser prioritizes the same phone model and also lists other Android devices inactive for at least 60 days. Plus explains when a second YNAB installation blocks recovery and when Windows would ignore AA.
+- **Dark dialogs and OLED.** Plus dialogs set their dark colors directly. The Black (OLED) dark style covers lists, budget cards, the navigation drawer and menus.
+- **Back up Plus settings.** Export or import preferences and payee rules in Plus settings → Settings backup. Sections start collapsed. Sync credentials and device registrations stay on the phone.
+
 ## v1.0.3 — 28 November 2026
 
 - **Better account suggestions.** With the default **Account suggestions** settings, a transaction entered by a scheduled transaction on your phone counted as your own entry. After choosing a payee you had not used on this phone, Plus then suggested the account of your latest entry with any payee, for example the account of a scheduled loan instalment. Now Plus suggests your own latest account for that payee first, then the account last used with that payee by anyone, as the original app does (accounts outside **My accounts** are still skipped). When a payee has no earlier transactions, the account already in the form stays. The original app clears it in that case.

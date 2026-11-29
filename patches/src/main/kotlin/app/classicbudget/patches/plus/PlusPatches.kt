@@ -321,6 +321,14 @@ internal val displayResources = resourcePatch {
             for (popup in POPUPS) {
                 if (popup.style !in names) doc.documentElement.appendChild(popupStyle(doc, popup, POPUP_NIGHT_BACKGROUND))
             }
+            val oledTheme = doc.createElement("style")
+            oledTheme.setAttribute("name", "CbOledTheme")
+            for (popup in POPUPS) {
+                val oledPopup = Popup(popup.attribute, "${popup.style}Oled", popup.parent)
+                doc.documentElement.appendChild(popupStyle(doc, oledPopup, "#ff000000"))
+                setItem(doc, oledTheme, oledPopup.attribute, "@style/${oledPopup.style}")
+            }
+            doc.documentElement.appendChild(oledTheme)
             val keypad = dayKeypad
             if (keypad != null && KEYPAD_STYLE !in names) {
                 val copy = doc.importNode(keypad, true) as Element
@@ -423,6 +431,19 @@ val displayPatch = bytecodePatch(
             }
         }
         if (calls == 0) throw IllegalStateException("No screen transitions found")
+
+        // The drawer's ListView has a stock teal gradient. Change it at inflation only for OLED.
+        val drawer = mutableClassDefBy("Lcom/youneedabudget/ynab/app/NavigationDrawerFragment;")
+        val inflateDrawer = drawer.methods.single {
+            it.name == "a" && it.parameterTypes.joinToString("") == "Landroid/view/LayoutInflater;Landroid/view/ViewGroup;Landroid/os/Bundle;"
+        }
+        val drawerCode = inflateDrawer.implementation!!.instructions.toList()
+        val drawerLayout = drawerCode.indices.single {
+            drawerCode[it].opcode == Opcode.CONST && (drawerCode[it] as WideLiteralInstruction).wideLiteral == 0x7f040017L
+        }
+        val drawerView = (drawerLayout until drawerCode.size).first { drawerCode[it].opcode == Opcode.MOVE_RESULT_OBJECT }
+        val drawerRegister = (drawerCode[drawerView] as OneRegisterInstruction).registerA
+        inflateDrawer.addInstruction(drawerView + 1, "invoke-static {v$drawerRegister}, ${PL}Display;->navigationDrawer(Landroid/view/View;)V")
 
         // 2. Display.install(app) at the end of Application.onCreate (before its final return).
         AppOnCreateFingerprint.method.let { method ->

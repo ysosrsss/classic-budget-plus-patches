@@ -35,7 +35,7 @@ public final class ScheduledActivity extends Activity {
     String frequencyName(String raw){String[] en={"Once","Daily","Weekly","Every 2 weeks","Twice a month","Every 4 weeks","Monthly","Every 2 months","Every 3 months","Every 4 months","Every 6 months","Yearly","Every 2 years"};String[] pl={"Jednorazowo","Codziennie","Co tydzień","Co 2 tygodnie","Dwa razy w miesiącu","Co 4 tygodnie","Co miesiąc","Co 2 miesiące","Co 3 miesiące","Co 4 miesiące","Co 6 miesięcy","Co rok","Co 2 lata"};int at=Arrays.asList(ScheduledStore.FREQUENCIES).indexOf(raw);return at<0?raw:tr(en[at],pl[at]);}
     public void onBackPressed(){if(editing)list();else super.onBackPressed();}
     EditText field(LinearLayout l,String label,String value,String desc){note(l,label);EditText e=new EditText(this);e.setSingleLine(true);e.setText(value);e.setContentDescription(desc);l.addView(e);return e;}
-    void problem(Throwable e){while(e.getCause()!=null)e=e.getCause();new AlertDialog.Builder(this).setMessage(e.getMessage()==null?e.getClass().getSimpleName():e.getMessage()).setPositiveButton("OK",null).show();}
+    void problem(Throwable e){while(e.getCause()!=null)e=e.getCause();new PlusTheme.Alert(this).setMessage(e.getMessage()==null?e.getClass().getSimpleName():e.getMessage()).setPositiveButton("OK",null).show();}
     static final int TEXT = 0xFF212121, MUTED = 0xFF6E6E6E, OUT = 0xFFC44030, IN = 0xFF2E7D32, LINE = 0xFFE0E4E7, ACCENT = 0xFF14424F;
 
     /** Small outlined action like Budgeting (076): 48dp touch height, smaller pill drawn. */
@@ -107,7 +107,7 @@ public final class ScheduledActivity extends Activity {
         if(e.splitParts>0)text+=(text.isEmpty()?"":"\n")+tr("Category split: ","Podział kategorii: ")+e.splitParts+tr(" parts"," części");
         return text.isEmpty()?tr("Linked transfer","Powiązany przelew"):text;
     }
-    void details(ScheduledStore.Entry e){new AlertDialog.Builder(this).setTitle(tr("Schedule details","Szczegóły zlecenia"))
+    void details(ScheduledStore.Entry e){new PlusTheme.Alert(this).setTitle(tr("Schedule details","Szczegóły zlecenia"))
         .setMessage(e.date+" · "+frequencyName(e.frequency)+"\n"+e.accountName+"\n"+BigDecimal.valueOf(e.amount,2).toPlainString()+"\n\n"+structure(e)+"\n\n"+tr("Editing this structure is not supported yet. Its linked entries must be changed together. Edit it in the desktop app for now.","Edycja tej struktury nie jest jeszcze obsługiwana. Powiązane wpisy muszą zmieniać się razem. Na razie edytuj ją w aplikacji komputerowej."))
         .setPositiveButton(tr("Close","Zamknij"),null).show();}
     final class Pick {long id;String name;Button button;}
@@ -119,7 +119,7 @@ public final class ScheduledActivity extends Activity {
             final List<String[]> shown=new ArrayList<String[]>();final ArrayAdapter<String> adapter=new ArrayAdapter<String>(ScheduledActivity.this,android.R.layout.simple_list_item_1);list.setAdapter(adapter);
             final Runnable refresh=new Runnable(){public void run(){shown.clear();adapter.clear();for(String[] c:choices)if(SearchText.matches(c[1],filter.getText().toString())){shown.add(c);adapter.add(c[1]);}}};refresh.run();
             filter.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int c,int f){}public void onTextChanged(CharSequence s,int a,int b,int c){refresh.run();}public void afterTextChanged(Editable e){}});
-            final AlertDialog dialog=new AlertDialog.Builder(ScheduledActivity.this).setTitle(label).setView(box).setNegativeButton(tr("Cancel","Anuluj"),null).create();list.setOnItemClickListener(new AdapterView.OnItemClickListener(){public void onItemClick(AdapterView<?> a,View v,int at,long id){p.id=Long.parseLong(shown.get(at)[0]);p.name=shown.get(at)[1];p.button.setText(p.name+"  ▾");dialog.dismiss();}});dialog.show();
+            final AlertDialog dialog=new PlusTheme.Alert(ScheduledActivity.this).setTitle(label).setView(box).setNegativeButton(tr("Cancel","Anuluj"),null).create();list.setOnItemClickListener(new AdapterView.OnItemClickListener(){public void onItemClick(AdapterView<?> a,View v,int at,long id){p.id=Long.parseLong(shown.get(at)[0]);p.name=shown.get(at)[1];p.button.setText(p.name+"  ▾");dialog.dismiss();}});dialog.show();
         }});return p;
     }
     List<String[]> options(String sql){List<String[]> out=new ArrayList<String[]>();try(Cursor c=store.db.rawQuery(sql,null)){while(c.moveToNext())out.add(new String[]{c.getString(0),c.getString(1)});}return out;}
@@ -185,11 +185,11 @@ public final class ScheduledActivity extends Activity {
                 e.category=category.id;
                 structure=account.name+" · "+payee.name+"\n"+category.name;
             }
-            new AlertDialog.Builder(ScheduledActivity.this).setTitle(tr("Save definition?","Zapisać definicję?"))
+            new PlusTheme.Alert(ScheduledActivity.this).setTitle(tr("Save definition?","Zapisać definicję?"))
                 .setMessage(e.date+" · "+frequencyName(e.frequency)+"\n"+structure+"\n"+BigDecimal.valueOf(e.amount,2).toPlainString()+"\n"+e.memo)
                 .setNegativeButton(tr("Cancel","Anuluj"),null).setPositiveButton(tr("Save","Zapisz"),new DialogInterface.OnClickListener(){public void onClick(DialogInterface d,int w){try{store.save(e,false);list();}catch(Exception error){problem(error);}}}).show();
         }catch(Exception error){problem(error);}}});
-        if(old!=null)button(l,tr("Remove schedule…","Usuń zlecenie…"),"schedule-remove",new View.OnClickListener(){public void onClick(View v){new AlertDialog.Builder(ScheduledActivity.this).setTitle(tr("Remove this definition?","Usunąć tę definicję?"))
+        if(old!=null)button(l,tr("Remove schedule…","Usuń zlecenie…"),"schedule-remove",new View.OnClickListener(){public void onClick(View v){new PlusTheme.Alert(ScheduledActivity.this).setTitle(tr("Remove this definition?","Usunąć tę definicję?"))
             .setMessage(tr("Existing posted transactions stay in the budget.","Już zaksięgowane transakcje pozostaną w budżecie."))
             .setNegativeButton(tr("Cancel","Anuluj"),null).setPositiveButton(tr("Remove","Usuń"),new DialogInterface.OnClickListener(){public void onClick(DialogInterface d,int w){try{store.save(e,true);list();}catch(Exception error){problem(error);}}}).show();}});
         button(l,tr("Cancel","Anuluj"),"schedule-cancel",new View.OnClickListener(){public void onClick(View v){list();}});l.setFocusableInTouchMode(true);l.requestFocus();

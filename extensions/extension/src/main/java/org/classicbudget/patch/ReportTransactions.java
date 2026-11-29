@@ -107,7 +107,7 @@ final class ReportTransactions {
         searchRow.addView(a.chip(tr("Reset", "Resetuj"), "report-detail-reset", v -> applyFilter(new TransactionFilter())));
         layout.addView(searchRow);
         LinearLayout controls = new LinearLayout(a);
-        sortButton = a.chip("", "report-detail-sort", v -> new AlertDialog.Builder(a)
+        sortButton = a.chip("", "report-detail-sort", v -> new PlusTheme.Alert(a)
             .setTitle(tr("Sort by", "Sortowanie"))
             .setSingleChoiceItems(sortNames(), order, (dialog, which) -> {
                 order = which;
@@ -116,7 +116,7 @@ final class ReportTransactions {
             }).setNegativeButton(tr("Cancel", "Anuluj"), null).show());
         accountButton = a.chip("", "report-detail-account", v -> chooseAccount());
         payeeButton = a.chip("", "report-detail-payee", v -> choosePayee());
-        typeButton = a.chip("", "report-detail-type", v -> new AlertDialog.Builder(a)
+        typeButton = a.chip("", "report-detail-type", v -> new PlusTheme.Alert(a)
             .setTitle(tr("Amount type", "Rodzaj kwoty"))
             .setSingleChoiceItems(typeNames(), sign, (dialog, which) -> {
                 sign = which;
@@ -182,7 +182,7 @@ final class ReportTransactions {
         int height = Math.min(a.px(600), Math.max(a.px(180), a.getResources().getDisplayMetrics().heightPixels - a.px(200)));
         FrameLayout frame = new FrameLayout(a);
         frame.addView(layout, new FrameLayout.LayoutParams(-1, height));
-        AlertDialog dialog = new AlertDialog.Builder(a).setTitle(title).setView(frame)
+        AlertDialog dialog = new PlusTheme.Alert(a).setTitle(title).setView(frame)
             .setPositiveButton(tr("Close", "Zamknij"), null).create();
         dialog.setOnShowListener(d -> {
             search.clearFocus();
@@ -204,7 +204,7 @@ final class ReportTransactions {
             names[i + 1] = accounts.get(keys.get(i));
             if (keys.get(i) != null && keys.get(i).equals(account)) selected = i + 1;
         }
-        new AlertDialog.Builder(a).setTitle(tr("Account", "Konto")).setSingleChoiceItems(names, selected, (dialog, which) -> {
+        new PlusTheme.Alert(a).setTitle(tr("Account", "Konto")).setSingleChoiceItems(names, selected, (dialog, which) -> {
             account = which == 0 ? null : keys.get(which - 1);
             dialog.dismiss();
             refresh();
@@ -366,7 +366,7 @@ final class ReportTransactions {
             public void afterTextChanged(Editable value) { }
         });
         update.run();
-        AlertDialog dialog = new AlertDialog.Builder(a).setTitle(tr("Payee", "Płatnik")).setView(layout)
+        AlertDialog dialog = new PlusTheme.Alert(a).setTitle(tr("Payee", "Płatnik")).setView(layout)
             .setNegativeButton(tr("Cancel", "Anuluj"), null).create();
         list.setOnItemClickListener((parent, view, position, id) -> {
             payee = keys.get(position);

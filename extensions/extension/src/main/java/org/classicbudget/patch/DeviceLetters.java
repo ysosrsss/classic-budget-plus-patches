@@ -67,6 +67,7 @@ public final class DeviceLetters {
                 "Wszystkie 26 liter urządzeń (A–Z) tego budżetu są zajęte. YNAB 4 na Windows nie widzi 27. urządzenia, "
                     + "więc ten telefon nie został zarejestrowany. Zobacz Ustawienia Plus → Urządzenia.");
             boolean offered = context != null && DeviceTakeover.offerForNewDevice(context, accessor, data, devices);
+            if (!offered && context != null) offered = DeviceTakeover.showRegistrationNotice(context, null, null);
             // Android 12+ cuts toasts to two lines: the toast is short, Plus settings has the full text.
             if (!offered) tell(PlusLang.tr("No free device letter (A–Z): this phone was not registered. See Plus settings → Devices.",
                 "Brak wolnej litery urządzenia (A–Z): telefon nie został zarejestrowany. Zobacz Ustawienia Plus → Urządzenia."));
