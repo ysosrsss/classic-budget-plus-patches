@@ -5,7 +5,7 @@ For the full feature list and the menu paths, see the [user guide](docs/USER_GUI
 ## v1.0.4-dev.1 — 29 November 2026
 
 - **Recover a device letter.** Plus keeps the previous device identifier and sync history. The opt-in recovery chooser prioritizes the same phone model and also lists other Android devices inactive for at least 60 days. Plus explains when a second YNAB installation blocks recovery and when Windows would ignore AA.
-- **Dark dialogs and OLED.** Plus dialogs set their dark colors directly. The Black (OLED) dark style covers lists, budget cards, the navigation drawer and menus.
+- **Dark dialogs and OLED.** Plus dialogs set their dark colors directly and give unselected radio buttons a clearer outline. The Black (OLED) dark style covers lists, budget cards, the navigation drawer and menus.
 - **Back up Plus settings.** Export or import preferences and payee rules in Plus settings → Settings backup. Sections start collapsed. Sync credentials and device registrations stay on the phone.
 
 ## v1.0.3 — 28 November 2026

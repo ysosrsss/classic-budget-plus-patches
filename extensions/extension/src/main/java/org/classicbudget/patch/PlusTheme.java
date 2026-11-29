@@ -4,7 +4,11 @@ import android.app.AlertDialog;
 import android.content.Context;
 import android.content.res.ColorStateList;
 import android.content.res.Configuration;
+import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.ColorFilter;
+import android.graphics.Paint;
+import android.graphics.PixelFormat;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
@@ -15,6 +19,7 @@ import android.os.Build;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
+import android.widget.RadioButton;
 import android.widget.TextView;
 
 /** Explicit backgrounds and foregrounds for Plus windows, including on OEM versions of force dark. */
@@ -104,6 +109,14 @@ final class PlusTheme {
             }
             ColorStateList hints = label.getHintTextColors();
             if (hints != null && lightness(hints.getDefaultColor()) < 145) label.setHintTextColor(0xffaaaaaa);
+            if (label instanceof RadioButton) {
+                RadioButton radio = (RadioButton) label;
+                Drawable icon = radio.getButtonDrawable();
+                if (!(icon instanceof VisibleRadio)) {
+                    float density = radio.getResources().getDisplayMetrics().density;
+                    radio.setButtonDrawable(new VisibleRadio(density, icon == null ? 0 : icon.getIntrinsicWidth()));
+                }
+            }
         }
         if (view instanceof ViewGroup) {
             ViewGroup group = (ViewGroup) view;
@@ -156,5 +169,55 @@ final class PlusTheme {
 
     private static int lighten(int color) {
         return Color.rgb((510 + Color.red(color)) / 3, (510 + Color.green(color)) / 3, (510 + Color.blue(color)) / 3);
+    }
+
+    /** The stock Holo off mark has a translucent outline, even when the label is on a dark panel. */
+    private static final class VisibleRadio extends Drawable {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final float density;
+        private final int size;
+        private boolean checked;
+        private boolean enabled = true;
+        private int alpha = 255;
+
+        VisibleRadio(float density, int originalWidth) {
+            this.density = density;
+            size = Math.max(originalWidth, Math.round(24 * density));
+        }
+
+        @Override public void draw(Canvas canvas) {
+            float x = getBounds().exactCenterX();
+            float y = getBounds().exactCenterY();
+            paint.setColor(!enabled ? 0xff77828a : checked ? 0xff83d5e3 : 0xffbcc7cf);
+            paint.setAlpha(alpha);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(2 * density);
+            canvas.drawCircle(x, y, 8 * density, paint);
+            if (checked) {
+                paint.setStyle(Paint.Style.FILL);
+                canvas.drawCircle(x, y, 4 * density, paint);
+            }
+        }
+
+        @Override public int getIntrinsicWidth() { return size; }
+        @Override public int getIntrinsicHeight() { return size; }
+        @Override public boolean isStateful() { return true; }
+        @Override public void setAlpha(int alpha) { this.alpha = alpha; invalidateSelf(); }
+        @Override public void setColorFilter(ColorFilter filter) { paint.setColorFilter(filter); invalidateSelf(); }
+        @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
+
+        @Override protected boolean onStateChange(int[] state) {
+            boolean newChecked = false;
+            boolean newEnabled = false;
+            for (int item : state) {
+                if (item == android.R.attr.state_checked) newChecked = true;
+                if (item == android.R.attr.state_enabled) newEnabled = true;
+            }
+            if (checked == newChecked && enabled == newEnabled) return false;
+            checked = newChecked;
+            enabled = newEnabled;
+            invalidateSelf();
+            return true;
+        }
     }
 }
