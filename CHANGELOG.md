@@ -2,6 +2,10 @@
 
 For the full feature list and the menu paths, see the [user guide](docs/USER_GUIDE.md). Build numbers below identify internal Android builds. Public Morphe bundles are published as GitHub releases.
 
+## v1.0.4-dev.2 — 30 November 2026
+
+- **Confirm a recently used device letter.** When a phone of the same model may still be using the letter, Plus shows when its registration last changed and asks you to choose between a new letter and recovery. Use a new letter if the previous installation may still sync. Plus checks the registration again before committing the recovery.
+
 ## v1.0.4-dev.1 — 29 November 2026
 
 - **Recover a device letter.** Plus keeps the previous device identifier and sync history. The opt-in recovery chooser prioritizes the same phone model and also lists other Android devices inactive for at least 60 days. Plus explains when a second YNAB installation blocks recovery and when Windows would ignore AA.

@@ -222,6 +222,10 @@ public final class DeviceTakeover {
                 "TAKEOVER_REGISTRATION_CHANGED");
             if (transfer.optBoolean("retiredOnly") || !sameAndroidModel(peer)) {
                 require(retired(modified, now), "TAKEOVER_ACTIVE_DEVICE");
+            } else if (!retired(modified, now)) {
+                // Confirm the same registration date the user saw, before pinning a replacement.
+                require(transfer.optLong("confirmedModified", Long.MIN_VALUE) == modified,
+                    "TAKEOVER_RECENT_CONFIRMATION_REQUIRED");
             }
             for (File file : accessor.c(devices, ".ydevice")) {
                 JSONObject registered = parse(storage.registrationBytes(new File(devices, file.getName())));
@@ -446,15 +450,12 @@ public final class DeviceTakeover {
             String next = recovery ? offer.getString("next") : null;
             JSONArray candidates = offer.getJSONArray("candidates");
             String[] labels = new String[candidates.length()];
-            java.text.DateFormat date = java.text.DateFormat.getDateInstance();
             for (int index = 0; index < candidates.length(); index++) {
                 JSONObject candidate = candidates.getJSONObject(index);
                 String name = candidate.optString("name");
                 String device = name.isEmpty() ? candidate.getString("id") : name + " (" + candidate.getString("id") + ")";
                 long modified = candidate.getLong("modified");
-                labels[index] = device + "\n" + (modified > 0
-                    ? PlusLang.tr("last change: ", "ostatnia zmiana: ") + date.format(new java.util.Date(modified))
-                    : PlusLang.tr("Last change unknown", "Brak daty ostatniej zmiany"));
+                labels[index] = device + "\n" + lastChange(modified);
                 if (recovery && candidate.optBoolean("retiredOnly")) {
                     labels[index] += " · " + PlusLang.tr("older phone", "starszy telefon");
                 }
@@ -476,17 +477,7 @@ public final class DeviceTakeover {
                 .setOnCancelListener(dialog -> activity.finish());
             if (recovery) builder.setPositiveButton(
                 PlusLang.tr("Register as " + next, "Zarejestruj jako " + next),
-                (choice, which) -> {
-                    try {
-                        SharedPreferences state = prefs(activity);
-                        require(offer.toString().equals(state.getString(OFFER, "")), "TAKEOVER_OFFER_CHANGED");
-                        save(state.edit().putBoolean(offer.getString("automatic"), true).remove(OFFER));
-                        explain(activity, PlusLang.tr("Open the budget again.", "Otwórz budżet ponownie."));
-                    } catch (Exception unavailable) {
-                        explain(activity, PlusLang.tr("The choice could not be saved.", "Nie udało się zapisać wyboru."));
-                    }
-                    activity.finish();
-                });
+                (choice, which) -> useNewLetter(activity, offer));
             AlertDialog dialog = builder.create();
             TextView introduction = new TextView(activity);
             introduction.setTextAppearance(activity, android.R.style.TextAppearance_Medium);
@@ -509,10 +500,20 @@ public final class DeviceTakeover {
         }
     }
 
+    private static String lastChange(long modified) {
+        if (modified <= 0) return PlusLang.tr("Last change unknown", "Brak daty ostatniej zmiany");
+        java.text.DateFormat date = java.text.DateFormat.getDateInstance();
+        return PlusLang.tr("last change: ", "ostatnia zmiana: ") + date.format(new java.util.Date(modified));
+    }
+
     private static void confirmNew(Activity activity, JSONObject offer, JSONObject candidate, String label) {
         String device = label.split("\n")[0];
         String letter = candidate.optString("id");
         boolean recovery = offer.has("recoveryProfile");
+        boolean warn = recovery && !candidate.optBoolean("retiredOnly")
+            && !retired(candidate.optLong("modified"), System.currentTimeMillis());
+        String accept = recovery ? PlusLang.tr("Recover " + letter, "Odzyskaj " + letter)
+            : PlusLang.tr("Take over " + letter, "Przejmij " + letter);
         new PlusTheme.Alert(activity)
             .setTitle(recovery
                 ? PlusLang.tr("Recover letter " + letter + "?", "Odzyskać literę " + letter + "?")
@@ -535,24 +536,67 @@ public final class DeviceTakeover {
                     + "Po ponownym otwarciu budżetu Plus sprawdzi synchronizację przed przejęciem litery."))
             .setNegativeButton(PlusLang.tr("Back", "Wróć"), (dialog, which) -> chooseForNewDevice(activity))
             .setOnCancelListener(dialog -> chooseForNewDevice(activity))
-            .setPositiveButton(recovery ? PlusLang.tr("Recover " + letter, "Odzyskaj " + letter)
-                : PlusLang.tr("Take over " + letter, "Przejmij " + letter), (dialog, which) -> {
-                try {
-                    SharedPreferences state = prefs(activity);
-                    require(offer.toString().equals(state.getString(OFFER, "")) && !state.contains(PENDING_NEW),
-                        "TAKEOVER_OFFER_CHANGED");
-                    JSONObject request = new JSONObject().put("data", offer.getString("data")).put("id", candidate.getString("id"))
-                        .put("oldGuid", candidate.getString("guid"));
-                    if (recovery) request.put("recoveryProfile", offer.getString("recoveryProfile"))
-                        .put("sourceHash", candidate.getString("sourceHash"))
-                        .put("retiredOnly", candidate.optBoolean("retiredOnly"));
-                    save(state.edit().putString(PENDING_NEW, request.toString()).remove(OFFER));
-                    explain(activity, PlusLang.tr("Open the budget again.", "Otwórz budżet ponownie."));
-                } catch (Exception unavailable) {
-                    explain(activity, PlusLang.tr("The choice could not be saved.", "Nie udało się zapisać wyboru."));
-                }
-                activity.finish();
+            .setPositiveButton(warn ? PlusLang.tr("Continue", "Dalej") : accept, (dialog, which) -> {
+                if (warn) confirmRecent(activity, offer, candidate, label);
+                else queueNewRecovery(activity, offer, candidate, false);
             }).show();
+    }
+
+    private static void confirmRecent(Activity activity, JSONObject offer, JSONObject candidate, String label) {
+        String letter = candidate.optString("id");
+        String next = offer.optString("next");
+        new PlusTheme.Alert(activity)
+            .setTitle(PlusLang.tr("This may be an active phone", "To może być aktywny telefon"))
+            .setMessage(label + "\n\n" + PlusLang.tr(
+                "Another phone of this model may still use this letter. Two installations using the same letter can overwrite changes. "
+                    + "Choose a new letter if the previous installation might still sync. Recover only if you know it will never sync this budget again.",
+                "Inny telefon tego samego modelu może nadal używać tej litery. Dwie instalacje z tą samą literą mogą nadpisywać zmiany. "
+                    + "Wybierz nową literę, jeśli poprzednia instalacja może się jeszcze synchronizować. Odzyskaj literę tylko wtedy, "
+                    + "gdy masz pewność, że poprzednia instalacja już nigdy nie zsynchronizuje tego budżetu."))
+            .setNeutralButton(PlusLang.tr("Back", "Wróć"), (dialog, which) -> confirmNew(activity, offer, candidate, label))
+            .setOnCancelListener(dialog -> confirmNew(activity, offer, candidate, label))
+            .setNegativeButton(PlusLang.tr("Recover " + letter, "Odzyskaj " + letter),
+                (dialog, which) -> queueNewRecovery(activity, offer, candidate, true))
+            .setPositiveButton(PlusLang.tr("Register as " + next, "Zarejestruj jako " + next),
+                (dialog, which) -> useNewLetter(activity, offer))
+            .show();
+    }
+
+    private static SharedPreferences choiceState(Activity activity, JSONObject offer) throws IOException {
+        SharedPreferences state = prefs(activity);
+        require(offer.toString().equals(state.getString(OFFER, "")) && !state.contains(PENDING_NEW),
+            "TAKEOVER_OFFER_CHANGED");
+        return state;
+    }
+
+    private static void useNewLetter(Activity activity, JSONObject offer) {
+        try {
+            SharedPreferences state = choiceState(activity, offer);
+            save(state.edit().putBoolean(offer.getString("automatic"), true).remove(OFFER));
+            explain(activity, PlusLang.tr("Open the budget again.", "Otwórz budżet ponownie."));
+        } catch (Exception unavailable) {
+            explain(activity, PlusLang.tr("The choice could not be saved.", "Nie udało się zapisać wyboru."));
+        }
+        activity.finish();
+    }
+
+    private static void queueNewRecovery(Activity activity, JSONObject offer, JSONObject candidate, boolean confirmedRecent) {
+        try {
+            SharedPreferences state = choiceState(activity, offer);
+            JSONObject request = new JSONObject().put("data", offer.getString("data")).put("id", candidate.getString("id"))
+                .put("oldGuid", candidate.getString("guid"));
+            if (offer.has("recoveryProfile")) {
+                request.put("recoveryProfile", offer.getString("recoveryProfile"))
+                    .put("sourceHash", candidate.getString("sourceHash"))
+                    .put("retiredOnly", candidate.optBoolean("retiredOnly"));
+                if (confirmedRecent) request.put("confirmedModified", candidate.getLong("modified"));
+            }
+            save(state.edit().putString(PENDING_NEW, request.toString()).remove(OFFER));
+            explain(activity, PlusLang.tr("Open the budget again.", "Otwórz budżet ponownie."));
+        } catch (Exception unavailable) {
+            explain(activity, PlusLang.tr("The choice could not be saved.", "Nie udało się zapisać wyboru."));
+        }
+        activity.finish();
     }
 
     static void choose(Activity activity, String budget, String self, Set<String> ids) {
@@ -867,6 +911,9 @@ public final class DeviceTakeover {
         switch (diagnostic(failure)) {
             case "TAKEOVER_ACTIVE_DEVICE":
                 return PlusLang.tr("The device was active in the last 60 days.", "Urządzenie było aktywne w ostatnich 60 dniach.");
+            case "TAKEOVER_RECENT_CONFIRMATION_REQUIRED":
+                return PlusLang.tr("Recent activity on this letter requires another confirmation. Check whether the previous installation still syncs.",
+                    "Niedawna aktywność tej litery wymaga ponownego potwierdzenia. Sprawdź, czy poprzednia instalacja nadal się synchronizuje.");
             case "TAKEOVER_PENDING_EXPORT":
                 return PlusLang.tr("Send the pending budget changes first.", "Najpierw wyślij oczekujące zmiany budżetu.");
             case "TAKEOVER_FULL_BEHIND":

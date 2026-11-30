@@ -64,7 +64,7 @@ Open **Plus → Reports**. Use the filters at the top to choose dates and, where
 - To switch Dropbox folders after setup, use **Plus settings → Budget and sync → Dropbox folder**. Send any pending changes first. YNAB Plus reloads the selected location and keeps the Dropbox sign-in.
 - For a fallback, enable **Sync: Koofr, WebDAV and Syncthing folder** in Morphe. In the app, **Koofr** and **Other WebDAV** use server connections. **Folder (Syncthing)** selects a directory on your phone and Syncthing handles copying it. Use **Change sync method** for the switch and make sure the current connection has sent its changes. Try the full round trip with Windows on a separate budget copy before using a new provider for daily work.
 - **Sync status** shows pending changes and conflicts. Open **Diagnostics** to capture a short recording or export the app log. Review logs before sharing them.
-- **Devices** shows letters in use and the remaining slots. The optional **Recover a device letter (advanced)** patch is for people who need to reuse an old slot during registration.
+- **Devices** shows letters in use and the remaining slots. The optional **Recover a device letter (advanced)** patch lets you reuse a previous letter during registration. If the same-model registration changed in the last 60 days or has an unknown date, Plus asks for an extra confirmation. Choose the new letter if the previous installation may still sync this budget.
 
 [Example of a typed Dropbox path](screenshots/dropbox-folder.png)
 
