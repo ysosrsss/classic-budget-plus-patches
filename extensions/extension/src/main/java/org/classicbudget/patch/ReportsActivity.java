@@ -119,7 +119,7 @@ public final class ReportsActivity extends Activity {
     void pinHeader(View container, View header) {
         stickyContainer = container;
         stickyHeader = header;
-        header.setBackgroundColor(Color.rgb(243, 247, 249));
+        header.setBackgroundColor(PlusTheme.isNight(this) ? PlusTheme.darkSurface(this) : Color.rgb(243, 247, 249));
         if (android.os.Build.VERSION.SDK_INT >= 21) header.setElevation(px(8));
         container.addOnLayoutChangeListener((view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> updateStickyHeader());
         header.post(() -> updateStickyHeader());
@@ -308,7 +308,7 @@ public final class ReportsActivity extends Activity {
                 selected = button;
                 button.setTypeface(null, android.graphics.Typeface.BOLD);
                 button.setSelected(true);
-            } else button.setTextColor(MUTED);
+            } else button.setTextColor(readable(MUTED));
             tabs.addView(button, new LinearLayout.LayoutParams(-2, px(48)));
         }
         final Button active = selected;
@@ -1019,7 +1019,22 @@ public final class ReportsActivity extends Activity {
         if (!hide) root.addView(text(tr("Change since ", "Zmiana od ") + label(first.month) + ": " + money.format((last.net() - first.net()) / 100.0), 13, MUTED));
     }
 
-    TextView text(String s, int size, int color) { TextView t = new TextView(this); t.setText(s); t.setTextSize(size); t.setTextColor(color); return t; }
+    TextView text(String s, int size, int color) { TextView t = new TextView(this); t.setText(s); t.setTextSize(size); t.setTextColor(readable(color)); return t; }
+
+    int readable(int color) {
+        if (PlusTheme.isNight(this)) {
+            if (color == TEXT) return 0xfff0f3f5;
+            if (color == MUTED) return 0xffb6c0c6;
+            if (color == ACCENT) return 0xffb4dce9;
+            if (color == SPEND) return 0xffffa294;
+            if (color == INCOME) return 0xff9fdfad;
+        } else {
+            if (color == MUTED) return 0xff636b6f;
+            if (color == SPEND) return 0xffad4835;
+            if (color == INCOME) return 0xff306f43;
+        }
+        return color;
+    }
     Button chip(String s, String desc, View.OnClickListener listener) {
         Button button = new Button(this);
         button.setText(s);
@@ -1031,11 +1046,12 @@ public final class ReportsActivity extends Activity {
         button.setMinimumHeight(px(48));
         button.setPadding(px(8), px(5), px(8), px(5));
         android.graphics.drawable.StateListDrawable background = new android.graphics.drawable.StateListDrawable();
-        background.addState(new int[]{android.R.attr.state_pressed}, controlBackground(Color.rgb(218, 231, 237)));
-        background.addState(new int[]{}, controlBackground(Color.rgb(239, 245, 247)));
+        boolean night = PlusTheme.isNight(this);
+        background.addState(new int[]{android.R.attr.state_pressed}, controlBackground(night ? 0xff213d47 : 0xffdae7ed));
+        background.addState(new int[]{}, controlBackground(night ? PlusTheme.darkSurface(this) : 0xffeff5f7));
         button.setBackground(background);
         button.setTextColor(new android.content.res.ColorStateList(new int[][]{new int[]{-android.R.attr.state_enabled}, new int[]{}},
-            new int[]{MUTED, ACCENT}));
+            new int[]{readable(MUTED), readable(ACCENT)}));
         button.setContentDescription(desc);
         button.setOnClickListener(listener);
         return button;
@@ -1045,7 +1061,7 @@ public final class ReportsActivity extends Activity {
         android.graphics.drawable.GradientDrawable background = new android.graphics.drawable.GradientDrawable();
         background.setColor(color);
         background.setCornerRadius(px(9));
-        background.setStroke(px(1), Color.rgb(217, 229, 234));
+        background.setStroke(px(1), PlusTheme.isNight(this) ? 0xff526068 : 0xffd9e5ea);
         return background;
     }
     View legend(String a, int ca, String b, int cb) { LinearLayout l = new LinearLayout(this); l.addView(text(a, 13, ca)); l.addView(text(b, 13, cb)); return l; }

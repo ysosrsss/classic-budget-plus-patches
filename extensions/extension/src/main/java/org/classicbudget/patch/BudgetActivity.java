@@ -30,6 +30,7 @@ public final class BudgetActivity extends Activity {
     BudgetStore store; String month; LinearLayout root; List<BudgetStore.Row> rows = new ArrayList<BudgetStore.Row>();
     private BudgetGoals goals;
     private BudgetCellActions cellActions;
+    private Locale amountLocale = Locale.getDefault();
     static final int TEXT = Color.rgb(33, 33, 33), MUTED = Color.rgb(110, 110, 110), SPEND = Color.rgb(196, 64, 48);
 
     static String tr(String en, String pl) { return PlusLang.tr(en, pl); }
@@ -53,6 +54,11 @@ public final class BudgetActivity extends Activity {
         page.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
         setContentView(page);
         try { store = BudgetStore.open(this); } catch (Exception e) { message(e.getMessage()); return; }
+        String currencyLanguage = store.value("curLocaleLang");
+        String currencyCountry = store.value("curLocaleCountry");
+        if (currencyLanguage != null && !currencyLanguage.isEmpty()) {
+            amountLocale = new Locale(currencyLanguage, currencyCountry == null ? "" : currencyCountry);
+        }
         goals = new BudgetGoals(this);
         cellActions = new BudgetCellActions(this, goals);
         render();
@@ -203,8 +209,8 @@ public final class BudgetActivity extends Activity {
     /** Amount as shown on the budget screen: "•••" while hidden. */
     String shown(long cents) { return hideAmounts ? "•••" : cash(cents); }
 
-    static String cash(long cents) {
-        NumberFormat f = NumberFormat.getNumberInstance(Locale.getDefault());
+    private String cash(long cents) {
+        NumberFormat f = NumberFormat.getNumberInstance(amountLocale);
         f.setMinimumFractionDigits(2); f.setMaximumFractionDigits(2);
         return f.format(BigDecimal.valueOf(cents, 2));
     }
@@ -212,7 +218,7 @@ public final class BudgetActivity extends Activity {
     String monthLabel(String key) {
         Calendar c = Calendar.getInstance();
         c.set(Integer.parseInt(key.substring(0, 4)), Integer.parseInt(key.substring(5, 7)) - 1, 1);
-        return new java.text.SimpleDateFormat("LLLL yyyy", Locale.getDefault()).format(c.getTime());
+        return new java.text.SimpleDateFormat("LLLL yyyy", PlusLang.textLocale()).format(c.getTime());
     }
 
     static final int LINE = Color.rgb(224, 228, 231), GROUP_BG = Color.rgb(242, 245, 247), CELL_BG = Color.rgb(238, 243, 246);
@@ -284,7 +290,7 @@ public final class BudgetActivity extends Activity {
     String monthShort(String key) {
         Calendar c = Calendar.getInstance();
         c.set(Integer.parseInt(key.substring(0, 4)), Integer.parseInt(key.substring(5, 7)) - 1, 1);
-        return new java.text.SimpleDateFormat("LLL", Locale.getDefault()).format(c.getTime());
+        return new java.text.SimpleDateFormat("LLL", PlusLang.textLocale()).format(c.getTime());
     }
 
     void render() {
@@ -475,9 +481,14 @@ public final class BudgetActivity extends Activity {
 
     void quick() {
         String[] names = {tr("Budgeted last month", "Budżet z poprzedniego miesiąca"), tr("Spent last month", "Wydatki z poprzedniego miesiąca"),
-            tr("Average budgeted (3 months)", "Średni budżet (3 miesiące)"), tr("Average spent (3 months)", "Średnie wydatki (3 miesiące)")};
+            tr("Average budgeted (3 months)", "Średni budżet (3 miesiące)"), tr("Average spent (up to 3 months)", "Średnie wydatki (do 3 miesięcy)"),
+            tr("Average spent (up to 12 months)", "Średnie wydatki (do 12 miesięcy)"),
+            tr("Scheduled outflows this month", "Zaplanowane wypływy w tym miesiącu"),
+            tr("Balance to zero for empty cells", "Saldo do zera w pustych komórkach")};
+        int[] modes = {BudgetStore.BUDGETED_LAST_MONTH, BudgetStore.SPENT_LAST_MONTH, BudgetStore.AVERAGE_BUDGETED,
+            BudgetStore.AVERAGE_SPENT, BudgetStore.AVERAGE_SPENT_YEAR, BudgetStore.SCHEDULED_OUTFLOWS, BudgetStore.EMPTY_BALANCE_ZERO};
         new PlusTheme.Alert(this).setTitle(tr("Fill empty budget cells", "Uzupełnij puste kwoty budżetu"))
-            .setItems(names, (d, which) -> confirm(which)).show();
+            .setItems(names, (d, which) -> confirm(modes[which])).show();
     }
 
     String exclusionKey(int mode) {

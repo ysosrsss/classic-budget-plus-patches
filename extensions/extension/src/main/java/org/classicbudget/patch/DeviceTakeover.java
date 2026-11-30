@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.ContentValues;
 import android.content.Context;
+import android.content.Intent;
 import android.content.SharedPreferences;
 import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
@@ -122,13 +123,13 @@ public final class DeviceTakeover {
         return modified > 0 && modified <= now - MIN_AGE;
     }
 
-    static boolean offerEarlyRecovery(Context context, Object accessor, File data, File devices, String next) {
+    static Intent offerEarlyRecovery(Context context, Object accessor, File data, File devices, String next) {
         try {
-            if (!earlyRecoveryEnabled() || !earlyRecoveryTransportAvailable(data)) return false;
-            return offerForNewDevice(context, (z) accessor, data, devices, next);
+            if (!earlyRecoveryEnabled() || !earlyRecoveryTransportAvailable(data)) return null;
+            return registrationOffer(context, (z) accessor, data, devices, next);
         } catch (Exception unavailable) {
             Log.w("ClassicBudgetPlus", "DEVICE_RECOVERY_OFFER_FAILED " + diagnostic(unavailable));
-            return false;
+            return null;
         }
     }
 
@@ -181,9 +182,13 @@ public final class DeviceTakeover {
             JSONArray history = new JSONArray(state.getString("history:" + data.getPath(), "[]"));
             history.put(new JSONObject().put("id", id).put("at", transfer.getLong("at"))
                 .put("previousName", transfer.getString("previousName")).put("newName", transfer.getString("newName")));
-            save(state.edit().putString("history:" + data.getPath(), history.toString()).remove(PENDING_NEW).remove(OFFER));
+            SharedPreferences.Editor complete = state.edit().putString("history:" + data.getPath(), history.toString())
+                .remove(PENDING_NEW).remove(OFFER);
+            String attempt = transfer.optString("openAttempt");
+            if (!attempt.isEmpty()) complete.putString(DeviceRegistrationUi.confirmationKey(attempt), id);
+            save(complete);
             Log.i("ClassicBudgetPlus", "DEVICE_TAKEOVER_NEW_CONFIRMED " + id);
-            explain(context, PlusLang.tr("Device place transferred.", "Miejsce urządzenia zostało przejęte."));
+            if (attempt.isEmpty()) explain(context, PlusLang.tr("Device place transferred.", "Miejsce urządzenia zostało przejęte."));
             return guid;
         } catch (Exception failure) {
             Log.w("ClassicBudgetPlus", "DEVICE_TAKEOVER_NEW_STOPPED " + failure.getClass().getSimpleName()
@@ -197,7 +202,13 @@ public final class DeviceTakeover {
             save(state.edit().remove(PENDING_NEW));
             if (recovery) {
                 // A toast behind the original "Woops" screen was easy to miss: explain it in a dialog.
-                showRefusal(context, refusal(failure), pending);
+                Intent notice = refusalNotice(context, refusal(failure), pending);
+                try {
+                    if (!new JSONObject(pending).optString("openAttempt").isEmpty()) {
+                        throw new DeviceRegistrationUi.ChoiceRequired(notice);
+                    }
+                } catch (org.json.JSONException invalid) { /* Existing fallback opens the explanation. */ }
+                showNotice(context, notice);
                 // A rejected recovery must return to the chooser, without registering a different letter.
                 throw new IOException("DEVICE_RECOVERY_REFUSED");
             }
@@ -258,7 +269,7 @@ public final class DeviceTakeover {
      * Shown when a recovery is refused. The original then shows "Woops"; this dialog says why and lets the
      * user register the next free letter instead, through the same one-time flag as "Register as X".
      */
-    private static void showRefusal(Context context, String reason, String pending) {
+    private static Intent refusalNotice(Context context, String reason, String pending) {
         String automatic = null;
         try {
             JSONObject transfer = new JSONObject(pending);
@@ -266,14 +277,20 @@ public final class DeviceTakeover {
         } catch (Exception missing) {
             // Without the profile only the explanation is shown.
         }
-        android.content.Intent intent = new android.content.Intent(context, PlusSettingsActivity.class)
-            .putExtra("takeover", "refused").putExtra("takeoverReason", reason)
-            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+        Intent intent = new Intent(context, PlusSettingsActivity.class)
+            .putExtra("takeover", "refused").putExtra("takeoverReason", reason);
         if (automatic != null) intent.putExtra("takeoverAutomatic", automatic);
+        return intent;
+    }
+
+    private static boolean showNotice(Context context, Intent intent) {
         try {
-            context.startActivity(intent);
+            context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            return true;
         } catch (Exception unavailable) {
-            explain(context, reason);
+            String reason = intent.getStringExtra("takeoverReason");
+            if (reason != null && !reason.isEmpty()) explain(context, reason);
+            return false;
         }
     }
 
@@ -284,15 +301,16 @@ public final class DeviceTakeover {
         AlertDialog.Builder builder = new PlusTheme.Alert(activity)
             .setTitle(PlusLang.tr("Letter not recovered", "Nie odzyskano litery"))
             .setMessage((reason == null ? "" : reason + "\n\n") + PlusLang.tr(
-                "Nothing was changed. Tap Try Again, open the budget and choose again, or use a new letter.",
-                "Nic nie zostało zmienione. Stuknij „Try Again”, otwórz budżet i wybierz ponownie albo użyj nowej litery."))
-            .setNegativeButton(PlusLang.tr("Close", "Zamknij"), (dialog, which) -> activity.finish())
-            .setOnCancelListener(dialog -> activity.finish());
+                "Nothing was changed. Open the budget to choose again, or use a new letter.",
+                "Nic nie zostało zmienione. Otwórz budżet, aby wybrać ponownie, albo użyj nowej litery."))
+            .setNegativeButton(PlusLang.tr("Close", "Zamknij"), (dialog, which) -> DeviceRegistrationUi.cancel(activity))
+            .setOnCancelListener(dialog -> DeviceRegistrationUi.cancel(activity));
         if (automatic != null) {
             String flag = automatic;
             builder.setPositiveButton(PlusLang.tr("Use a new letter", "Użyj nowej litery"), (dialog, which) -> {
                 try {
                     save(prefs(activity).edit().putBoolean(flag, true));
+                    if (DeviceRegistrationUi.resume(activity, UUID.randomUUID().toString())) return;
                     explain(activity, PlusLang.tr("Open the budget again.", "Otwórz budżet ponownie."));
                 } catch (Exception unavailable) {
                     explain(activity, PlusLang.tr("The choice could not be saved.", "Nie udało się zapisać wyboru."));
@@ -330,19 +348,19 @@ public final class DeviceTakeover {
      * (inactive at least 60 days, without the full budget) and opens the choice screen. Returns false when
      * there is nothing to offer; the original "Woops" then stays the only answer.
      */
-    static boolean offerForNewDevice(Context context, Object accessor, File data, File devices) {
+    static Intent offerForNewDevice(Context context, Object accessor, File data, File devices) {
         try {
-            if (!available(data.getParent())) return false;
-            if (otherInstalled(context) != null) return showRegistrationNotice(context, null, null);
-            return offerForNewDevice(context, (z) accessor, data, devices, null);
+            if (!available(data.getParent())) return null;
+            if (otherInstalled(context) != null) return registrationNotice(context, null, null);
+            return registrationOffer(context, (z) accessor, data, devices, null);
         } catch (Exception unavailable) {
             Log.w("ClassicBudgetPlus", "DEVICE_TAKEOVER_NEW_OFFER_FAILED " + diagnostic(unavailable));
-            return false;
+            return null;
         }
     }
 
-    private static synchronized boolean offerForNewDevice(Context context, z accessor, File data, File devices,
-                                                           String next) throws Exception {
+    private static synchronized Intent registrationOffer(Context context, z accessor, File data, File devices,
+                                                         String next) throws Exception {
         boolean recovery = next != null;
         TakeoverStorage storage = storage(context, accessor, recovery);
         SharedPreferences state = prefs(context);
@@ -351,9 +369,9 @@ public final class DeviceTakeover {
         String automatic = AUTOMATIC + ":" + profile + ":" + data.getPath();
         if (recovery && state.contains(automatic)) {
             save(state.edit().remove(automatic));
-            return false;
+            return null;
         }
-        if (recovery && otherInstalled(context) != null) return showRegistrationNotice(context, next, automatic);
+        if (recovery && otherInstalled(context) != null) return registrationNotice(context, next, automatic);
         long now = System.currentTimeMillis();
         java.util.List<JSONObject> suggested = new java.util.ArrayList<>();
         java.util.List<JSONObject> older = new java.util.ArrayList<>();
@@ -377,20 +395,16 @@ public final class DeviceTakeover {
         JSONArray candidates = new JSONArray();
         for (JSONObject candidate : suggested) candidates.put(candidate);
         for (JSONObject candidate : older) candidates.put(candidate);
-        if (candidates.length() == 0) return false;
+        if (candidates.length() == 0) return null;
         String token = UUID.randomUUID().toString();
         JSONObject offer = new JSONObject().put("data", data.getPath()).put("candidates", candidates).put("token", token);
         if (recovery) offer.put("recoveryProfile", profile).put("next", next).put("automatic", automatic);
         save(state.edit().putString(OFFER, offer.toString()));
-        android.content.Intent intent = new android.content.Intent(context, PlusSettingsActivity.class)
-            .putExtra("takeover", "new").putExtra("takeoverOffer", token)
-            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
-        context.startActivity(intent);
         Log.i("ClassicBudgetPlus", (recovery ? "DEVICE_RECOVERY_OFFERED " : "DEVICE_TAKEOVER_NEW_OFFERED ") + candidates.length());
-        return true;
+        return new Intent(context, PlusSettingsActivity.class).putExtra("takeover", "new").putExtra("takeoverOffer", token);
     }
 
-    static boolean showRegistrationNotice(Context context, String next, String automatic) {
+    static Intent registrationNotice(Context context, String next, String automatic) {
         String sibling = otherInstalled(context);
         String reason = next == null ? PlusLang.tr(
             "All 26 device letters (A–Z) are taken. Windows ignores AA and longer letters.",
@@ -408,16 +422,9 @@ public final class DeviceTakeover {
         } else if (next == null) {
             reason += "\n\n" + PlusLang.tr("This phone was not registered.", "Telefon nie został zarejestrowany.");
         }
-        try {
-            context.startActivity(new android.content.Intent(context, PlusSettingsActivity.class)
-                .putExtra("takeover", "registrationNotice").putExtra("takeoverReason", reason)
-                .putExtra("takeoverNext", next).putExtra("takeoverAutomatic", automatic)
-                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
-            return true;
-        } catch (RuntimeException unavailable) {
-            Log.w("ClassicBudgetPlus", "DEVICE_REGISTRATION_NOTICE_FAILED");
-            return false;
-        }
+        return new Intent(context, PlusSettingsActivity.class)
+            .putExtra("takeover", "registrationNotice").putExtra("takeoverReason", reason)
+            .putExtra("takeoverNext", next).putExtra("takeoverAutomatic", automatic);
     }
 
     static void explainRegistrationNotice(Activity activity) {
@@ -427,11 +434,12 @@ public final class DeviceTakeover {
             .setTitle(next == null ? PlusLang.tr("No free device letter", "Brak wolnej litery urządzenia")
                 : PlusLang.tr("Letter recovery unavailable", "Odzyskanie litery jest niedostępne"))
             .setMessage(activity.getIntent().getStringExtra("takeoverReason"))
-            .setNegativeButton(PlusLang.tr("Close", "Zamknij"), (dialog, which) -> activity.finish())
-            .setOnCancelListener(dialog -> activity.finish());
+            .setNegativeButton(PlusLang.tr("Close", "Zamknij"), (dialog, which) -> DeviceRegistrationUi.cancel(activity))
+            .setOnCancelListener(dialog -> DeviceRegistrationUi.cancel(activity));
         if (next != null && automatic != null) {
             builder.setPositiveButton(PlusLang.tr("Register as " + next, "Zarejestruj jako " + next), (dialog, which) -> {
                 if (prefs(activity).edit().putBoolean(automatic, true).commit()) {
+                    if (DeviceRegistrationUi.resume(activity, UUID.randomUUID().toString())) return;
                     explain(activity, PlusLang.tr("Open the budget again.", "Otwórz budżet ponownie."));
                 }
                 activity.finish();
@@ -440,7 +448,7 @@ public final class DeviceTakeover {
         builder.show();
     }
 
-    /** "No free place" screen: one retired device to take over; the original "Try Again" returns to the budget list. */
+    /** Pick a previous registration before the normal loader starts this budget again. */
     static void chooseForNewDevice(Activity activity) {
         try {
             JSONObject offer = new JSONObject(prefs(activity).getString(OFFER, "{}"));
@@ -462,7 +470,7 @@ public final class DeviceTakeover {
             }
             AlertDialog.Builder builder = new PlusTheme.Alert(activity)
                 .setTitle(recovery
-                    ? PlusLang.tr("Register this phone as " + next + "?", "Zarejestrować telefon jako " + next + "?")
+                    ? PlusLang.tr("Choose this phone's letter", "Wybierz literę tego telefonu")
                     : PlusLang.tr("All 26 device letters are taken", "Wszystkie 26 liter urządzeń jest zajętych"))
                 .setItems(labels, (dialog, position) -> {
                     try {
@@ -470,11 +478,11 @@ public final class DeviceTakeover {
                         int index = position - ((AlertDialog) dialog).getListView().getHeaderViewsCount();
                         confirmNew(activity, offer, candidates.getJSONObject(index), labels[index]);
                     } catch (Exception broken) {
-                        activity.finish();
+                        DeviceRegistrationUi.cancel(activity);
                     }
                 })
-                .setNegativeButton(android.R.string.cancel, (dialog, which) -> activity.finish())
-                .setOnCancelListener(dialog -> activity.finish());
+                .setNegativeButton(android.R.string.cancel, (dialog, which) -> DeviceRegistrationUi.cancel(activity))
+                .setOnCancelListener(dialog -> DeviceRegistrationUi.cancel(activity));
             if (recovery) builder.setPositiveButton(
                 PlusLang.tr("Register as " + next, "Zarejestruj jako " + next),
                 (choice, which) -> useNewLetter(activity, offer));
@@ -496,7 +504,7 @@ public final class DeviceTakeover {
             dialog.show();
         } catch (Exception missing) {
             explain(activity, PlusLang.tr("Open the budget again.", "Otwórz budżet ponownie."));
-            activity.finish();
+            DeviceRegistrationUi.cancel(activity);
         }
     }
 
@@ -573,6 +581,7 @@ public final class DeviceTakeover {
         try {
             SharedPreferences state = choiceState(activity, offer);
             save(state.edit().putBoolean(offer.getString("automatic"), true).remove(OFFER));
+            if (DeviceRegistrationUi.resume(activity, UUID.randomUUID().toString())) return;
             explain(activity, PlusLang.tr("Open the budget again.", "Otwórz budżet ponownie."));
         } catch (Exception unavailable) {
             explain(activity, PlusLang.tr("The choice could not be saved.", "Nie udało się zapisać wyboru."));
@@ -591,7 +600,10 @@ public final class DeviceTakeover {
                     .put("retiredOnly", candidate.optBoolean("retiredOnly"));
                 if (confirmedRecent) request.put("confirmedModified", candidate.getLong("modified"));
             }
+            String attempt = UUID.randomUUID().toString();
+            if (DeviceRegistrationUi.managed(activity)) request.put("openAttempt", attempt);
             save(state.edit().putString(PENDING_NEW, request.toString()).remove(OFFER));
+            if (DeviceRegistrationUi.resume(activity, attempt)) return;
             explain(activity, PlusLang.tr("Open the budget again.", "Otwórz budżet ponownie."));
         } catch (Exception unavailable) {
             explain(activity, PlusLang.tr("The choice could not be saved.", "Nie udało się zapisać wyboru."));

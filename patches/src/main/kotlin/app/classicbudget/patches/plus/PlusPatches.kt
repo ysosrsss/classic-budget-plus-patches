@@ -2,6 +2,7 @@ package app.classicbudget.patches.plus
 
 import app.classicbudget.patches.shared.Constants.COMPATIBILITY_YNAB_CLASSIC
 import app.classicbudget.patches.shared.PlusResources
+import app.classicbudget.patches.shared.scheduleEndPatch
 import app.classicbudget.patches.shared.PlusResources.addActivity
 import app.classicbudget.patches.shared.PlusResources.addSettingsEntry
 import app.classicbudget.patches.shared.PlusResources.addString
@@ -82,7 +83,7 @@ val plusSettingsPatch = bytecodePatch(
     default = true,
 ) {
     compatibleWith(COMPATIBILITY_YNAB_CLASSIC)
-    dependsOn(plusSettingsResources)
+    dependsOn(plusSettingsResources, scheduleEndPatch)
     extendWith("extensions/extension.mpe")
     execute {
         // Navigation belongs to Plus itself, so it also works without the sync patch.
@@ -158,9 +159,11 @@ val plusSettingsPatch = bytecodePatch(
         val guidResult = guidInstructions[guidCall + 1]
         check(guidResult.opcode == Opcode.MOVE_RESULT_OBJECT)
         val guidRegister = (guidResult as OneRegisterInstruction).registerA
+        val registrationUi = "${PL}DeviceRegistrationUi;"
         register.addInstructions(guidCall + 2, """
             invoke-static {p1, p2, p3, p4, v$guidRegister}, ${PL}DeviceTakeover;->registrationGuid(Landroid/content/Context;Ljava/lang/Object;Ljava/io/File;Ljava/io/File;Ljava/lang/String;)Ljava/lang/String;
             move-result-object v$guidRegister
+            invoke-static {p1}, $registrationUi->testAfterRegistration(Landroid/content/Context;)V
         """)
 
         val cloud = mutableClassDefBy("Lcom/youneedabudget/ynab/core/cloud/b;")
@@ -190,6 +193,33 @@ val plusSettingsPatch = bytecodePatch(
             move-result-object v$selfRegister
             new-instance v$deviceRegister, Lcom/youneedabudget/ynab/core/cloud/r;
         """)
+
+        // Keep the original load and navigation. Handle only an intentional registration pause or its continuation.
+        val loader = mutableClassDefBy("Lcom/youneedabudget/ynab/app/cloud/BudgetLoadingActivity;")
+        loader.methods.single {
+            it.name == "a" && it.parameterTypes.joinToString("") == "Ljava/lang/String;Ljava/lang/Exception;"
+        }.addInstructions(0, """
+            invoke-static {p0, p2}, $registrationUi->loadFailed(Landroid/app/Activity;Ljava/lang/Exception;)Z
+            move-result v0
+            if-eqz v0, :cb_registration_original_failure
+            return-void
+            :cb_registration_original_failure
+            nop
+        """.trimIndent())
+        val completed = loader.methods.single {
+            it.name == "a" && it.parameterTypes.joinToString("") == "Ljava/lang/String;" && it.returnType == "V"
+        }
+        val completedCode = completed.implementation!!.instructions.toList()
+        val emptyExtras = completedCode.indices.single { completedCode[it].opcode == Opcode.CONST_4 }
+        val extrasRegister = (completedCode[emptyExtras] as OneRegisterInstruction).registerA
+        completed.replaceInstruction(emptyExtras,
+            "invoke-static {p0}, $registrationUi->loadCompleted(Landroid/app/Activity;)Landroid/os/Bundle;")
+        completed.addInstruction(emptyExtras + 1, "move-result-object v$extrasRegister")
+        val resumed = overview.methods.single { it.name == "onResume" && it.parameterTypes.isEmpty() }
+        val resumedCode = resumed.implementation!!.instructions.toList()
+        val resumedReturn = resumedCode.indices.single { resumedCode[it].opcode == Opcode.RETURN_VOID }
+        resumed.replaceInstruction(resumedReturn, "invoke-static {p0}, $registrationUi->showRecovered(Landroid/app/Activity;)V")
+        resumed.addInstruction(resumedReturn + 1, "return-void")
     }
 }
 

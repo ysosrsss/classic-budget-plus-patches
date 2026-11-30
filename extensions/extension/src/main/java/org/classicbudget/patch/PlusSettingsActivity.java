@@ -22,6 +22,9 @@ public class PlusSettingsActivity extends Activity {
     private CheckBox gpsPayees;
     /** Language of our screens: English unless Polish is chosen in Plus settings (PlusLang). */
     static String tr(String en, String pl) { return PlusLang.tr(en, pl); }
+    static final String ENABLE_BANKING = "org.classicbudget.notificationaddon.EnableBankingActivity";
+    private static final String PKO_NOTIFICATIONS = "org.classicbudget.notificationaddon.pko_notifications";
+    private static final String PRIVATE_NOTIFICATION_SETTINGS = "org.classicbudget.notificationaddon.PreviewActivity";
     SharedPreferences prefs;
 
     protected boolean rulesOnly() { return false; }
@@ -71,7 +74,8 @@ public class PlusSettingsActivity extends Activity {
         note(page, tr("Changes are saved at once; there is nothing to confirm. \"Restore defaults\" is at the bottom.", "Zmiany zapisują się od razu, nie trzeba niczego zatwierdzać. „Przywróć domyślne” jest na dole."));
         LinearLayout layout = section(page,"language","Language / Język",tr("Language of Plus screens","Język ekranów Plus"));
         RadioGroup lang = new RadioGroup(this);
-        String[][] langs = {{PlusLang.SYSTEM, tr("Phone language", "Język telefonu")}, {PlusLang.EN, "English"}, {PlusLang.PL, "Polski"}};
+        String[][] langs = {{PlusLang.SYSTEM, tr("Automatic (phone or budget)", "Automatycznie (telefon lub budżet)")},
+            {PlusLang.EN, "English"}, {PlusLang.PL, "Polski"}};
         for (final String[] l : langs) {
             RadioButton b = new RadioButton(this); b.setId(View.generateViewId()); b.setText(l[1]); b.setContentDescription("lang-" + l[0]);
             lang.addView(b); if (l[0].equals(PlusLang.choice())) b.setChecked(true);
@@ -111,6 +115,19 @@ public class PlusSettingsActivity extends Activity {
         shortcut(layout, tr("Diagnostics…", "Diagnostyka…"), "plus-diagnostics", "org.classicbudget.patch.DiagnosticsActivity");
         String places = tr("Payee places (GPS)…", "Miejsca płatników (GPS)…");
         shortcut(layout, places, places, "org.classicbudget.patch.PayeePlacesActivity");
+        // Optional private module (separate MPP): the section exists only when its activity was patched in.
+        android.content.Intent bank = new android.content.Intent().setClassName(getPackageName(), ENABLE_BANKING);
+        if (getPackageManager().resolveActivity(bank, 0) != null) {
+            boolean pkoNotifications = pkoNotificationsAvailable();
+            layout = section(page, "bank", tr("Bank connection", "Połączenie z bankiem"),
+                pkoNotifications ? tr("Bank import and PKO notifications", "Import banku i powiadomienia PKO")
+                    : tr("Bank transactions from Enable Banking", "Operacje bankowe z Enable Banking"));
+            shortcut(layout, tr("Bank transactions…", "Operacje z banku…"), "plus-enable-banking", ENABLE_BANKING);
+            if (pkoNotifications) {
+                shortcut(layout, tr("PKO notifications (IKO)…", "Powiadomienia PKO (IKO)…"),
+                    "plus-pko-notifications", PRIVATE_NOTIFICATION_SETTINGS);
+            }
+        }
         layout = section(page, "reports", tr("Reports", "Raporty"), tr("Optional reports in the report tabs", "Dodatkowe raporty na pasku"));
         reportVisibility(layout, "upcoming", tr("Show Upcoming", "Pokazuj Nadchodzące"));
         reportVisibility(layout, "person", tr("Show By device", "Pokazuj Według urządzenia"));
@@ -329,6 +346,16 @@ public class PlusSettingsActivity extends Activity {
         try{getPackageManager().getActivityInfo(intent.getComponent(),0);}catch(android.content.pm.PackageManager.NameNotFoundException absent){return;}
         Button b=new Button(this);b.setAllCaps(false);b.setText(title);b.setContentDescription(desc);
         b.setOnClickListener(new View.OnClickListener(){public void onClick(View v){startActivity(intent);}});section.addView(b);
+    }
+
+    private boolean pkoNotificationsAvailable() {
+        try {
+            Bundle metadata = getPackageManager().getApplicationInfo(getPackageName(),
+                android.content.pm.PackageManager.GET_META_DATA).metaData;
+            return metadata != null && metadata.getBoolean(PKO_NOTIFICATIONS);
+        } catch (android.content.pm.PackageManager.NameNotFoundException absent) {
+            return false;
+        }
     }
     void note(LinearLayout layout, String text) { TextView t = new TextView(this); t.setText(text); layout.addView(t); }
 

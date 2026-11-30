@@ -2,6 +2,12 @@
 
 For the full feature list and the menu paths, see the [user guide](docs/USER_GUIDE.md). Build numbers below identify internal Android builds. Public Morphe bundles are published as GitHub releases.
 
+## v1.0.4-dev.5 — 30 November 2026
+
+- **Readable search results.** In All transactions, rows keep a readable background and text when you scroll, expand, or select them in OLED, gray, and light themes.
+- **Clearer device letter recovery.** Plus resumes opening the budget after you choose a letter and confirms recovery after the budget opens. If opening fails after the registration is saved, Plus retries without asking you to choose the letter again.
+- **Budgeting and scheduled transactions.** Budget category actions follow the Plus language, Quick Budget suggestions are more consistent, and recurring transactions can have an end date.
+
 ## v1.0.4-dev.2 — 30 November 2026
 
 - **Confirm a recently used device letter.** When a phone of the same model may still be using the letter, Plus shows when its registration last changed and asks you to choose between a new letter and recovery. Use a new letter if the previous installation may still sync. Plus checks the registration again before committing the recovery.

@@ -201,6 +201,7 @@ public final class PlusMenu {
             if (intent.resolveActivity(activity.getPackageManager()) == null) continue;
             if (shown % 2 == 0) {
                 line = new LinearLayout(activity);
+                line.setBaselineAligned(false);
                 LinearLayout.LayoutParams ll = new LinearLayout.LayoutParams(-1, -2);
                 if (shown > 0) ll.topMargin = dp(activity, 8);
                 box.addView(line, ll);
@@ -220,7 +221,7 @@ public final class PlusMenu {
             tile.setBackground(states);
             tile.setContentDescription("plus-sheet:" + item[0].replace("#", "-"));
             tile.setOnClickListener(v -> { dialog.dismiss(); activity.startActivity(intent); });
-            LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(0, -2, 1);
+            LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1);
             if (shown % 2 == 1) tp.setMarginStart(dp(activity, 8));
             line.addView(tile, tp);
             shown++;

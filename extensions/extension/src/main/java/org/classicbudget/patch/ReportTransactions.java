@@ -423,17 +423,24 @@ final class ReportTransactions {
             card.setContentDescription(description + detail.guid);
             LinearLayout first = (LinearLayout) card.getChildAt(0);
             TextView payee = (TextView) first.getChildAt(0);
+            payee.setTextColor(a.readable(ReportsActivity.TEXT));
             payee.setSingleLine(!open);
             payee.setMaxLines(open ? Integer.MAX_VALUE : 1);
             payee.setEllipsize(open ? null : TextUtils.TruncateAt.END);
             payee.setText(detail.payee);
             TextView amount = (TextView) first.getChildAt(1);
             amount.setText(a.cash(detail.amount));
-            amount.setTextColor(detail.amount < 0 ? ReportsActivity.SPEND : detail.amount > 0 ? ReportsActivity.INCOME : ReportsActivity.MUTED);
+            amount.setTextColor(a.readable(detail.amount < 0 ? ReportsActivity.SPEND : detail.amount > 0 ? ReportsActivity.INCOME : ReportsActivity.MUTED));
             amount.setContentDescription("report-detail-amount:" + (a.hide ? "hidden" : detail.amount));
-            ((TextView) first.getChildAt(2)).setText(selecting ? checked ? "☑" : "☐" : open ? "▴" : "▾");
-            ((TextView) card.getChildAt(1)).setText((open ? detail.date : detail.date.substring(0, Math.min(10, detail.date.length()))) + " · " + detail.account);
+            int muted = a.readable(ReportsActivity.MUTED);
+            TextView disclosure = (TextView) first.getChildAt(2);
+            disclosure.setTextColor(muted);
+            disclosure.setText(selecting ? checked ? "☑" : "☐" : open ? "▴" : "▾");
+            TextView context = (TextView) card.getChildAt(1);
+            context.setTextColor(muted);
+            context.setText((open ? detail.date : detail.date.substring(0, Math.min(10, detail.date.length()))) + " · " + detail.account);
             TextView memo = (TextView) card.getChildAt(2);
+            memo.setTextColor(muted);
             memo.setMaxLines(open ? Integer.MAX_VALUE : 2);
             memo.setEllipsize(open ? null : TextUtils.TruncateAt.END);
             memo.setText(detail.category + (detail.memo == null || detail.memo.isEmpty() ? "" : " · " + detail.memo));
@@ -446,7 +453,17 @@ final class ReportTransactions {
             edit.setOnClickListener(canEdit ? v -> a.editTransaction(ReportTransactions.this, target) : null);
             GradientDrawable background = new GradientDrawable();
             background.setCornerRadius(a.px(8));
-            background.setColor(checked ? Color.rgb(215, 238, 247) : position % 2 == 0 ? Color.rgb(244, 248, 250) : Color.WHITE);
+            if (PlusTheme.isNight(a)) {
+                // ListView lays out and recycles cards after a dialog's window palette has been applied.
+                // Bind both the card and its text to the same palette on every rebind.
+                boolean oled = PlusTheme.isOled(a);
+                int surface = position % 2 == 0 ? (oled ? Color.BLACK : 0xff242424) : (oled ? 0xff0f1418 : 0xff2e3031);
+                background.setColor(checked ? 0xff1a343e : surface);
+                background.setStroke(a.px(1), checked ? 0xff5598af : 0xff3d474e);
+                PlusTheme.disableForceDark(card);
+            } else {
+                background.setColor(checked ? 0xffd7eef7 : position % 2 == 0 ? 0xfff4f8fa : Color.WHITE);
+            }
             card.setBackground(background);
             return card;
         }
