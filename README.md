@@ -17,6 +17,7 @@ Open the **Plus** button on the budget screen to get to budgeting, reports, sche
 | Manage recurring payments | Open **Plus → Scheduled transactions** to create a schedule or preview **Upcoming** payments. [Scheduled transactions](docs/USER_GUIDE.md#scheduled-transactions) |
 | See where the money went | Open **Plus → Reports**, choose a view and tap an amount to see the transactions behind it. [Reports and exports](docs/USER_GUIDE.md#reports) |
 | Use Dropbox or another sync provider | Open **Plus settings → Budget and sync** for Dropbox folders, sync status and diagnostics. Koofr, WebDAV and Syncthing are available through an optional patch. [Sync and budget copies](docs/USER_GUIDE.md#sync-and-budget-copies) |
+| Turn bank notifications into expenses (pre-release) | Select the optional **Notification profiles** patch, then open **Plus settings → Notification profiles → Manage profiles…** and teach Plus a notification. Purchases wait in **To review**. [Bank notifications](docs/USER_GUIDE.md#bank-notifications) |
 | Adjust the app for your phone | Open **Plus settings** for theme, language, form layout, alerts and report visibility. [Appearance and widgets](docs/USER_GUIDE.md#appearance-and-widgets) |
 
 [Full user guide](docs/USER_GUIDE.md) · [Feature history](CHANGELOG.md)

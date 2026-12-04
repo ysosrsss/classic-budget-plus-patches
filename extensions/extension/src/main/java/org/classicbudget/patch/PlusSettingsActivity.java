@@ -22,9 +22,6 @@ public class PlusSettingsActivity extends Activity {
     private CheckBox gpsPayees;
     /** Language of our screens: English unless Polish is chosen in Plus settings (PlusLang). */
     static String tr(String en, String pl) { return PlusLang.tr(en, pl); }
-    static final String ENABLE_BANKING = "org.classicbudget.notificationaddon.EnableBankingActivity";
-    private static final String PKO_NOTIFICATIONS = "org.classicbudget.notificationaddon.pko_notifications";
-    private static final String PRIVATE_NOTIFICATION_SETTINGS = "org.classicbudget.notificationaddon.PreviewActivity";
     SharedPreferences prefs;
 
     protected boolean rulesOnly() { return false; }
@@ -115,18 +112,15 @@ public class PlusSettingsActivity extends Activity {
         shortcut(layout, tr("Diagnostics…", "Diagnostyka…"), "plus-diagnostics", "org.classicbudget.patch.DiagnosticsActivity");
         String places = tr("Payee places (GPS)…", "Miejsca płatników (GPS)…");
         shortcut(layout, places, places, "org.classicbudget.patch.PayeePlacesActivity");
-        // Optional private module (separate MPP): the section exists only when its activity was patched in.
-        android.content.Intent bank = new android.content.Intent().setClassName(getPackageName(), ENABLE_BANKING);
-        if (getPackageManager().resolveActivity(bank, 0) != null) {
-            boolean pkoNotifications = pkoNotificationsAvailable();
-            layout = section(page, "bank", tr("Bank connection", "Połączenie z bankiem"),
-                pkoNotifications ? tr("Bank import and PKO notifications", "Import banku i powiadomienia PKO")
-                    : tr("Bank transactions from Enable Banking", "Operacje bankowe z Enable Banking"));
-            shortcut(layout, tr("Bank transactions…", "Operacje z banku…"), "plus-enable-banking", ENABLE_BANKING);
-            if (pkoNotifications) {
-                shortcut(layout, tr("PKO notifications (IKO)…", "Powiadomienia PKO (IKO)…"),
-                    "plus-pko-notifications", PRIVATE_NOTIFICATION_SETTINGS);
-            }
+        if (BackendSelector.hasActivity(this, AlertProfilesActivity.class)) {
+            layout = section(page, "notification_profiles", tr("Notification profiles", "Profile powiadomień"),
+                tr("Recognition rules, accounts and payees", "Reguły rozpoznawania, konta i płatnicy"));
+            shortcut(layout,tr("Manage profiles…","Zarządzaj profilami…"),"plus-alert-profiles",AlertProfilesActivity.class.getName());
+        }
+        if (BackendSelector.hasActivity(this,EnableBankingActivity.class)) {
+            layout = section(page,"bank",tr("Bank connection","Połączenie z bankiem"),tr("Import and review","Pobieranie i przegląd"));
+            shortcut(layout,tr("Bank transactions…","Operacje z banku…"),"plus-enable-banking",EnableBankingActivity.class.getName());
+            shortcut(layout,tr("Notification inbox…","Do przejrzenia…"),"plus-notification-inbox",NotificationReviewActivity.class.getName());
         }
         layout = section(page, "reports", tr("Reports", "Raporty"), tr("Optional reports in the report tabs", "Dodatkowe raporty na pasku"));
         reportVisibility(layout, "upcoming", tr("Show Upcoming", "Pokazuj Nadchodzące"));
@@ -348,15 +342,6 @@ public class PlusSettingsActivity extends Activity {
         b.setOnClickListener(new View.OnClickListener(){public void onClick(View v){startActivity(intent);}});section.addView(b);
     }
 
-    private boolean pkoNotificationsAvailable() {
-        try {
-            Bundle metadata = getPackageManager().getApplicationInfo(getPackageName(),
-                android.content.pm.PackageManager.GET_META_DATA).metaData;
-            return metadata != null && metadata.getBoolean(PKO_NOTIFICATIONS);
-        } catch (android.content.pm.PackageManager.NameNotFoundException absent) {
-            return false;
-        }
-    }
     void note(LinearLayout layout, String text) { TextView t = new TextView(this); t.setText(text); layout.addView(t); }
 
     void modes(LinearLayout layout, final String key, String title, String[] labels) {

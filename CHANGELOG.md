@@ -2,6 +2,14 @@
 
 For the full feature list and the menu paths, see the [user guide](docs/USER_GUIDE.md). Build numbers below identify internal Android builds. Public Morphe bundles are published as GitHub releases.
 
+## v1.0.4-dev.13 — 4 December 2026
+
+- **Learn from a bank notification.** Turn on the optional **Notification profiles** patch, then open **Plus settings → Notification profiles → Manage profiles… → Learn from a notification…**. Pick the app that notifies you, wait for its next notification, and press and hold the amount, the payee and, if you want, the card or account ending. Plus shows how it reads the notification before you save the rule. Nothing is sent anywhere: notifications are read on the phone.
+- **To review inbox.** Recognized purchases wait in **To review**, which opens from the navigation drawer. **Add expense** opens the standard Add Transaction form with the amount, payee, date and account filled in, so you only check it and pick a category. **Account and payee…** remembers which budget account a card ending belongs to and which payee name to use for a shop.
+- **Share profiles.** **Share or save the profile** shows exactly what will be shared first: example amounts, shops and account numbers are replaced. Send it by e-mail, through the GitHub form of the [profile catalog](https://github.com/ysosrsss/classic-budget-patterns), or with any app. Someone with the same banking app can import it, and Plus asks them to confirm the first notification it reads.
+- **Bank import with Enable Banking (EU only, Polish screens for now).** The same patch can download booked bank transactions through your own Enable Banking registration, match them to entries already in the budget, and enter matching scheduled transactions. This part is still a preview with Polish text only.
+- **Fixes.** Dropbox connections use TLS 1.3 when available, and **Diagnostics** shows the TLS version. 0.00 card verification charges are ignored.
+
 ## v1.0.4-dev.5 — 30 November 2026
 
 - **Readable search results.** In All transactions, rows keep a readable background and text when you scroll, expand, or select them in OLED, gray, and light themes.
