@@ -76,6 +76,8 @@ Pre-release, in the optional **Notification profiles** patch. Plus reads notific
 2. Tap **Learn from a notification…**, pick your banking app and wait for its next notification. Press and hold the amount, then tap **Selected = amount**; do the same for the payee and, optionally, the card or account ending. Plus shows how it reads the notification before you tap **Save rule**.
 3. New purchases appear in **To review** in the navigation drawer. **Add expense** opens Add Transaction with the amount, payee, date and account filled in. **Account and payee…** remembers which account a card ending belongs to and which payee to use.
 
+A notification from a profiled app that no rule reads, such as a refund, also waits in **To review** when it shows an amount next to a currency. **Create a rule** opens the wizard on it; **Ignore** dismisses it once or always for that title. Plus keeps at most 20 of these for 7 days, on the phone only.
+
 **Import profile from file** and **Paste a shared profile** add profiles made by others; the first notification read with an imported profile asks you to confirm it. **Share or save the profile** replaces example amounts, shops and numbers before sharing. You can send it to the [profile catalog](https://github.com/ysosrsss/classic-budget-patterns) by e-mail or through its GitHub form.
 
 [Learning a notification](screenshots/learn-notification.png) · [To review](screenshots/to-review.png)

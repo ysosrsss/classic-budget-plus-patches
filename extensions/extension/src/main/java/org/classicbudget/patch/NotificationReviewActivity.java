@@ -36,7 +36,7 @@ public final class NotificationReviewActivity extends Activity {
     private Button viewMode;
     private boolean showReviewed;
     private final SharedPreferences.OnSharedPreferenceChangeListener listener = (prefs, key) -> {
-        if (key == null || "seen".equals(key)) renderRows();
+        if (key == null || "seen".equals(key) || UnknownAlerts.KEY.equals(key)) renderRows();
         updateStatus();
     };
     private final Runnable pulse = new Runnable() {
@@ -104,6 +104,10 @@ public final class NotificationReviewActivity extends Activity {
         rows.removeAllViews();
         List<MerchantNames.Seen> entries = MerchantStore.list(this);
         viewMode.setText(showReviewed ? tr("To review", "Do przejrzenia") : tr("History", "Historia"));
+        if (!showReviewed) {
+            List<UnknownAlerts.Entry> unknown = UnknownAlerts.list(this);
+            for (int index = unknown.size() - 1; index >= 0; index--) addUnknownCard(unknown.get(index));
+        }
         for (int index = entries.size() - 1; index >= 0; index--) {
             MerchantNames.Seen entry = entries.get(index);
             if (entry.reviewed && !showReviewed) continue;
@@ -114,17 +118,7 @@ public final class NotificationReviewActivity extends Activity {
 
     private void addCard(MerchantNames.Seen entry) {
         boolean dark = AddonTheme.dark(this);
-        boolean black = dark && "black".equals(getSharedPreferences("cb-plus-ui", 0).getString("dark_style", "gray"));
-        GradientDrawable surface = new GradientDrawable();
-        surface.setCornerRadius(dp(12));
-        surface.setColor(black ? 0xFF000000 : dark ? 0xFF161616 : 0xFFFFFFFF);
-        surface.setStroke(dp(1), dark ? 0xFF535353 : 0xFFD8DDE1);
-        LinearLayout card = new LinearLayout(this);
-        card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackground(surface);
-        LinearLayout.LayoutParams cardSize = new LinearLayout.LayoutParams(-1, -2);
-        cardSize.bottomMargin = dp(12);
-        rows.addView(card, cardSize);
+        LinearLayout card = card();
 
         String kind = entry.inflow ? tr("Inflow", "Wpływ") : entry.transferTitleHash.isEmpty() ? tr("Payment", "Płatność") : tr("Transfer", "Przelew");
         String detail = entry.date + " · " + kind + (entry.source.isEmpty() ? "" : " · " + appName(entry.source));
@@ -159,6 +153,58 @@ public final class NotificationReviewActivity extends Activity {
             textButton(actions, tr("Mark as reviewed", "Oznacz jako przejrzane"), "notification-inbox-mark", v -> MerchantStore.markReviewed(this, entry.id))
                 .setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1));
         }
+    }
+
+    /** A notification of a profiled app that no rule read: learn a rule from it or dismiss it (an advert, a notice). */
+    private void addUnknownCard(UnknownAlerts.Entry entry) {
+        LinearLayout card = card();
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(16), dp(12), dp(16), dp(4));
+        card.addView(content);
+        boolean dark = AddonTheme.dark(this);
+        TextView title = text(content, tr("Not recognized", "Nierozpoznane") + "  ·  " + appName(entry.source));
+        title.setTypeface(null, Typeface.BOLD);
+        title.setTextColor(dark ? 0xFFF1F3F4 : 0xFF22282C);
+        TextView body = text(content, (entry.title.isEmpty() ? "" : entry.title + "\n") + entry.body);
+        body.setTextSize(13);
+        body.setMaxLines(6);
+        body.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        text(content, DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(new Date(entry.at))).setTextSize(13);
+        LinearLayout actions = new LinearLayout(this);
+        card.addView(actions);
+        textButton(actions, tr("Create a rule", "Utwórz regułę"), "notification-inbox-learn", v ->
+            startActivity(new Intent(this, AlertProfilesActivity.class).putExtra(AlertProfilesActivity.EXTRA_UNKNOWN, entry.id)))
+            .setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1));
+        textButton(actions, tr("Ignore", "Ignoruj"), "notification-inbox-ignore", v -> {
+            if (entry.title.isEmpty()) {
+                UnknownAlerts.remove(this, entry.id);
+                return;
+            }
+            String[] choices = {tr("Ignore this one", "Ignoruj to jedno"),
+                tr("Always ignore “", "Zawsze ignoruj „") + entry.title + "”"};
+            new AlertDialog.Builder(this).setItems(choices, (d, n) -> {
+                if (n == 0) UnknownAlerts.remove(this, entry.id);
+                else UnknownAlerts.mute(this, entry);
+            }).setNegativeButton(android.R.string.cancel, null).show();
+        })
+            .setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1));
+    }
+
+    private LinearLayout card() {
+        boolean dark = AddonTheme.dark(this);
+        boolean black = dark && "black".equals(getSharedPreferences("cb-plus-ui", 0).getString("dark_style", "gray"));
+        GradientDrawable surface = new GradientDrawable();
+        surface.setCornerRadius(dp(12));
+        surface.setColor(black ? 0xFF000000 : dark ? 0xFF161616 : 0xFFFFFFFF);
+        surface.setStroke(dp(1), dark ? 0xFF535353 : 0xFFD8DDE1);
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackground(surface);
+        LinearLayout.LayoutParams cardSize = new LinearLayout.LayoutParams(-1, -2);
+        cardSize.bottomMargin = dp(12);
+        rows.addView(card, cardSize);
+        return card;
     }
 
     /**

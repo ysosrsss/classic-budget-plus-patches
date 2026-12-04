@@ -42,7 +42,18 @@ public final class AlertProfilesActivity extends Activity {
             selected = getIntent().getStringExtra("profile");
         }
         refresh();
+        // "Create a rule" on a notification that no rule read: start the wizard at the marking step with its text.
+        UnknownAlerts.Entry unknown = state == null ? UnknownAlerts.find(this,String.valueOf(getIntent().getStringExtra(EXTRA_UNKNOWN))) : null;
+        if (unknown != null) {
+            String label = unknown.source;
+            try { label = profile(unknown.source).name; } catch (JSONException | RuntimeException none) {
+                try { label = getPackageManager().getApplicationLabel(getPackageManager().getApplicationInfo(unknown.source,0)).toString(); }
+                catch (Exception gone) { }
+            }
+            learnMark(unknown.source,label,unknown.title,unknown.body,unknown.kind);
+        }
     }
+    static final String EXTRA_UNKNOWN = "unknown";
     @Override protected void onResume() {
         super.onResume();
         if (selected.isEmpty() && !mapping) home();
@@ -562,7 +573,8 @@ public final class AlertProfilesActivity extends Activity {
             AlertProfileListener.clear(pkg);
             details(pkg);
         }
-        info(tr("Rule saved.","Reguła zapisana."));
+        int handled = UnknownAlerts.prune(this,profile(pkg));
+        info(tr("Rule saved.","Reguła zapisana.") + (handled == 0 ? "" : " " + tr("Recognized notifications left “To review”: ","Rozpoznane powiadomienia zniknęły z „Do przejrzenia”: ") + handled));
     }
 
     private static JSONObject example() throws JSONException {

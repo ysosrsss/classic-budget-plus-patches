@@ -71,7 +71,7 @@ final class MerchantStore {
     static int unread(Context context) {
         int count = 0;
         for (MerchantNames.Seen entry : list(context)) if (!entry.reviewed) count++;
-        return count;
+        return count + UnknownAlerts.list(context).size();
     }
 
     static synchronized void markReviewed(Context context, String id) {

@@ -141,6 +141,8 @@ public final class AlertProfileListener extends NotificationListenerService {
             MerchantStore.Record result = MerchantStore.Record.SKIPPED;
             if (on && profile != null && store.getBoolean("inbox/" + pkg,false)) {
                 result = MerchantStore.record(this,pkg,event.getKey(),event.getPostTime(),hit);
+                // Not read by any rule (a refund, a declined payment, a new layout): offer it in "To review" to learn a rule from it.
+                if (hit == null) UnknownAlerts.record(this,UnknownAlerts.from(pkg,event.getPostTime(),titles,bodies));
                 if (automatic) MerchantStore.receipt(this,event.getPostTime(),result,
                     profile.name + " · " + result.name(),String.valueOf(hit != null ? hit.rule + 1 : 0));
             }
