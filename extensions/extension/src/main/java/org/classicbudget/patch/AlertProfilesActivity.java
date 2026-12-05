@@ -2,6 +2,7 @@ package org.classicbudget.patch;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.app.ProgressDialog;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.ResolveInfo;
@@ -77,6 +78,7 @@ public final class AlertProfilesActivity extends Activity {
         selected = "";
         mapping = false;
         page(tr("Notification profiles","Profile powiadomień"));
+        action(tr("Browse the profile catalog…","Przeglądaj katalog profili…"),this::catalog);
         action(tr("Import profile from file","Importuj profil z pliku"),() -> file(OPEN));
         action(tr("Paste a shared profile","Wklej udostępniony profil"),this::paste);
         action(tr("Learn from a notification…","Naucz z powiadomienia…"),() -> learnApp(null));
@@ -298,6 +300,79 @@ public final class AlertProfilesActivity extends Activity {
                 .setNegativeButton(tr("Cancel","Anuluj"),null)
                 .show();
         } catch (Exception e) { problem(e); }
+    }
+
+    /**
+     * "Browse the profile catalog…": downloads the public index only on this tap (GitHub sees the request, nothing
+     * else is sent), lists profiles of installed apps first, and imports the chosen one through the same confirmation
+     * as a file, so it starts switched off and waits for the first reading to be confirmed.
+     */
+    private void catalog() {
+        String base = ProfileCatalog.base(store.getString(ProfileCatalog.TEST_BASE,null));
+        ProgressDialog wait = ProgressDialog.show(this,null,tr("Reading the catalog…","Pobieranie katalogu…"),true,true);
+        java.util.Set<String> installed = new java.util.HashSet<>();
+        for (android.content.pm.ApplicationInfo app : getPackageManager().getInstalledApplications(0)) installed.add(app.packageName);
+        new Thread(() -> {
+            List<ProfileCatalog.Entry> list = null;
+            Exception error = null;
+            try { list = ProfileCatalog.parse(ProfileCatalog.index(base),installed); }
+            catch (Exception e) { error = e; }
+            final List<ProfileCatalog.Entry> found = list;
+            final Exception failed = error;
+            runOnUiThread(() -> {
+                if (isFinishing()) return;
+                wait.dismiss();
+                if (failed != null) catalogProblem(failed);
+                else showCatalog(base,found);
+            });
+        },"cb-profile-catalog").start();
+    }
+
+    private void catalogProblem(Exception e) {
+        message(tr("The catalog could not be read","Nie udało się pobrać katalogu"),
+            tr("Check the internet connection and try again. You can also download a profile file from the catalog page and import it.",
+                "Sprawdź połączenie z internetem i spróbuj ponownie. Możesz też pobrać plik profilu ze strony katalogu i go zaimportować.")
+            + "\n\n" + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage()));
+    }
+
+    private void showCatalog(String base, List<ProfileCatalog.Entry> list) {
+        if (list.isEmpty()) {
+            message(tr("Profile catalog","Katalog profili"),tr("The catalog is empty.","Katalog jest pusty."));
+            return;
+        }
+        String[] items = new String[list.size()];
+        for (int i = 0; i < items.length; i++) {
+            ProfileCatalog.Entry e = list.get(i);
+            String status = "checked".equals(e.status) ? tr("checked","sprawdzony") : tr("from description","z opisu");
+            String own = store.contains("profile/" + e.source) ? " · " + tr("you have a profile for this app","masz profil tej aplikacji") : "";
+            items[i] = (e.installed ? "✓ " : "") + e.name + "\n" + e.country.toUpperCase(java.util.Locale.ROOT) + " · " + status
+                + (e.installed ? " · " + tr("app installed","aplikacja zainstalowana") : "") + own;
+        }
+        new AlertDialog.Builder(this)
+            .setTitle(tr("Profile catalog","Katalog profili"))
+            .setItems(items,(d,which) -> catalogImport(base,list.get(which)))
+            .setNegativeButton(tr("Cancel","Anuluj"),null)
+            .show();
+    }
+
+    private void catalogImport(String base, ProfileCatalog.Entry entry) {
+        ProgressDialog wait = ProgressDialog.show(this,null,tr("Reading the catalog…","Pobieranie katalogu…"),true,true);
+        new Thread(() -> {
+            String text = null;
+            Exception error = null;
+            try {
+                text = ProfileCatalog.profile(base,entry);
+                ProfileCatalog.check(entry,text);
+            } catch (Exception e) { error = e; }
+            final String got = text;
+            final Exception failed = error;
+            runOnUiThread(() -> {
+                if (isFinishing()) return;
+                wait.dismiss();
+                if (failed != null) { catalogProblem(failed); return; }
+                try { importText(got); } catch (Exception e) { problem(e); }
+            });
+        },"cb-profile-catalog").start();
     }
 
     static final String CATALOG_MAIL = "classicbudgetplus+wzory@gmail.com";
@@ -612,7 +687,37 @@ public final class AlertProfilesActivity extends Activity {
             details(pkg);
         }
         int handled = UnknownAlerts.prune(this,profile(pkg));
-        info(tr("Rule saved.","Reguła zapisana.") + (handled == 0 ? "" : " " + tr("Recognized notifications moved to the expenses in “To review”: ","Rozpoznane powiadomienia przeniesiono do wydatków w „Do przejrzenia”: ") + handled));
+        String moved = handled == 0 ? "" : tr("Recognized notifications moved to the expenses in “To review”: ","Rozpoznane powiadomienia przeniesiono do wydatków w „Do przejrzenia”: ") + handled;
+        offerShare(pkg,moved);
+    }
+
+    /** Pref key: the user does not want to be asked about the catalog after learning a rule. */
+    static final String ASK_SHARE_OFF = "ask-share-off";
+
+    /**
+     * After a rule learned from a real notification: the most useful moment to send the layout to the catalog,
+     * because nobody else has this bank's example yet. Nothing leaves the phone here; "Show and send…" opens the
+     * same preview of the masked text as "Share or save the profile…".
+     */
+    private void offerShare(String pkg, String moved) {
+        if (store.getBoolean(ASK_SHARE_OFF,false)) {
+            info(tr("Rule saved.","Reguła zapisana.") + (moved.isEmpty() ? "" : " " + moved));
+            return;
+        }
+        String text = (moved.isEmpty() ? "" : moved + "\n\n")
+            + tr("Other people with this bank app could use the same layout. Send the profile to the project catalog? "
+                + "First you will see the exact text: amounts, shops and accounts are masked.",
+                "Inne osoby z tą aplikacją banku mogą skorzystać z tego układu. Wysłać profil do katalogu projektu? "
+                + "Najpierw zobaczysz dokładny tekst: kwoty, sklepy i konta są zamaskowane.");
+        new AlertDialog.Builder(this)
+            .setTitle(tr("Rule saved","Reguła zapisana"))
+            .setMessage(text)
+            .setPositiveButton(tr("Show and send…","Pokaż i wyślij…"),(d,w) -> {
+                try { share(profile(pkg)); } catch (JSONException e) { problem(e); }
+            })
+            .setNeutralButton(tr("Don't ask again","Nie pytaj więcej"),(d,w) -> store.edit().putBoolean(ASK_SHARE_OFF,true).apply())
+            .setNegativeButton(tr("Not now","Nie teraz"),null)
+            .show();
     }
 
     private static JSONObject example() throws JSONException {

@@ -76,13 +76,28 @@ Pre-release, in the optional **Notification profiles** patch. Plus reads notific
 2. Tap **Learn from a notification…**, pick your banking app and wait for its next notification. Press and hold the amount, then tap **Selected = amount**; do the same for the payee and, optionally, the card or account ending. Plus shows how it reads the notification before you tap **Save rule**.
 3. New purchases appear in **To review** in the navigation drawer. **Add expense** opens Add Transaction with the amount, payee, date and account filled in. **Account and payee…** remembers which account a card ending belongs to and which payee to use.
 
+If the account has a scheduled transaction with the same amount due within three days, **Add expense** offers **Enter scheduled** instead of a second entry: the scheduled one is entered with the notification's date and the schedule moves on (pre-release v1.0.5-dev.1).
+
 A notification from a profiled app that no rule reads, such as a refund, also waits in **To review** when it shows an amount next to a currency. **Create a rule** opens the wizard on it, and once the rule is saved the notification becomes a normal card to enter; **Ignore** dismisses it once or always for that title. Plus keeps at most 20 of these for 7 days, on the phone only.
 
-**Import profile from file** and **Paste a shared profile** add profiles made by others; the first notification read with an imported profile asks you to confirm it. **Share or save the profile** replaces example amounts, shops and numbers before sharing. You can send it to the [profile catalog](https://github.com/ysosrsss/classic-budget-patterns) by e-mail or through its GitHub form.
+**Browse the profile catalog…** (pre-release v1.0.5-dev.1) lists the profiles of the public catalog, banking apps on the phone first. **Import profile from file** and **Paste a shared profile** add profiles made by others; the first notification read with an imported profile asks you to confirm it. **Share or save the profile** replaces example amounts, shops and numbers before sharing. You can send it to the [profile catalog](https://github.com/ysosrsss/classic-budget-patterns) by e-mail or through its GitHub form. After you save a new rule, Plus asks whether to send it.
 
 [Learning a notification](screenshots/learn-notification.png) · [To review](screenshots/to-review.png)
 
 The same patch includes a bank import through your own Enable Banking registration (EU banks only). Its screens follow the Plus language, English or Polish.
+
+### Set up Enable Banking (EU banks)
+
+You register your own application with Enable Banking, limited to your own accounts for personal use. Nobody else gets access, and the budget changes only after you review and save. **Plus settings → Bank import → Set up the connection** shows these steps with what is already done (pre-release v1.0.5-dev.1).
+
+1. Create a free account at [enablebanking.com](https://enablebanking.com/cp/applications) and sign in to the control panel.
+2. In Plus, section **1. This phone's key**: **Create key**, then **Copy public certificate**. The private key stays in the Android keystore.
+3. In the control panel: **API applications** → add an application in the **Production** environment, choose **Generate outside the browser and import public certificate**, paste the certificate and set the **Redirect URL** to the return address Plus shows (**Copy the return address**).
+4. Still in the panel: **Activate by linking accounts**: choose your bank and country and allow your own accounts. See [Enable Banking: linked accounts](https://enablebanking.com/docs/api/linked-accounts/).
+5. In Plus, section **2**: paste the application ID (UUID) and tap **Save and check**.
+6. Section **3. Banks → Add bank**: the same country and bank, and consent for the same accounts. Then tap the bank and assign each account to a budget account.
+
+If a bank shows 0 accounts, check that the accounts are linked to the same application and country in the panel, then disconnect the bank in Plus and add it again.
 
 ## Appearance and widgets
 

@@ -8,6 +8,7 @@ import android.widget.Toast;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 
@@ -31,12 +32,76 @@ public final class NotificationEntry {
                 message(activity, tr("This transaction is already in this budget.", "Ta operacja została już dodana do tego budżetu."));
                 return;
             }
-            Intent editor = new Intent().setClassName(activity.getPackageName(), EDITOR)
-                .putExtra(RECEIPT, entry.id).putExtra(BUDGET, store.key);
-            activity.startActivity(editor);
+            Due due = schedule(store, entry);
+            if (due != null) {
+                offerSchedule(activity, store, entry, due);
+                return;
+            }
+            openEditor(activity, store, entry);
         } catch (Exception failure) {
             message(activity, error(failure));
         }
+    }
+
+    private static void openEditor(Activity activity, BankImportStore store, MerchantNames.Seen entry) {
+        Intent editor = new Intent().setClassName(activity.getPackageName(), EDITOR)
+            .putExtra(RECEIPT, entry.id).putExtra(BUDGET, store.key);
+        activity.startActivity(editor);
+    }
+
+    /**
+     * A notification about a payment the budget already has as a scheduled transaction (rent, a subscription, a
+     * loan) would become a second entry next to the one the scheduler adds on its date. Only one candidate on the
+     * mapped account is offered; with none or several the editor opens as before.
+     */
+    private static final class Due {
+        final BankImportCore.Scheduled schedule;
+        final long accountId;
+        Due(BankImportCore.Scheduled schedule, long accountId) { this.schedule = schedule; this.accountId = accountId; }
+    }
+
+    private static Due schedule(BankImportStore store, MerchantNames.Seen entry) {
+        try {
+            BankImportStore.Account account = NotificationRules.account(store, entry);
+            if (account == null) return null;
+            long units = store.units(entry.amount, entry.currency);
+            List<BankImportCore.Scheduled> found = BankImportCore.alertSchedules(store.scheduled(account.id),
+                entry.inflow ? units : -units, entry.date);
+            if (found.size() != 1) return null;
+            return new Due(found.get(0), account.id);
+        } catch (Exception unreadable) {
+            // The schedule is only a hint: without it the notification opens in the editor as before.
+            return null;
+        }
+    }
+
+    private static void offerSchedule(Activity activity, BankImportStore store, MerchantNames.Seen entry, Due due) {
+        BankImportCore.Scheduled s = due.schedule;
+        String name = s.payee == null || s.payee.isEmpty() ? tr("(no payee)", "(bez płatnika)") : s.payee;
+        String text = tr("The budget has a scheduled transaction with this amount: ", "W budżecie jest zaplanowana transakcja na tę kwotę: ")
+            + name + " · " + NotificationReviewActivity.amount(entry) + " · " + s.date + "\n\n"
+            + tr("Enter it now with the date of the notification. The scheduler will not add it again; the next one stays scheduled.",
+                "Wprowadź ją teraz z datą powiadomienia. Harmonogram nie doda jej drugi raz; kolejna zostaje zaplanowana.");
+        new AlertDialog.Builder(activity)
+            .setTitle(tr("Scheduled transaction", "Transakcja zaplanowana"))
+            .setMessage(text)
+            .setPositiveButton(tr("Enter scheduled", "Wprowadź zaplanowaną"), (d, w) -> {
+                try {
+                    // The budget may have changed while the question was open: write only to the same one.
+                    BankImportStore now = BankImportStore.open(activity);
+                    if (!now.key.equals(store.key)) throw new EnableBankingCore.BankException(tr("Another budget is open now. Open the transaction again.", "Otwarty jest już inny budżet. Otwórz transakcję ponownie."));
+                    if (alreadySaved(now, entry.id)) throw new EnableBankingCore.BankException(tr("This transaction is already in this budget.", "Ta operacja została już dodana do tego budżetu."));
+                    now.enterScheduledFromAlert(s, due.accountId, entry.date, marker(entry.id));
+                    MerchantStore.markReviewed(activity, entry.id);
+                    Toast.makeText(activity, tr("Entered from the schedule.", "Wprowadzono z harmonogramu."), Toast.LENGTH_LONG).show();
+                } catch (Exception failure) {
+                    android.util.Log.w("ClassicBudgetPlus", "enter scheduled from a notification", failure);
+                    message(activity, error(failure));
+                }
+            })
+            .setNeutralButton(tr("Add as new", "Dodaj jako nową"), (d, w) -> openEditor(activity, store, entry))
+            .setNegativeButton(tr("Cancel", "Anuluj"), null)
+            .show();
     }
 
     /** Called after the original editor binds the budget and before it creates the entry view. */

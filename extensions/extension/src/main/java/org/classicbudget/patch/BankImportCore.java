@@ -519,6 +519,21 @@ public final class BankImportCore {
         d.schedules.addAll(other);
     }
 
+    /**
+     * Schedules a bank notification may be: the same signed amount on the same account, due within MATCH_DAYS of
+     * the notification and not entered yet (readSchedules already skips entered occurrences). Incoming scheduled
+     * transfers are left out: they are entered from the account they start in.
+     */
+    public static List<Scheduled> alertSchedules(List<Scheduled> schedules, long amount, String date) {
+        List<Scheduled> out = new ArrayList<>();
+        for (Scheduled s : schedules) {
+            if (s.reverse || s.date == null || s.amount != amount) continue;
+            if (dayDistance(s.date, date) > MATCH_DAYS) continue;
+            out.add(s);
+        }
+        return out;
+    }
+
     /** The original scheduler's id for one occurrence (core.backend.q.c): schedule guid, date, "_0". */
     public static String occurrenceGuid(Scheduled s) {
         return s.guid + "_" + s.date + "_0";
