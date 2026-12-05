@@ -21,6 +21,7 @@ import java.util.Set;
  * exactly as for a transaction typed by hand.
  */
 final class BankImportStore {
+    private static String tr(String en, String pl) { return PlusLang.tr(en, pl); }
     static final String C = "com.youneedabudget.ynab.core.";
     static final String INCOME_GUID = "Category/__ImmediateIncome__";
     private static final String REVIEW_CATEGORY = "c.deleted=0 AND COALESCE(c.guid,'')!='Category/__Split__'"
@@ -83,7 +84,7 @@ final class BankImportStore {
     /** The budget the user has open now; refuses when it is not unambiguous. */
     static BankImportStore open(Context context) throws Exception {
         File selected = database(context);
-        if (selected == null) throw new EnableBankingCore.BankException("Najpierw otwórz budżet w aplikacji (ekran budżetu), potem wróć tutaj.");
+        if (selected == null) throw new EnableBankingCore.BankException(tr("Open the budget in the app first (budget screen), then come back here.", "Najpierw otwórz budżet w aplikacji (ekran budżetu), potem wróć tutaj."));
         Object app = Class.forName(C + "app.d").getMethod("j").invoke(null);
         Field field = Class.forName(C + "app.d").getDeclaredField("h");
         field.setAccessible(true);
@@ -92,12 +93,12 @@ final class BankImportStore {
         synchronized (map) {
             for (Object b : map.values()) {
                 if (selected.getName().equals(no(b, "j"))) {
-                    if (current != null) throw new EnableBankingCore.BankException("Niejednoznaczny otwarty budżet.");
+                    if (current != null) throw new EnableBankingCore.BankException(tr("The open budget is ambiguous.", "Niejednoznaczny otwarty budżet."));
                     current = b;
                 }
             }
         }
-        if (current == null) throw new EnableBankingCore.BankException("Otwórz najpierw ekran budżetu, potem wróć tutaj.");
+        if (current == null) throw new EnableBankingCore.BankException(tr("Open the budget screen first, then come back here.", "Otwórz najpierw ekran budżetu, potem wróć tutaj."));
         return new BankImportStore(context, current, selected.getName());
     }
 
@@ -118,11 +119,11 @@ final class BankImportStore {
     }
 
     long units(String amount, String code) throws Exception {
-        if (!currency().equals(code)) throw new EnableBankingCore.BankException("Waluta operacji i budżetu musi być taka sama.");
+        if (!currency().equals(code)) throw new EnableBankingCore.BankException(tr("The transaction and budget currency must be the same.", "Waluta operacji i budżetu musi być taka sama."));
         try {
             return new java.math.BigDecimal(amount).movePointRight(scale()).longValueExact();
         } catch (ArithmeticException incompatible) {
-            throw new EnableBankingCore.BankException("Budżet nie może zapisać dokładnej kwoty tej operacji.");
+            throw new EnableBankingCore.BankException(tr("The budget cannot store the exact amount of this transaction.", "Budżet nie może zapisać dokładnej kwoty tej operacji."));
         }
     }
 
@@ -181,8 +182,8 @@ final class BankImportStore {
         if (income > 0) {
             Category k = new Category();
             k.id = income;
-            k.name = "Dochód w tym miesiącu";
-            k.group = "Dochód";
+            k.name = tr("Income for this month", "Dochód w tym miesiącu");
+            k.group = tr("Income", "Dochód");
             out.add(0, k);
         }
         return out;
@@ -195,7 +196,7 @@ final class BankImportStore {
     }
 
     String categoryName(long id) {
-        if (id == incomeCategory()) return "Dochód w tym miesiącu";
+        if (id == incomeCategory()) return tr("Income for this month", "Dochód w tym miesiącu");
         try (Cursor c = db.rawQuery("SELECT name FROM categoryTable WHERE _id = ?", new String[] {Long.toString(id)})) {
             return c.moveToFirst() ? c.getString(0) : "?";
         }
@@ -306,15 +307,15 @@ final class BankImportStore {
      * reconciliation (payee by its fixed name, income of this month on budget accounts), through the original saver.
      */
     void adjustToBank(long accountId, long amount, String memo) throws Exception {
-        if (!writable()) throw new EnableBankingCore.BankException("Zapis jest włączony tylko w budżetach TEST/COPY. "
-            + "Dla prawdziwego budżetu zaznacz „Zapisuj do prawdziwego budżetu”.");
+        if (!writable()) throw new EnableBankingCore.BankException(tr("Writing is enabled only in TEST/COPY budgets. ", "Zapis jest włączony tylko w budżetach TEST/COPY. ")
+            + tr("For a real budget, tick “Write to the real budget”.", "Dla prawdziwego budżetu zaznacz „Zapisuj do prawdziwego budżetu”."));
         if (amount == 0) return;
         Object state = Class.forName(C + "app.a.b").newInstance();
         call(state, "b", new Class<?>[] {long.class}, accountId);
         call(state, "b", new Class<?>[] {String.class}, "Manual Balance Adjustment");
         if (onBudget(accountId)) {
             long income = incomeCategory();
-            if (income <= 0) throw new EnableBankingCore.BankException("Brak kategorii przychodu bieżącego miesiąca w budżecie.");
+            if (income <= 0) throw new EnableBankingCore.BankException(tr("The budget has no income category for the current month.", "Brak kategorii przychodu bieżącego miesiąca w budżecie."));
             call(state, "c", new Class<?>[] {long.class}, income);
         }
         call(state, "e", new Class<?>[] {long.class}, amount);
@@ -329,7 +330,7 @@ final class BankImportStore {
             Object saver = Class.forName(C + "backend.r").getConstructor(Context.class, List.class, int.class,
                 android.location.Location.class, Class.forName(C + "backend.j")).newInstance(context, one, SAVE, null, budget);
             touched = (Set<?>) no(saver, "a");
-            if (touched == null) throw new EnableBankingCore.BankException("Oryginalny zapis nie zwrócił wyniku.");
+            if (touched == null) throw new EnableBankingCore.BankException(tr("The original save returned no result.", "Oryginalny zapis nie zwrócił wyniku."));
             db.setTransactionSuccessful();
         } finally {
             db.endTransaction();
@@ -494,8 +495,8 @@ final class BankImportStore {
      * sync) always runs for everything that was saved.
      */
     Result save(List<Write> writes) throws Exception {
-        if (!writable()) throw new EnableBankingCore.BankException("Zapis jest włączony tylko w budżetach TEST/COPY. "
-            + "Dla prawdziwego budżetu zaznacz „Zapisuj do prawdziwego budżetu”.");
+        if (!writable()) throw new EnableBankingCore.BankException(tr("Writing is enabled only in TEST/COPY budgets. ", "Zapis jest włączony tylko w budżetach TEST/COPY. ")
+            + tr("For a real budget, tick “Write to the real budget”.", "Dla prawdziwego budżetu zaznacz „Zapisuj do prawdziwego budżetu”."));
         Class<?> adapterClass = Class.forName(C + "c.f");
         Set<Long> matches = new java.util.HashSet<>();
         Set<Long> schedules = new java.util.HashSet<>();
@@ -504,11 +505,11 @@ final class BankImportStore {
             BankImportCore.Decision decision = w.decision;
             if (decision.action == BankImportCore.Action.UNSUPPORTED || decision.action == BankImportCore.Action.ALREADY
                 || (decision.action != BankImportCore.Action.STALE && units(decision.row.amount, decision.row.currency) != decision.amount)) {
-                throw new EnableBankingCore.BankException("Odśwież przegląd i sprawdź walutę oraz kwotę operacji.");
+                throw new EnableBankingCore.BankException(tr("Refresh the review and check the transaction currency and amount.", "Odśwież przegląd i sprawdź walutę oraz kwotę operacji."));
             }
             if ((w.matchId > 0 && !matches.add(w.matchId)) || (w.schedule != null && !schedules.add(w.schedule.id))
                 || (!w.decision.marker.isEmpty() && !markers.add(w.decision.marker))) {
-                throw new EnableBankingCore.BankException("Kilka wybranych operacji wskazuje ten sam wpis lub zlecenie. Wybierz jedno połączenie.");
+                throw new EnableBankingCore.BankException(tr("Several selected transactions point to the same entry or schedule. Choose one match.", "Kilka wybranych operacji wskazuje ten sam wpis lub zlecenie. Wybierz jedno połączenie."));
             }
             boolean newLine = w.matchId <= 0 && w.schedule == null && w.decision.action != BankImportCore.Action.UPDATE && w.decision.action != BankImportCore.Action.STALE;
             boolean categoryRequired = onBudget(w.accountId);
@@ -516,7 +517,7 @@ final class BankImportStore {
                 Account target = account(w.transferAccount.guid);
                 if (!newLine || target == null || target.id == w.accountId || target.id != w.transferAccount.id
                     || !target.name.equals(w.transferAccount.name) || target.onBudget != w.transferAccount.onBudget) {
-                    throw new EnableBankingCore.BankException("Konto transferu zmieniło się. Wybierz je ponownie.");
+                    throw new EnableBankingCore.BankException(tr("The transfer account changed. Choose it again.", "Konto transferu zmieniło się. Wybierz je ponownie."));
                 }
                 categoryRequired = categoryRequired != target.onBudget;
             }
@@ -525,11 +526,11 @@ final class BankImportStore {
             if (peer > 0) for (Write other : writes) {
                 if (other.accountId == peer && other.decision.amount == -decision.amount
                     && BankImportCore.dayDistance(other.decision.row.date, decision.row.date) <= BankImportCore.MATCH_DAYS) {
-                    throw new EnableBankingCore.BankException("Zapisz najpierw sam transfer, a potem połącz pobranie z drugiego konta z jego wpisem.");
+                    throw new EnableBankingCore.BankException(tr("Save the transfer first, then match the download from the other account with its entry.", "Zapisz najpierw sam transfer, a potem połącz pobranie z drugiego konta z jego wpisem."));
                 }
             }
             if (newLine && w.categoryId <= 0 && categoryRequired) {
-                throw new EnableBankingCore.BankException("Wybierz kategorię dla: " + w.decision.row.date + " " + w.decision.row.amount);
+                throw new EnableBankingCore.BankException(tr("Choose a category for: ", "Wybierz kategorię dla: ") + w.decision.row.date + " " + w.decision.row.amount);
             }
         }
         Result result = new Result();
@@ -551,8 +552,8 @@ final class BankImportStore {
                             fixUnconfirmed(w.moveFrom.accountId, w.moveFrom.id, w.moveFrom.amount, null);
                             result.moved++;
                         } catch (Exception kept) {
-                            result.failed.add(label + " — zapisano, ale wpis w „" + w.moveFrom.accountName + "” został: "
-                                + String.valueOf(kept.getMessage()).replaceAll("\\.+$", "") + ". Usuń go ręcznie.");
+                            result.failed.add(label + tr(" — saved, but the entry in “", " — zapisano, ale wpis w „") + w.moveFrom.accountName + tr("” remained: ", "” został: ")
+                                + String.valueOf(kept.getMessage()).replaceAll("\\.+$", "") + tr(". Delete it manually.", ". Usuń go ręcznie."));
                         }
                     }
                 } catch (Exception rejected) {
@@ -580,8 +581,8 @@ final class BankImportStore {
      * saver, with the same follow-up as a review save. The entry must still have the amount the user saw.
      */
     void fixUnconfirmed(long accountId, long id, long expected, Long newAmount) throws Exception {
-        if (!writable()) throw new EnableBankingCore.BankException("Zapis jest włączony tylko w budżetach TEST/COPY. "
-            + "Dla prawdziwego budżetu zaznacz „Zapisuj do prawdziwego budżetu”.");
+        if (!writable()) throw new EnableBankingCore.BankException(tr("Writing is enabled only in TEST/COPY budgets. ", "Zapis jest włączony tylko w budżetach TEST/COPY. ")
+            + tr("For a real budget, tick “Write to the real budget”.", "Dla prawdziwego budżetu zaznacz „Zapisuj do prawdziwego budżetu”."));
         Set<?> touched;
         db.beginTransaction();
         try {
@@ -590,10 +591,10 @@ final class BankImportStore {
                 + " FROM txnTable t WHERE _id=? AND accountId=? AND deleted=0 AND parentId IS NULL",
                 new String[] {Long.toString(id), Long.toString(accountId)})) {
                 if (!c.moveToFirst() || c.getLong(0) != expected) {
-                    throw new EnableBankingCore.BankException("Wpis zmienił się od pobrania. Odśwież przegląd.");
+                    throw new EnableBankingCore.BankException(tr("The entry changed since the download. Refresh the review.", "Wpis zmienił się od pobrania. Odśwież przegląd."));
                 }
                 if ((!c.isNull(1) && clearedValue(c.getString(1)) != 0) || !c.getString(2).isEmpty() || c.getLong(3) > 0 || c.getInt(4) != 0) {
-                    throw new EnableBankingCore.BankException("Tu zmieniam tylko zwykły, nierozliczony wpis. Transfer lub podział popraw w YNAB.");
+                    throw new EnableBankingCore.BankException(tr("Only a plain, uncleared entry can be changed here. Fix a transfer or split in YNAB.", "Tu zmieniam tylko zwykły, nierozliczony wpis. Transfer lub podział popraw w YNAB."));
                 }
             }
             Object state = load(id);
@@ -605,7 +606,7 @@ final class BankImportStore {
             Object saver = Class.forName(C + "backend.r").getConstructor(Context.class, List.class, int.class,
                 android.location.Location.class, Class.forName(C + "backend.j")).newInstance(context, one, mode, null, budget);
             touched = (Set<?>) no(saver, "a");
-            if (touched == null) throw new EnableBankingCore.BankException("Oryginalny zapis nie zwrócił wyniku.");
+            if (touched == null) throw new EnableBankingCore.BankException(tr("The original save returned no result.", "Oryginalny zapis nie zwrócił wyniku."));
             db.setTransactionSuccessful();
         } finally {
             db.endTransaction();
@@ -622,7 +623,7 @@ final class BankImportStore {
         Object state = Class.forName(C + "app.a.b").newInstance();
         call(state, "b", new Class<?>[] {Class.forName(C + "c.f"), long.class}, adapter, id);
         if (((Long) no(state, "w")) != id || ((Long) no(state, "u")) <= 0) {
-            throw new EnableBankingCore.BankException("Nie udało się wczytać wpisu z budżetu.");
+            throw new EnableBankingCore.BankException(tr("Could not load the entry from the budget.", "Nie udało się wczytać wpisu z budżetu."));
         }
         return state;
     }
@@ -653,12 +654,12 @@ final class BankImportStore {
             String pending = booked.substring(0, booked.length() - 1) + "~]";
             try (Cursor c = db.rawQuery("SELECT 1 FROM txnTable WHERE accountId=? AND (instr(memo,?)>0 OR instr(memo,?)>0) LIMIT 1",
                 new String[]{Long.toString(w.accountId), booked, pending})) {
-                if (c.moveToFirst()) throw new EnableBankingCore.BankException("Ta operacja jest już w rejestrze. Odśwież pobranie.");
+                if (c.moveToFirst()) throw new EnableBankingCore.BankException(tr("This transaction is already in the register. Refresh the download.", "Ta operacja jest już w rejestrze. Odśwież pobranie."));
             }
         }
         if (w.matchId > 0) {
             BankImportCore.Existing snapshot = w.decision.existing(w.matchId);
-            if (snapshot == null) throw new EnableBankingCore.BankException("Brak wskazanego wpisu do połączenia.");
+            if (snapshot == null) throw new EnableBankingCore.BankException(tr("The entry to match is missing.", "Brak wskazanego wpisu do połączenia."));
             try (Cursor c = db.rawQuery("SELECT amount,memo,cleared FROM txnTable WHERE _id=? AND accountId=? AND deleted=0",
                 new String[]{Long.toString(w.matchId), Long.toString(w.accountId)})) {
                 boolean found = c.moveToFirst();
@@ -667,7 +668,7 @@ final class BankImportStore {
                     || snapshot.transfer && BankImportCore.onlyPeerMarkerAdded(snapshot.memo, c.getString(1)));
                 if (!found || c.getLong(0) != snapshot.amount || !memoSame
                     || (!c.isNull(2) ? clearedValue(c.getString(2)) : 0) != snapshot.cleared) {
-                    throw new EnableBankingCore.BankException("Wpis zmienił się od pobrania. Odśwież przegląd.");
+                    throw new EnableBankingCore.BankException(tr("The entry changed since the download. Refresh the review.", "Wpis zmienił się od pobrania. Odśwież przegląd."));
                 }
             }
         }
@@ -679,7 +680,7 @@ final class BankImportStore {
         if (action == BankImportCore.Action.STALE) {
             // A released card hold: remove the uncleared line we imported. Only on explicit confirmation.
             state = load(w.decision.candidates.get(0).id);
-            if (((Integer) no(state, "d")) != 0) throw new EnableBankingCore.BankException("Wpis jest już uzgodniony; nie usuwam.");
+            if (((Integer) no(state, "d")) != 0) throw new EnableBankingCore.BankException(tr("The entry is already reconciled; not deleting it.", "Wpis jest już uzgodniony; nie usuwam."));
             mode = DELETE;
         } else if (w.decision.updatesHold(w.matchId)) {
             // The pending line is booked now: bank amount and date, cleared; exactly one current marker.
@@ -702,7 +703,7 @@ final class BankImportStore {
             state = load(w.matchId);
             long expected = w.fixFrom != null ? w.fixFrom : w.decision.amount;
             if (((Long) no(state, "u")) != w.accountId || ((Long) no(state, "y")) != expected) {
-                throw new EnableBankingCore.BankException("Wybrany wpis zmienił kwotę lub konto. Pobierz ponownie.");
+                throw new EnableBankingCore.BankException(tr("The selected entry changed amount or account. Download again.", "Wybrany wpis zmienił kwotę lub konto. Pobierz ponownie."));
             }
             // A typo found by the user: the bank's amount wins, the rest of the entry (date, payee, category) stays.
             if (w.fixFrom != null) call(state, "e", new Class<?>[] {long.class}, w.decision.amount);
@@ -722,7 +723,7 @@ final class BankImportStore {
             if (w.transferAccount != null) {
                 // Classic resolves the special payee by name. Verify the resolved ID before its native saver runs.
                 long target = (Long) call(state, "a", new Class<?>[]{Class.forName(C + "c.f")}, adapter);
-                if (target != w.transferAccount.id) throw new EnableBankingCore.BankException("Nazwa nie wskazuje wybranego konta transferu.");
+                if (target != w.transferAccount.id) throw new EnableBankingCore.BankException(tr("The name does not point to the selected transfer account.", "Nazwa nie wskazuje wybranego konta transferu."));
             }
             if (w.categoryId > 0) call(state, "c", new Class<?>[] {long.class}, w.categoryId);
             call(state, "e", new Class<?>[] {long.class}, w.decision.amount);
@@ -737,7 +738,7 @@ final class BankImportStore {
         Object saver = Class.forName(C + "backend.r").getConstructor(Context.class, List.class, int.class,
             android.location.Location.class, Class.forName(C + "backend.j")).newInstance(context, one, mode, null, budget);
         Set<?> touched = (Set<?>) no(saver, "a");
-        if (touched == null) throw new EnableBankingCore.BankException("Oryginalny zapis nie zwrócił wyniku.");
+        if (touched == null) throw new EnableBankingCore.BankException(tr("The original save returned no result.", "Oryginalny zapis nie zwrócił wyniku."));
         return touched;
     }
 
@@ -760,16 +761,16 @@ final class BankImportStore {
             if (date == null || !date.startsWith(s.date) || !s.guid.equals(c.getString(6))
                 || c.getLong(3) != (s.reverse ? -s.amount : s.amount) || c.getLong(4) != s.sourceAccountId
                 || c.getLong(5) != s.targetAccountId || w.accountId != (s.reverse ? s.targetAccountId : s.sourceAccountId)) {
-                throw new EnableBankingCore.BankException("Zlecenie zmieniło się w międzyczasie (już wprowadzone?). Pobierz ponownie.");
+                throw new EnableBankingCore.BankException(tr("The schedule changed meanwhile (already entered?). Download again.", "Zlecenie zmieniło się w międzyczasie (już wprowadzone?). Pobierz ponownie."));
             }
             frequency = c.getString(1);
             twiceDay = c.getInt(2);
         }
         try (Cursor c = db.rawQuery("SELECT 1 FROM txnTable WHERE guid LIKE ?", new String[] {s.guid + "_" + s.date + "%"})) {
-            if (c.moveToFirst()) throw new EnableBankingCore.BankException("To wystąpienie zlecenia jest już w rejestrze.");
+            if (c.moveToFirst()) throw new EnableBankingCore.BankException(tr("This schedule occurrence is already in the register.", "To wystąpienie zlecenia jest już w rejestrze."));
         }
         if (w.decision.amount != s.amount && !s.simple()) {
-            throw new EnableBankingCore.BankException("Kwota różni się od zlecenia (przelew lub podział): dodaj jako nową albo popraw zlecenie.");
+            throw new EnableBankingCore.BankException(tr("The amount differs from the schedule (transfer or split): add it as new or fix the schedule.", "Kwota różni się od zlecenia (przelew lub podział): dodaj jako nową albo popraw zlecenie."));
         }
         Class<?> adapterClass = Class.forName(C + "c.f");
         Class<?> dateClass = Class.forName("a.a.a");
@@ -795,14 +796,14 @@ final class BankImportStore {
         Object saver = Class.forName(C + "backend.r").getConstructor(Context.class, List.class, int.class,
             android.location.Location.class, Class.forName(C + "backend.j")).newInstance(context, one, SAVE, null, budget);
         Set<?> touched = (Set<?>) no(saver, "a");
-        if (touched == null) throw new EnableBankingCore.BankException("Oryginalny zapis nie zwrócił wyniku.");
+        if (touched == null) throw new EnableBankingCore.BankException(tr("The original save returned no result.", "Oryginalny zapis nie zwrócił wyniku."));
         if (s.reverse && !row.pending) {
             // The original scheduler enters the source side first. Clear the side actually reported by the bank.
             long peerId;
             try (Cursor peer = db.rawQuery("SELECT b._id FROM txnTable a JOIN txnTable b ON b.guid=a.transferGuid"
                 + " WHERE a.guid=? AND b.accountId=? AND b.amount=? AND b.deleted=0",
                 new String[]{occurrence, Long.toString(w.accountId), Long.toString(w.decision.amount)})) {
-                if (!peer.moveToFirst()) throw new EnableBankingCore.BankException("Nie znaleziono drugiej strony zlecenia.");
+                if (!peer.moveToFirst()) throw new EnableBankingCore.BankException(tr("The other side of the schedule was not found.", "Nie znaleziono drugiej strony zlecenia."));
                 peerId = peer.getLong(0);
             }
             Object peer = load(peerId);
@@ -811,7 +812,7 @@ final class BankImportStore {
                 android.location.Location.class, Class.forName(C + "backend.j")).newInstance(context,
                 java.util.Collections.singletonList(peer), SAVE, null, budget);
             Set<?> peerTouched = (Set<?>) no(savePeer, "a");
-            if (peerTouched == null) throw new EnableBankingCore.BankException("Nie zapisano rozliczenia transferu.");
+            if (peerTouched == null) throw new EnableBankingCore.BankException(tr("The transfer clearing was not saved.", "Nie zapisano rozliczenia transferu."));
             Set<Object> both = new java.util.HashSet<>(touched);
             both.addAll(peerTouched);
             touched = both;

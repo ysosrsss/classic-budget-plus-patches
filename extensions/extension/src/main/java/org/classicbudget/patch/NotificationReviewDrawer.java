@@ -97,7 +97,7 @@ public final class NotificationReviewDrawer {
     }
 
     private static void updateBank(TextView bank) {
-        bank.setText(EnableBankingStore.prefs(bank.getContext()).getString("drawer_summary", "Z banku"));
+        bank.setText(EnableBankingStore.prefs(bank.getContext()).getString("drawer_summary", tr("From bank", "Z banku")));
     }
 
     private static void update(TextView row) {

@@ -18,6 +18,7 @@ import java.util.regex.Pattern;
  * Mirrors Actual Budget: a bank id first, then the same amount within REGISTER_DAYS for a manual entry.
  */
 public final class BankImportCore {
+    private static String tr(String en, String pl) { return PlusLang.tr(en, pl); }
     /** Schedules, released holds and transfer peers: a short window. */
     public static final int MATCH_DAYS = 3;
     /**
@@ -324,7 +325,7 @@ public final class BankImportCore {
             } catch (ArithmeticException incompatible) {
                 compatibleRows = false;
                 d.action = Action.UNSUPPORTED;
-                d.reason = "Waluta lub precyzja kwoty różni się od budżetu";
+                d.reason = tr("Currency or amount precision differs from the budget", "Waluta lub precyzja kwoty różni się od budżetu");
                 out.add(d);
                 continue;
             }
@@ -332,15 +333,15 @@ public final class BankImportCore {
             Existing known = d.marker.isEmpty() ? null : byMarker.get(d.marker);
             if (row.reverted) {
                 d.action = Action.UNSUPPORTED;
-                d.reason = "cofnięta przez bank";
+                d.reason = tr("reversed by the bank", "cofnięta przez bank");
             } else if (d.amount == 0) {
                 // Card verification (a 0.00 authorization when a card is added to a service): no money moved.
                 d.action = Action.UNSUPPORTED;
-                d.reason = "0,00 — weryfikacja karty, nic do wpisania";
+                d.reason = tr("0.00 — card verification, nothing to enter", "0,00 — weryfikacja karty, nic do wpisania");
             } else if (d.marker.isEmpty()) {
                 // No stable bank id: importing could duplicate on the next run. Never silently.
                 d.action = Action.UNSUPPORTED;
-                d.reason = "bank nie podał identyfikatora operacji";
+                d.reason = tr("the bank gave no transaction ID", "bank nie podał identyfikatora operacji");
             } else if (known != null) {
                 if (!known.deleted && !row.pending && pendingMarkers(known.memo).contains(d.marker)) {
                     d.action = Action.UPDATE;
@@ -402,7 +403,7 @@ public final class BankImportCore {
                 d.marker = "";
                 d.scale = scale;
                 d.action = Action.STALE;
-                d.reason = "oczekująca zniknęła z banku (blokada zwolniona?)";
+                d.reason = tr("pending item vanished from the bank (hold released?)", "oczekująca zniknęła z banku (blokada zwolniona?)");
                 d.candidates.add(e);
                 out.add(d);
             }
@@ -470,11 +471,11 @@ public final class BankImportCore {
         if (d.candidates.size() != 1) return;
         Existing candidate = d.candidates.get(0);
         if (candidate.transfer) {
-            d.reason = "Potwierdź połączenie z istniejącym transferem";
+            d.reason = tr("Confirm the match with the existing transfer", "Potwierdź połączenie z istniejącym transferem");
         } else if (competes(d, rows, candidate.date, pendingUpdate)) {
-            d.reason = "Kilka operacji banku pasuje do tego wpisu";
+            d.reason = tr("Several bank transactions match this entry", "Kilka operacji banku pasuje do tego wpisu");
         } else if (specificPayee(d.row.payee) && specificPayee(candidate.payee) && !samePayee(d.row.payee, candidate.payee)) {
-            d.reason = "Bank i YNAB podają różnych płatników";
+            d.reason = tr("The bank and YNAB show different payees", "Bank i YNAB podają różnych płatników");
         } else {
             d.action = pendingUpdate ? Action.UPDATE : Action.MATCH;
         }

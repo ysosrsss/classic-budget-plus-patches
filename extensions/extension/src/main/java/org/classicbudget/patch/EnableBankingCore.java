@@ -19,6 +19,7 @@ import java.util.UUID;
  * exercise exactly the code that runs on the phone. Mirrors tools/enable_banking.py.
  */
 public final class EnableBankingCore {
+    private static String tr(String en, String pl) { return PlusLang.tr(en, pl); }
     /**
      * Static relay page (no storage, no scripts from elsewhere): it hands state and code to the app
      * through {@link #APP_SCHEME}. The code alone is useless without the key in this phone's Keystore.
@@ -99,19 +100,19 @@ public final class EnableBankingCore {
             if (!text.matches("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")) throw new IllegalArgumentException();
             return UUID.fromString(text).toString();
         } catch (IllegalArgumentException invalid) {
-            throw new BankException("Nieprawidłowy identyfikator (UUID).");
+            throw new BankException(tr("Invalid identifier (UUID).", "Nieprawidłowy identyfikator (UUID)."));
         }
     }
 
     /** Our own explanation per status; the response body is never shown. */
     public static String httpMessage(int status, String path) {
         String hint = "";
-        if (status == 401) hint = " Klucz tego telefonu nie pasuje do aplikacji o tym identyfikatorze (inny certyfikat w panelu?).";
-        else if (status == 403 && path.startsWith("/aspsps")) hint = " Aplikacja w panelu jest nieaktywna: połącz rachunki przez „Activate by linking accounts”.";
-        else if (status == 403) hint = " Brak dostępu: aplikacja nieaktywna albo rachunek nie jest połączony w panelu.";
-        else if (status == 422 && path.equals("/auth")) hint = " Adres powrotu nie jest dodany w panelu albo bank odrzucił parametry zgody.";
-        else if (status == 429) hint = " Bank lub Enable Banking ograniczył liczbę pobrań. Spróbuj później.";
-        return "Enable Banking: HTTP " + status + "." + hint + " Nie ponawiano automatycznie.";
+        if (status == 401) hint = tr(" This phone's key does not match the application with this ID (a different certificate in the panel?).", " Klucz tego telefonu nie pasuje do aplikacji o tym identyfikatorze (inny certyfikat w panelu?).");
+        else if (status == 403 && path.startsWith("/aspsps")) hint = tr(" The application in the panel is inactive: link accounts via “Activate by linking accounts”.", " Aplikacja w panelu jest nieaktywna: połącz rachunki przez „Activate by linking accounts”.");
+        else if (status == 403) hint = tr(" No access: the application is inactive or the account is not linked in the panel.", " Brak dostępu: aplikacja nieaktywna albo rachunek nie jest połączony w panelu.");
+        else if (status == 422 && path.equals("/auth")) hint = tr(" The redirect URL is not added in the panel, or the bank rejected the consent parameters.", " Adres powrotu nie jest dodany w panelu albo bank odrzucił parametry zgody.");
+        else if (status == 429) hint = tr(" The bank or Enable Banking limited downloads. Try again later.", " Bank lub Enable Banking ograniczył liczbę pobrań. Spróbuj później.");
+        return "Enable Banking: HTTP " + status + "." + hint + tr(" Not retried automatically.", " Nie ponawiano automatycznie.");
     }
 
     // ---------------------------------------------------------------- consent
@@ -124,7 +125,7 @@ public final class EnableBankingCore {
         } catch (Exception ignored) {
             // fall through: same message for every malformed answer
         }
-        throw new BankException("API zwróciło nieoczekiwany adres zgody.");
+        throw new BankException(tr("The API returned an unexpected consent URL.", "API zwróciło nieoczekiwany adres zgody."));
     }
 
     /**
@@ -136,7 +137,7 @@ public final class EnableBankingCore {
         try {
             uri = new URI(address == null ? "" : address.trim());
         } catch (Exception invalid) {
-            throw new BankException("Nieprawidłowy adres powrotu.");
+            throw new BankException(tr("Invalid redirect URL.", "Nieprawidłowy adres powrotu."));
         }
         URI page = URI.create(REDIRECT_PAGE);
         boolean local = ("https".equals(uri.getScheme()) || "http".equals(uri.getScheme())) && "127.0.0.1".equals(uri.getHost())
@@ -146,18 +147,18 @@ public final class EnableBankingCore {
         boolean app = APP_SCHEME.equals(uri.getScheme()) && "callback".equals(uri.getHost())
             && (uri.getPath() == null || uri.getPath().isEmpty() || "/".equals(uri.getPath()));
         if (!(local || relay || app) || uri.getUserInfo() != null || now - started > MANUAL_WINDOW_SECONDS || now < started) {
-            throw new BankException("Nieprawidłowy lub wygasły adres powrotu. Rozpocznij zgodę ponownie.");
+            throw new BankException(tr("Invalid or expired redirect URL. Start the consent again.", "Nieprawidłowy lub wygasły adres powrotu. Rozpocznij zgodę ponownie."));
         }
         Map<String, List<String>> query = query(uri.getRawQuery());
         List<String> state = query.get("state");
         if (state == null || state.size() != 1 || !MessageDigest.isEqual(
             state.get(0).getBytes(StandardCharsets.UTF_8), expectedState.getBytes(StandardCharsets.UTF_8))) {
-            throw new BankException("Adres powrotu nie pasuje do rozpoczętej zgody.");
+            throw new BankException(tr("The redirect URL does not match the consent that was started.", "Adres powrotu nie pasuje do rozpoczętej zgody."));
         }
-        if (query.containsKey("error")) throw new BankException("Bank nie udzielił zgody.");
+        if (query.containsKey("error")) throw new BankException(tr("The bank did not grant consent.", "Bank nie udzielił zgody."));
         List<String> code = query.get("code");
         if (code == null || code.size() != 1 || code.get(0).isEmpty() || code.get(0).length() > 4096) {
-            throw new BankException("Brak jednoznacznego kodu autoryzacji.");
+            throw new BankException(tr("No unambiguous authorization code.", "Brak jednoznacznego kodu autoryzacji."));
         }
         return code.get(0);
     }
@@ -175,7 +176,7 @@ public final class EnableBankingCore {
                 result.get(key).add(value);
             }
         } catch (Exception invalid) {
-            throw new BankException("Nieprawidłowy adres powrotu.");
+            throw new BankException(tr("Invalid redirect URL.", "Nieprawidłowy adres powrotu."));
         }
         return result;
     }
@@ -195,19 +196,19 @@ public final class EnableBankingCore {
         for (int i = 0; i < 1000; i++) {
             Map<String, Object> page = pages.page(continuation);
             Object list = page.get("transactions");
-            if (!(list instanceof List)) throw new BankException("Niepełna odpowiedź listy operacji.");
+            if (!(list instanceof List)) throw new BankException(tr("Incomplete transaction list response.", "Niepełna odpowiedź listy operacji."));
             for (Object item : (List<Object>) list) {
-                if (!(item instanceof Map)) throw new BankException("Niepełna odpowiedź listy operacji.");
+                if (!(item instanceof Map)) throw new BankException(tr("Incomplete transaction list response.", "Niepełna odpowiedź listy operacji."));
                 result.add((Map<String, Object>) item);
             }
             Object next = page.get("continuation_key");
             if (next == null || "".equals(next)) return result;
             if (!(next instanceof String) || !seen.add((String) next)) {
-                throw new BankException("Zapętlona paginacja; nie pokazano częściowego wyniku.");
+                throw new BankException(tr("Looping pagination; partial result not shown.", "Zapętlona paginacja; nie pokazano częściowego wyniku."));
             }
             continuation = (String) next;
         }
-        throw new BankException("Przekroczono limit stron; nie pokazano częściowego wyniku.");
+        throw new BankException(tr("Page limit exceeded; partial result not shown.", "Przekroczono limit stron; nie pokazano częściowego wyniku."));
     }
 
     /** Same rules as normalize() in tools/enable_banking.py: anything ambiguous stops the whole preview. */
@@ -260,7 +261,7 @@ public final class EnableBankingCore {
         } catch (BankException known) {
             throw known;
         } catch (Exception invalid) {
-            throw new BankException("Operacja ma niepełne lub niejednoznaczne dane; podgląd zatrzymany.");
+            throw new BankException(tr("A transaction has incomplete or ambiguous data; preview stopped.", "Operacja ma niepełne lub niejednoznaczne dane; podgląd zatrzymany."));
         }
     }
 
@@ -347,7 +348,7 @@ public final class EnableBankingCore {
                 if (json.at != text.length()) throw new IllegalArgumentException();
                 return value;
             } catch (RuntimeException invalid) {
-                throw new BankException("Błędny format odpowiedzi API.");
+                throw new BankException(tr("Invalid API response format.", "Błędny format odpowiedzi API."));
             }
         }
 

@@ -13,6 +13,7 @@ import java.util.Map;
 
 /** Read-only Enable Banking API client. Allowed operations mirror tools/enable_banking.py. */
 public final class EnableBankingClient {
+    private static String tr(String en, String pl) { return PlusLang.tr(en, pl); }
     static final String BASE = "https://api.enablebanking.com";
     private static final int LIMIT = 16 * 1024 * 1024;
 
@@ -34,7 +35,7 @@ public final class EnableBankingClient {
     @SuppressWarnings("unchecked")
     public Map<String, Object> request(String method, String path, Map<String, String> query, Map<String, Object> body)
         throws Exception {
-        if (!allowed(method, path)) throw new EnableBankingCore.BankException("Niedozwolona operacja konektora tylko do odczytu.");
+        if (!allowed(method, path)) throw new EnableBankingCore.BankException(tr("Operation not allowed for the read-only connector.", "Niedozwolona operacja konektora tylko do odczytu."));
         StringBuilder url = new StringBuilder(BASE).append(path);
         if (query != null && !query.isEmpty()) {
             char sep = '?';
@@ -73,17 +74,17 @@ public final class EnableBankingClient {
                 byte[] chunk = new byte[8192];
                 int size;
                 while ((size = in.read(chunk)) != -1) {
-                    if (buffer.size() + size > LIMIT) throw new EnableBankingCore.BankException("Zbyt duża odpowiedź API.");
+                    if (buffer.size() + size > LIMIT) throw new EnableBankingCore.BankException(tr("API response too large.", "Zbyt duża odpowiedź API."));
                     buffer.write(chunk, 0, size);
                 }
             }
             Object parsed = EnableBankingCore.Json.parse(new String(buffer.toByteArray(), StandardCharsets.UTF_8));
-            if (!(parsed instanceof Map)) throw new EnableBankingCore.BankException("Błędny format odpowiedzi API.");
+            if (!(parsed instanceof Map)) throw new EnableBankingCore.BankException(tr("Invalid API response format.", "Błędny format odpowiedzi API."));
             return (Map<String, Object>) parsed;
         } catch (EnableBankingCore.BankException known) {
             throw known;
         } catch (Exception network) {
-            throw new EnableBankingCore.BankException("Błąd połączenia z Enable Banking. Nie ponawiano automatycznie.");
+            throw new EnableBankingCore.BankException(tr("Connection error with Enable Banking. Not retried automatically.", "Błąd połączenia z Enable Banking. Nie ponawiano automatycznie."));
         } finally {
             connection.disconnect();
         }
@@ -99,15 +100,15 @@ public final class EnableBankingClient {
         Map<String, String> query = new LinkedHashMap<>();
         query.put("country", country);
         Object list = request("GET", "/aspsps", query, null).get("aspsps");
-        if (!(list instanceof List)) throw new EnableBankingCore.BankException("Błędny format listy banków.");
+        if (!(list instanceof List)) throw new EnableBankingCore.BankException(tr("Invalid bank list format.", "Błędny format listy banków."));
         return (List<Object>) list;
     }
 
     public String startAuth(String bank, String country, String state, int days, String redirect) throws Exception {
         if (!EnableBankingCore.REDIRECTS.contains(redirect)) {
-            throw new EnableBankingCore.BankException("Nieobsługiwany adres powrotu.");
+            throw new EnableBankingCore.BankException(tr("Unsupported redirect URL.", "Nieobsługiwany adres powrotu."));
         }
-        if (days < 1 || days > 180) throw new EnableBankingCore.BankException("Ważność zgody: od 1 do 180 dni.");
+        if (days < 1 || days > 180) throw new EnableBankingCore.BankException(tr("Consent validity: 1 to 180 days.", "Ważność zgody: od 1 do 180 dni."));
         Map<String, Object> access = new LinkedHashMap<>();
         java.text.SimpleDateFormat iso = new java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", java.util.Locale.ROOT);
         iso.setTimeZone(java.util.TimeZone.getTimeZone("UTC"));

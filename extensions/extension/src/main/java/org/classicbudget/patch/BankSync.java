@@ -14,6 +14,7 @@ import java.util.concurrent.FutureTask;
  * than FRESH_MS is reused. Only bank data is fetched here; planning against the register stays with the caller.
  */
 final class BankSync {
+    private static String tr(String en, String pl) { return PlusLang.tr(en, pl); }
     private BankSync() { }
 
     /** A download this young is shown as it is (Actual's shortest automatic interval). */
@@ -24,8 +25,8 @@ final class BankSync {
     static final int CHECKPOINT_OVERLAP = 7;
     /** Background choices in minutes; 0 = off. Default: on every start, at most every 15 minutes. */
     static final int[] INTERVALS = {15, 360, 720, 1440, 0};
-    static final String[] INTERVAL_LABELS = {"Przy każdym otwarciu (najwyżej co 15 min)", "Co 6 godzin", "Co 12 godzin",
-        "Raz na dobę", "Wyłączone"};
+    static String[] intervalLabels() { return new String[] {tr("On every open (at most every 15 min)", "Przy każdym otwarciu (najwyżej co 15 min)"), tr("Every 6 hours", "Co 6 godzin"), tr("Every 12 hours", "Co 12 godzin"),
+        tr("Once a day", "Raz na dobę"), tr("Off", "Wyłączone")}; }
     /** A bank that refused with HTTP 429 is asked at most this often in the background (PSD2: often 4 times a day). */
     static final int LIMITED_MINUTES = 360;
 
@@ -59,7 +60,7 @@ final class BankSync {
 
     static String intervalLabel(Context context) {
         int minutes = interval(context);
-        for (int i = 0; i < INTERVALS.length; i++) if (INTERVALS[i] == minutes) return INTERVAL_LABELS[i];
+        for (int i = 0; i < INTERVALS.length; i++) if (INTERVALS[i] == minutes) return intervalLabels()[i];
         return minutes + " min";
     }
 
@@ -126,7 +127,7 @@ final class BankSync {
                         EnableBankingActivity.summarizeSnapshot(app, snapshot);
                     } catch (Exception failed) {
                         // A background download never interrupts the user; the bank screen shows the reason.
-                        prefs(app).edit().putString("drawer_summary", "Z banku · nie udało się pobrać").apply();
+                        prefs(app).edit().putString("drawer_summary", tr("From bank · download failed", "Z banku · nie udało się pobrać")).apply();
                     }
                 }).start();
             }
@@ -168,7 +169,7 @@ final class BankSync {
                 Object uid = account.get("uid");
                 Object hash = account.get("identification_hash");
                 if (!(uid instanceof String) || !(hash instanceof String)) {
-                    throw new EnableBankingCore.BankException("Brak stabilnej identyfikacji rachunku: " + connection.getKey());
+                    throw new EnableBankingCore.BankException(tr("No stable account identification: ", "Brak stabilnej identyfikacji rachunku: ") + connection.getKey());
                 }
                 Raw raw = new Raw();
                 raw.bank = connection.getKey();

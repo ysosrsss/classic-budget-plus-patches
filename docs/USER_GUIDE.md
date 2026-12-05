@@ -82,7 +82,7 @@ A notification from a profiled app that no rule reads, such as a refund, also wa
 
 [Learning a notification](screenshots/learn-notification.png) · [To review](screenshots/to-review.png)
 
-The same patch includes a bank import through your own Enable Banking registration (EU banks only). Its screens are in Polish for now.
+The same patch includes a bank import through your own Enable Banking registration (EU banks only). Its screens follow the Plus language, English or Polish.
 
 ## Appearance and widgets
 
