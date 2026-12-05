@@ -1,7 +1,7 @@
 {
-  "version": "1.0.4-dev.16",
-  "download_url": "https://github.com/ysosrsss/classic-budget-plus-patches/releases/download/v1.0.4-dev.16/classic-budget-plus-v1.0.4-dev.16-production.mpp",
-  "created_at": "2026-12-05T08:08:39",
-  "description": "Classic Budget Plus pre-release. Create a rule now turns a Not recognized notification into a card to enter.",
-  "page_url": "https://github.com/ysosrsss/classic-budget-plus-patches/releases/tag/v1.0.4-dev.16"
+  "version": "1.0.4",
+  "download_url": "https://github.com/ysosrsss/classic-budget-plus-patches/releases/download/v1.0.4/classic-budget-plus-v1.0.4-production.mpp",
+  "created_at": "2026-12-05T08:33:17",
+  "description": "Classic Budget Plus 1.0.4. Bank notifications become prefilled expenses in To review (optional Notification profiles patch), Enable Banking import preview in English or Polish, dark mode and OLED fixes, settings backup.",
+  "page_url": "https://github.com/ysosrsss/classic-budget-plus-patches/releases/tag/v1.0.4"
 }
