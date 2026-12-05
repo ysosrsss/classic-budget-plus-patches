@@ -481,7 +481,7 @@ public final class DeviceTakeover {
                         DeviceRegistrationUi.cancel(activity);
                     }
                 })
-                .setNegativeButton(android.R.string.cancel, (dialog, which) -> DeviceRegistrationUi.cancel(activity))
+                .setNegativeButton(PlusLang.tr("Cancel", "Anuluj"), (dialog, which) -> DeviceRegistrationUi.cancel(activity))
                 .setOnCancelListener(dialog -> DeviceRegistrationUi.cancel(activity));
             if (recovery) builder.setPositiveButton(
                 PlusLang.tr("Register as " + next, "Zarejestruj jako " + next),
@@ -640,7 +640,7 @@ public final class DeviceTakeover {
                     JSONObject peer = DeviceCatalog.get(activity, budget, id);
                     confirm(activity, store, self, id, labels.get(index), peer.optString("deviceGUID"));
                 })
-                .setNegativeButton(android.R.string.cancel, null)
+                .setNegativeButton(PlusLang.tr("Cancel", "Anuluj"), null)
                 .show();
         } catch (Exception unavailable) {
             explain(activity, PlusLang.tr("Open the budget and sync it first.", "Najpierw otwórz i zsynchronizuj budżet."));
@@ -653,7 +653,7 @@ public final class DeviceTakeover {
             .setMessage(PlusLang.tr(
                 "Confirm that you will no longer open this budget on the retired device and that it is closed in the other YNAB apps on this phone. Plus will check that all changes are synced.",
                 "Potwierdź, że nie otworzysz już tego budżetu na wycofanym urządzeniu i że jest on zamknięty w pozostałych aplikacjach YNAB na tym telefonie. Plus sprawdzi, czy wszystkie zmiany zostały zsynchronizowane."))
-            .setNegativeButton(android.R.string.cancel, null)
+            .setNegativeButton(PlusLang.tr("Cancel", "Anuluj"), null)
             .setPositiveButton(PlusLang.tr("Take over", "Przejmij"), (dialog, which) -> {
                 try {
                     String data = new File(store.budgetFolder, store.dataFolder).getPath();

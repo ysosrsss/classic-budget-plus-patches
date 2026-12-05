@@ -125,6 +125,6 @@ public final class DeviceRegistrationUi {
             .setTitle(PlusLang.tr("Letter " + letter + " recovered", "Odzyskano literę " + letter))
             .setMessage(PlusLang.tr("This phone now syncs this budget using " + letter + ".",
                 "Ten telefon synchronizuje teraz ten budżet jako " + letter + "."))
-            .setPositiveButton(android.R.string.ok, null).show();
+            .setPositiveButton("OK", null).show();
     }
 }

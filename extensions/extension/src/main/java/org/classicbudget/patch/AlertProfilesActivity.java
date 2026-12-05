@@ -389,10 +389,48 @@ public final class AlertProfilesActivity extends Activity {
             names.add(app.loadLabel(getPackageManager()).toString());
             labels.add(names.get(names.size() - 1) + "\n" + pkg);
         }
-        new AlertDialog.Builder(this).setTitle(tr("Which app sends the notifications? 🔔 = has a notification now",
-                "Która aplikacja wysyła powiadomienia? 🔔 = ma teraz powiadomienie"))
-            .setItems(labels.toArray(new String[0]),(d,n) -> learnSource(packages.get(n),names.get(n)))
-            .setNegativeButton(android.R.string.cancel,null).show();
+        // The legend sits above the list (it was cut off in the title) with a search field: the list holds every app.
+        LinearLayout box = column();
+        TextView legend = new TextView(this);
+        legend.setText(tr("🔔 = has a notification now","🔔 = ma teraz powiadomienie"));
+        box.addView(legend);
+        EditText filter = new EditText(this);
+        filter.setHint(tr("Search apps","Szukaj aplikacji"));
+        filter.setSingleLine(true);
+        filter.setContentDescription("learn-app-search");
+        box.addView(filter);
+        final List<Integer> shown = new ArrayList<>();
+        for (int i = 0; i < labels.size(); i++) shown.add(i);
+        final List<String> visible = new ArrayList<>(labels);
+        final android.widget.ArrayAdapter<String> adapter = new android.widget.ArrayAdapter<>(this,android.R.layout.simple_list_item_1,visible);
+        android.widget.ListView list = new android.widget.ListView(this);
+        list.setAdapter(adapter);
+        box.addView(list,new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
+            (int) (360 * getResources().getDisplayMetrics().density)));
+        final AlertDialog dialog = new AlertDialog.Builder(this).setTitle(tr("Which app sends the notifications?",
+                "Która aplikacja wysyła powiadomienia?")).setView(box)
+            .setNegativeButton(tr("Cancel", "Anuluj"),null).create();
+        filter.addTextChangedListener(new android.text.TextWatcher() {
+            public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
+            public void onTextChanged(CharSequence s, int a, int b, int c) { }
+            public void afterTextChanged(android.text.Editable s) {
+                String needle = PayeeRules.normalize(s.toString());
+                shown.clear();
+                visible.clear();
+                for (int i = 0; i < labels.size(); i++) {
+                    if (!PayeeRules.normalize(labels.get(i)).contains(needle)) continue;
+                    shown.add(i);
+                    visible.add(labels.get(i));
+                }
+                adapter.notifyDataSetChanged();
+            }
+        });
+        list.setOnItemClickListener((parent, view, position, id) -> {
+            int n = shown.get(position);
+            dialog.dismiss();
+            learnSource(packages.get(n),names.get(n));
+        });
+        dialog.show();
     }
 
     /** Step 2: the example: the next notification of the app (read by the receiver, kept in memory only) or pasted text. */
@@ -413,7 +451,7 @@ public final class AlertProfilesActivity extends Activity {
         String note = AlertProfileListener.connected ? "" : "\n\n" + tr("Notification access is off: only pasting works. Turn it on in “Android notification access”.",
             "Dostęp do powiadomień jest wyłączony: działa tylko wklejenie. Włącz go w „Dostęp do powiadomień w Androidzie”.");
         new AlertDialog.Builder(this).setTitle(label + note)
-            .setItems(options.toArray(new String[0]),(d,n) -> run.get(n).run()).setNegativeButton(android.R.string.cancel,null).show();
+            .setItems(options.toArray(new String[0]),(d,n) -> run.get(n).run()).setNegativeButton(tr("Cancel", "Anuluj"),null).show();
     }
 
     private void learnWait(String pkg, String label) {
@@ -424,7 +462,7 @@ public final class AlertProfilesActivity extends Activity {
             .setMessage(tr("Waiting up to 5 minutes for one notification from this app. Make a payment or a transfer now. "
                 + "The text stays only in memory.","Czekam do 5 minut na jedno powiadomienie z tej aplikacji. Zrób teraz płatność lub przelew. "
                 + "Tekst zostaje tylko w pamięci."))
-            .setNegativeButton(android.R.string.cancel,(d,n) -> waiting.removeCallbacksAndMessages(null)).setCancelable(false).show();
+            .setNegativeButton(tr("Cancel", "Anuluj"),(d,n) -> waiting.removeCallbacksAndMessages(null)).setCancelable(false).show();
         waiting.post(new Runnable() {
             @Override public void run() {
                 AlertProfileListener.Sample s = AlertProfileListener.sample(pkg);
@@ -574,7 +612,7 @@ public final class AlertProfilesActivity extends Activity {
             details(pkg);
         }
         int handled = UnknownAlerts.prune(this,profile(pkg));
-        info(tr("Rule saved.","Reguła zapisana.") + (handled == 0 ? "" : " " + tr("Recognized notifications left “To review”: ","Rozpoznane powiadomienia zniknęły z „Do przejrzenia”: ") + handled));
+        info(tr("Rule saved.","Reguła zapisana.") + (handled == 0 ? "" : " " + tr("Recognized notifications moved to the expenses in “To review”: ","Rozpoznane powiadomienia przeniesiono do wydatków w „Do przejrzenia”: ") + handled));
     }
 
     private static JSONObject example() throws JSONException {
@@ -726,7 +764,7 @@ public final class AlertProfilesActivity extends Activity {
         text.append("\n\n").append(tr("Capture the next alert from this app to see its Android fields for five minutes.",
             "Przechwyć kolejny alert tej aplikacji, aby przez pięć minut zobaczyć jego pola Androida."));
         AlertDialog.Builder box = new AlertDialog.Builder(this).setTitle(tr("Received fields","Odebrane pola")).setMessage(text)
-            .setNegativeButton(android.R.string.cancel,null);
+            .setNegativeButton(tr("Cancel", "Anuluj"),null);
         if (enabled(p.source) && AlertProfileListener.connected) box.setPositiveButton(tr("Capture next","Przechwyć kolejny"),(d,n) -> {
             AlertProfileListener.request(p.source);
             info(tr("Waiting for one alert","Oczekiwanie na jeden alert"));
@@ -774,7 +812,7 @@ public final class AlertProfilesActivity extends Activity {
     interface Change { void run() throws Exception; }
     private AlertDialog editor(String title, android.view.View form, Change change) {
         AlertDialog box = new AlertDialog.Builder(this).setTitle(title).setView(form)
-            .setNegativeButton(android.R.string.cancel,null).setPositiveButton(android.R.string.ok,null).create();
+            .setNegativeButton(tr("Cancel", "Anuluj"),null).setPositiveButton("OK",null).create();
         box.show();
         box.getButton(-1).setOnClickListener(v -> {
             try { change.run(); box.dismiss(); } catch (Exception e) { problem(e); }
@@ -782,10 +820,10 @@ public final class AlertProfilesActivity extends Activity {
         return box;
     }
     private void confirm(String title, String detail, Runnable run) {
-        new AlertDialog.Builder(this).setTitle(title).setMessage(detail).setPositiveButton(android.R.string.ok,(d,i) -> run.run())
-            .setNegativeButton(android.R.string.cancel,null).show();
+        new AlertDialog.Builder(this).setTitle(title).setMessage(detail).setPositiveButton("OK",(d,i) -> run.run())
+            .setNegativeButton(tr("Cancel", "Anuluj"),null).show();
     }
-    private void message(String title, String text) { new AlertDialog.Builder(this).setTitle(title).setMessage(text).setPositiveButton(android.R.string.ok,null).show(); }
+    private void message(String title, String text) { new AlertDialog.Builder(this).setTitle(title).setMessage(text).setPositiveButton("OK",null).show(); }
     void problem(Exception error) { message(tr("Check settings or file","Sprawdź ustawienia lub plik"),error.getMessage() == null ? error.getClass().getSimpleName() : error.getMessage()); }
     void info(String text) { Toast.makeText(this,text,Toast.LENGTH_LONG).show(); }
 }

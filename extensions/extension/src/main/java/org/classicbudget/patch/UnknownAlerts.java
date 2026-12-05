@@ -172,23 +172,43 @@ final class UnknownAlerts {
         return MerchantStore.prefs(context).edit().putString(KEY, encode(all)).commit();
     }
 
-    /** True when the profile now reads the kept notification: a rule learnt from it, or from a twin. */
-    static boolean handled(AlertProfile profile, Entry e) {
+    /** What the profile now reads from the kept notification (a rule learnt from it, or from a twin); null if nothing. */
+    static AlertProfile.Hit read(AlertProfile profile, Entry e) {
         String[] bodies = {"", "", "", ""};
         for (int k = 0; k < 4; k++) if (AlertProfile.BODIES[k + 1].equals(e.kind)) bodies[k] = e.body;
         String[] titles = {e.title, ""};
         try {
-            return profile.read(titles, bodies) != null;
+            return profile.read(titles, bodies);
         } catch (Exception malformed) {
-            return false;
+            return null;
         }
     }
 
-    /** After a rule is saved: entries of that app which the profile reads now leave "To review". */
+    static boolean handled(AlertProfile profile, Entry e) {
+        return read(profile, e) != null;
+    }
+
+    /** Key under which a recognized kept notification enters the expense list: the same entry is never added twice. */
+    static String notificationKey(Entry e) {
+        return "unknown|" + e.id;
+    }
+
+    /**
+     * After a rule is saved: entries of that app which the profile reads now move to the expense list of "To review"
+     * (as if the notification had just been recognized). An entry that cannot be stored there stays where it is.
+     */
     static synchronized int prune(Context context, AlertProfile profile) {
         List<Entry> keep = new ArrayList<>();
         List<Entry> all = list(context);
-        for (Entry e : all) if (!e.source.equals(profile.source) || !handled(profile, e)) keep.add(e);
+        for (Entry e : all) {
+            AlertProfile.Hit hit = e.source.equals(profile.source) ? read(profile, e) : null;
+            if (hit == null) {
+                keep.add(e);
+                continue;
+            }
+            MerchantStore.Record stored = MerchantStore.record(context, e.source, notificationKey(e), e.at, hit);
+            if (stored == MerchantStore.Record.FAILED) keep.add(e);
+        }
         if (keep.size() != all.size()) MerchantStore.prefs(context).edit().putString(KEY, encode(keep)).apply();
         return all.size() - keep.size();
     }

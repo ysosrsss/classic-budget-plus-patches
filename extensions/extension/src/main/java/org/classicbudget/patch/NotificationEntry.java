@@ -123,7 +123,7 @@ public final class NotificationEntry {
                 new AlertDialog.Builder(activity).setTitle(entry.inflow ? tr("A similar inflow is already in the budget", "Podobny wpływ jest już w budżecie")
                     : tr("A similar expense is already in the budget", "Podobny wydatek jest już w budżecie"))
                     .setMessage(tr("Check whether it is a separate transaction on this account.", "Sprawdź, czy to osobna operacja na tym koncie."))
-                    .setNegativeButton(android.R.string.cancel, null)
+                    .setNegativeButton(tr("Cancel", "Anuluj"), null)
                     .setPositiveButton(tr("Add anyway", "Dodaj mimo to"), (dialog, button) -> confirmSave(activity)).show();
                 return false;
             }
@@ -226,7 +226,7 @@ public final class NotificationEntry {
     }
 
     private static void message(Activity activity, String explanation) {
-        new AlertDialog.Builder(activity).setMessage(explanation).setPositiveButton(android.R.string.ok, null).show();
+        new AlertDialog.Builder(activity).setMessage(explanation).setPositiveButton("OK", null).show();
     }
 
     private static String error(Exception failure) {

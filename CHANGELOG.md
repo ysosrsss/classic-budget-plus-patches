@@ -2,6 +2,10 @@
 
 For the full feature list and the menu paths, see the [user guide](docs/USER_GUIDE.md). Build numbers below identify internal Android builds. Public Morphe bundles are published as GitHub releases.
 
+## v1.0.4-dev.16 — 5 December 2026
+
+- **Create a rule keeps the notification.** After **Create a rule** on a **Not recognized** card, the saved rule now turns that notification into a normal card in **To review** with **Add expense** or **Add inflow**. Before, the card disappeared and nothing was offered. The app picker of **Learn from a notification** has a search field and shows the 🔔 legend in full; the **Payee in YNAB** field of a payee rule suggests budget payees from the first letter; dialog buttons follow the Plus language.
+
 ## v1.0.4-dev.15 — 5 December 2026
 
 - **Enable Banking and bank import in English.** The bank import screens (Enable Banking setup, bank selection, consent, review and sync conflicts), their error messages and the "From the bank" drawer entry now follow the Plus language, English or Polish. Amounts use the decimal separator of that language. Bank import is still a preview for EU banks only.

@@ -135,7 +135,7 @@ public final class PayeePlacesActivity extends Activity {
             .setMessage(place.name + "\n" + coordinates(place) + "\n\n"
                 + tr("Removal syncs to other devices using this budget. YNAB can learn the place again when you save a transaction there.",
                     "Usunięcie zsynchronizuje się z innymi urządzeniami tego budżetu. YNAB może zapamiętać miejsce ponownie po zapisaniu tam transakcji."))
-            .setNegativeButton(android.R.string.cancel, null)
+            .setNegativeButton(tr("Cancel", "Anuluj"), null)
             .setPositiveButton(remove, (dialog, which) -> remove(selected, place)).show();
     }
 

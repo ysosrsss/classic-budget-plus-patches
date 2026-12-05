@@ -76,7 +76,7 @@ final class AlertMappings {
                             String value = AlertProfile.maskedAccount(mask.getText().toString().trim());
                             if (NotificationRules.validMask(value)) choose(notifications,prefix + value,value);
                             else a.info(tr("Use 00..1234 or ****1234","Wpisz maskę w formie 00..1234 lub ****1234"));
-                        }).setNegativeButton(android.R.string.cancel,null).show();
+                        }).setNegativeButton(tr("Cancel", "Anuluj"),null).show();
                 });
             }
         }
@@ -176,8 +176,11 @@ final class AlertMappings {
         EditText dest = a.field(form,tr("Payee in YNAB","Płatnik w YNAB"),target);
         android.widget.AutoCompleteTextView suggested = (android.widget.AutoCompleteTextView) dest;
         suggested.setAdapter(new android.widget.ArrayAdapter<String>(a,android.R.layout.simple_dropdown_item_1line,payees));
+        // Budget payees appear from the first letter; the hint says so (with the default 2 letters the list went unnoticed).
+        suggested.setThreshold(1);
+        suggested.setHint(tr("Start typing: payees from the budget","Zacznij pisać: płatnicy z budżetu"));
         AlertDialog.Builder box = new AlertDialog.Builder(a).setTitle(tr("Payee rule","Reguła płatnika")).setView(form)
-            .setNegativeButton(android.R.string.cancel,null).setPositiveButton(android.R.string.ok,null);
+            .setNegativeButton(tr("Cancel", "Anuluj"),null).setPositiveButton("OK",null);
         if (existing) box.setNeutralButton(tr("Remove","Usuń"),(d,n) -> save(source,"",""));
         AlertDialog dialog = box.create();
         dialog.show();

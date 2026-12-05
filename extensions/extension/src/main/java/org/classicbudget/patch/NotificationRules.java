@@ -144,6 +144,6 @@ final class NotificationRules {
 
     private static void message(Activity activity, String detail) {
         new AlertDialog.Builder(activity).setMessage(detail == null ? tr("Could not open the assignments.", "Nie udało się otworzyć przypisań.") : detail)
-            .setPositiveButton(android.R.string.ok, null).show();
+            .setPositiveButton("OK", null).show();
     }
 }

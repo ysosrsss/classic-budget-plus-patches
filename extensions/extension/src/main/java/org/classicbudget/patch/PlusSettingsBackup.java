@@ -84,7 +84,7 @@ final class PlusSettingsBackup {
                             .setTitle(tr("Import Plus settings?", "Zaimportować ustawienia Plus?"))
                             .setMessage(tr("The file will replace the Plus settings it contains, including any payee rules it contains.",
                                 "Plik zastąpi zapisane w nim ustawienia Plus, w tym zapisane w nim reguły płatników."))
-                            .setNegativeButton(android.R.string.cancel, null)
+                            .setNegativeButton(tr("Cancel", "Anuluj"), null)
                             .setPositiveButton(tr("Import", "Importuj"), (dialog, which) -> {
                                 try {
                                     backup.apply(values);

@@ -186,7 +186,7 @@ public final class NotificationReviewActivity extends Activity {
             new AlertDialog.Builder(this).setItems(choices, (d, n) -> {
                 if (n == 0) UnknownAlerts.remove(this, entry.id);
                 else UnknownAlerts.mute(this, entry);
-            }).setNegativeButton(android.R.string.cancel, null).show();
+            }).setNegativeButton(tr("Cancel", "Anuluj"), null).show();
         })
             .setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1));
     }
@@ -260,7 +260,7 @@ public final class NotificationReviewActivity extends Activity {
             runOnUiThread(() -> {
                 if (isFinishing() || isDestroyed()) return;
                 button.setEnabled(true);
-                new AlertDialog.Builder(this).setMessage(result).setPositiveButton(android.R.string.ok, null).show();
+                new AlertDialog.Builder(this).setMessage(result).setPositiveButton("OK", null).show();
             });
         }, "Notification review").start();
     }
@@ -282,7 +282,7 @@ public final class NotificationReviewActivity extends Activity {
             + tr("\nMatched rule number · ", "\nNumer dopasowanej reguły · ") + store.getString("last_fields", tr("none", "brak"))
             + tr("\nManual check · ", "\nRęczne sprawdzenie · ") + diagnosticRescan(store);
         new AlertDialog.Builder(this).setTitle(tr("Notification status", "Stan odbioru")).setMessage(report)
-            .setNegativeButton(android.R.string.cancel, null)
+            .setNegativeButton(tr("Cancel", "Anuluj"), null)
             .setPositiveButton(tr("Copy status", "Kopiuj stan odbioru"), (dialog, button) -> copyStatus(report)).show();
     }
 
