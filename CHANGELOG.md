@@ -2,6 +2,20 @@
 
 For the full feature list and the menu paths, see the [user guide](docs/USER_GUIDE.md). Build numbers below identify internal Android builds. Public Morphe bundles are published as GitHub releases.
 
+## v1.0.5 — 6 December 2026
+
+Stable release of everything in the v1.0.5 pre-releases (dev.1 to dev.3). **Update recommended:** it fixes deleted entries that could come back on another device.
+
+- **Fix: deleted entries reappearing.** In v1.0.4 and earlier, an entry deleted on the phone could come back on another device after a later sync. Deletions are now exported in a form every device accepts. Entries that already came back must be deleted again once.
+- **Fix: payee from a notification.** With location on in the transaction form, Add Transaction could replace the payee read from a notification with a nearby place's payee. The notification's payee now stays.
+- **Manage categories on the phone.** In **Plus → Budgeting**: rename a category, edit its note, hide it and show it again; add a category or a group; rename a group and edit its note. Changes sync to YNAB 4 for Windows like budget edits.
+- **Budget notes ready much sooner.** The first scan of a large budget takes under a minute instead of tens of minutes.
+- **Notification profiles selected by default.** Nothing is read until you allow Android notification access.
+- **Profile catalog in the app** (**Notification profiles → Manage profiles… → Browse the profile catalog…**), and Plus offers to send a newly learnt layout to the catalog.
+- **One notification, several payments** (for example the interest and the capital of a loan payment), and **Learn from a notification** can start from a notification that already came.
+- **Scheduled transactions from notifications.** **Add expense** offers **Enter scheduled** for a matching scheduled transaction dated up to three days after or seven days before the notification; the budget is recalculated right away.
+- **Enable Banking setup guide** (EU only, preview), and amounts in scheduled transactions and bank matching follow the Plus language.
+
 ## v1.0.5-dev.3 — 6 December 2026
 
 - **Manage categories on the phone.** In **Plus → Budgeting**, the category menu can rename a category, edit its note and hide it; a group header adds a category, renames the group or edits its note; the **Categories** button adds a group or a category and shows hidden categories again. Hidden categories use the same layout as YNAB 4 for Windows, and every change syncs like a budget edit. Checked phone → Dropbox → YNAB 4 for Windows on a budget copy.
