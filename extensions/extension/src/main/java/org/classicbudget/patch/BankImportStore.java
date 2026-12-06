@@ -782,6 +782,11 @@ final class BankImportStore {
         } finally {
             db.endTransaction();
         }
+        // Same follow-up as save(): budget months (category balances), then observers and sync. Without it the
+        // category of the entered occurrence kept its old balance until another save recalculated the month.
+        Object months = Class.forName(C + "c.m").getMethod("d").invoke(null);
+        call(months, "a", new Class<?>[] {Class.forName(C + "c.f"), Iterable.class}, adapter, touched);
+        no(adapter, "d");
         queueSync();
         return touched;
     }

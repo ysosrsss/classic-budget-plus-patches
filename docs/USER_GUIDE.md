@@ -76,7 +76,9 @@ Pre-release, in the optional **Notification profiles** patch. Plus reads notific
 2. Tap **Learn from a notification…**, pick your banking app and wait for its next notification. Press and hold the amount, then tap **Selected = amount**; do the same for the payee and, optionally, the card or account ending. Plus shows how it reads the notification before you tap **Save rule**.
 3. New purchases appear in **To review** in the navigation drawer. **Add expense** opens Add Transaction with the amount, payee, date and account filled in. **Account and payee…** remembers which account a card ending belongs to and which payee to use.
 
-If the account has a scheduled transaction with the same amount due within three days, **Add expense** offers **Enter scheduled** instead of a second entry: the scheduled one is entered with the notification's date and the schedule moves on (pre-release v1.0.5-dev.1).
+If the account has a scheduled transaction with the same amount, dated up to three days after or seven days before the notification, **Add expense** offers **Enter scheduled** instead of a second entry: the scheduled one is entered with the notification's date and the schedule moves on (pre-release v1.0.5-dev.1, wider window in v1.0.5-dev.2).
+
+One notification can carry several payments, for example the interest and the capital of a loan payment on separate lines. Give each line its own rule; each payment then gets its own card (pre-release v1.0.5-dev.2).
 
 A notification from a profiled app that no rule reads, such as a refund, also waits in **To review** when it shows an amount next to a currency. **Create a rule** opens the wizard on it, and once the rule is saved the notification becomes a normal card to enter; **Ignore** dismisses it once or always for that title. Plus keeps at most 20 of these for 7 days, on the phone only.
 

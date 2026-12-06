@@ -843,8 +843,19 @@ public final class AlertProfilesActivity extends Activity {
             int selected = kind.getSelectedItemPosition();
             if (selected == 0) Arrays.fill(bodies,body.getText().toString());
             else bodies[selected - 1] = body.getText().toString();
-            message(tr("Result","Wynik"),result(p.read(new String[]{title.getText().toString()},bodies)));
+            message(tr("Result","Wynik"),results(p.readAll(new String[]{title.getText().toString()},bodies)));
         });
+    }
+
+    /** One block per payment: a notification with interest and capital shows both. */
+    private String results(List<AlertProfile.Hit> hits) {
+        if (hits.isEmpty()) return result(null);
+        StringBuilder out = new StringBuilder();
+        for (AlertProfile.Hit h : hits) {
+            if (out.length() > 0) out.append("\n\n");
+            out.append(result(h));
+        }
+        return out.toString();
     }
 
     private String result(AlertProfile.Hit h) {
@@ -864,7 +875,7 @@ public final class AlertProfilesActivity extends Activity {
                 String[] values = {s.titles[0],s.titles[1],s.bodies[0],s.bodies[1],s.bodies[2],s.bodies[3]};
                 for (int i = 0; i < fields.length; i++) if (!values[i].isEmpty()) text.append(fields[i]).append("\n").append(values[i]).append("\n\n");
             }
-            text.append(result(s.hit));
+            text.append(results(s.hits));
         } else text.append(tr("No recent sample.","Brak ostatniej próbki."));
         text.append("\n\n").append(tr("Capture the next alert from this app to see its Android fields for five minutes.",
             "Przechwyć kolejny alert tej aplikacji, aby przez pięć minut zobaczyć jego pola Androida."));

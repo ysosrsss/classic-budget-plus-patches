@@ -2,6 +2,12 @@
 
 For the full feature list and the menu paths, see the [user guide](docs/USER_GUIDE.md). Build numbers below identify internal Android builds. Public Morphe bundles are published as GitHub releases.
 
+## v1.0.5-dev.2 — 6 December 2026
+
+- **One notification, several payments.** A loan payment notification that lists the interest and the capital on separate lines can now become two cards in **To review**: add a second rule that reads the other line (in **Learn from a notification**, the amount can be taken from a lower line that ends with a fixed text, such as "-1000,00 PLN KREDYT - SPŁATA RATY"). Each card is entered on its own; a balance line is never a card. **Try a sample** and **Received fields** show every payment read.
+- **Scheduled transactions: wider window.** **Enter scheduled** is now offered from three days before to seven days after the scheduled date (before: three days either way), so a notification that arrives late still enters the scheduled transaction instead of adding a second one. Enable Banking matching keeps its three-day window.
+- **Fix: budget balances after Enter scheduled.** In v1.0.5-dev.1, entering a scheduled transaction from a notification left its category's balance unchanged until the next save. The budget is now recalculated right away, as after a bank import.
+
 ## v1.0.5-dev.1 — 6 December 2026
 
 - **Profile catalog in the app.** **Notification profiles → Manage profiles… → Browse the profile catalog…** lists the profiles of the [public catalog](https://github.com/ysosrsss/classic-budget-patterns), banking apps installed on the phone first, and imports the one you pick. It starts switched off and asks you to confirm its first reading, like an imported file. The catalog is downloaded only when you tap the button. The PKO IKO profile now also reads the interest line of a loan payment notification.

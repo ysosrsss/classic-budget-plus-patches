@@ -174,18 +174,24 @@ final class UnknownAlerts {
 
     /** What the profile now reads from the kept notification (a rule learnt from it, or from a twin); null if nothing. */
     static AlertProfile.Hit read(AlertProfile profile, Entry e) {
+        List<AlertProfile.Hit> all = readAll(profile, e);
+        return all.isEmpty() ? null : all.get(0);
+    }
+
+    /** Every payment the profile now reads from the kept notification; empty if none. */
+    static List<AlertProfile.Hit> readAll(AlertProfile profile, Entry e) {
         String[] bodies = {"", "", "", ""};
         for (int k = 0; k < 4; k++) if (AlertProfile.BODIES[k + 1].equals(e.kind)) bodies[k] = e.body;
         String[] titles = {e.title, ""};
         try {
-            return profile.read(titles, bodies);
+            return profile.readAll(titles, bodies);
         } catch (Exception malformed) {
-            return null;
+            return new ArrayList<>();
         }
     }
 
     static boolean handled(AlertProfile profile, Entry e) {
-        return read(profile, e) != null;
+        return !readAll(profile, e).isEmpty();
     }
 
     /** Key under which a recognized kept notification enters the expense list: the same entry is never added twice. */
@@ -201,12 +207,12 @@ final class UnknownAlerts {
         List<Entry> keep = new ArrayList<>();
         List<Entry> all = list(context);
         for (Entry e : all) {
-            AlertProfile.Hit hit = e.source.equals(profile.source) ? read(profile, e) : null;
-            if (hit == null) {
+            List<AlertProfile.Hit> hits = e.source.equals(profile.source) ? readAll(profile, e) : new ArrayList<>();
+            if (hits.isEmpty()) {
                 keep.add(e);
                 continue;
             }
-            MerchantStore.Record stored = MerchantStore.record(context, e.source, notificationKey(e), e.at, hit);
+            MerchantStore.Record stored = MerchantStore.recordAll(context, e.source, notificationKey(e), e.at, hits);
             if (stored == MerchantStore.Record.FAILED) keep.add(e);
         }
         if (keep.size() != all.size()) MerchantStore.prefs(context).edit().putString(KEY, encode(keep)).apply();
