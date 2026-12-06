@@ -4,9 +4,9 @@ For the full feature list and the menu paths, see the [user guide](docs/USER_GUI
 
 ## v1.0.5 — 6 December 2026
 
-Stable release of everything in the v1.0.5 pre-releases (dev.1 to dev.3). **Update recommended:** it fixes deleted entries that could come back on another device.
+Stable release of everything in the v1.0.5 pre-releases (dev.1 to dev.3). **Update recommended** if you use the optional **Sync: Koofr, WebDAV and Syncthing folder** patch: it fixes deleted entries that could come back on another Android phone.
 
-- **Fix: deleted entries reappearing.** In v1.0.4 and earlier, an entry deleted on the phone could come back on another device after a later sync. Deletions are now exported in a form every device accepts. Entries that already came back must be deleted again once.
+- **Fix: deleted entries reappearing.** With the optional **Sync: Koofr, WebDAV and Syncthing folder** patch selected, a transaction deleted on the phone stayed on other Android phones of the budget (YNAB 4 for Windows deleted it correctly). Deletions are now exported in a form every device accepts. Without that patch (the default) nothing changes. A transaction that stayed on another phone has to be deleted there once.
 - **Fix: payee from a notification.** With location on in the transaction form, Add Transaction could replace the payee read from a notification with a nearby place's payee. The notification's payee now stays.
 - **Manage categories on the phone.** In **Plus → Budgeting**: rename a category, edit its note, hide it and show it again; add a category or a group; rename a group and edit its note. Changes sync to YNAB 4 for Windows like budget edits.
 - **Budget notes ready much sooner.** The first scan of a large budget takes under a minute instead of tens of minutes.
@@ -23,7 +23,7 @@ Stable release of everything in the v1.0.5 pre-releases (dev.1 to dev.3). **Upda
 - **Notification profiles selected by default.** Nothing is read until you allow Android notification access.
 - **Learn from a recent notification.** **Learn from a notification** can start from a notification that already came, including one a rule read only in part (the capital line next to the interest of a loan payment).
 - **Fix: payee from a notification.** With location on, Add Transaction could replace the payee read from a notification with a nearby place's payee. The notification's payee now stays.
-- **Fix: deleted entries reappearing.** An entry deleted on the phone could come back on another device after a later sync. Deletions are now exported in a form every device accepts.
+- **Fix: deleted entries reappearing.** With the optional **Sync: Koofr, WebDAV and Syncthing folder** patch, a transaction deleted on the phone stayed on other Android phones of the budget. Deletions are now exported in a form every device accepts.
 - Scheduled transactions and bank matching show amounts in the Plus language (-36,99 in Polish).
 
 ## v1.0.5-dev.2 — 6 December 2026

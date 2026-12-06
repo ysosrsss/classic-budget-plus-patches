@@ -17,7 +17,7 @@ Open the **Plus** button on the budget screen to get to budgeting, reports, sche
 | Manage recurring payments | Open **Plus → Scheduled transactions** to create a schedule or preview **Upcoming** payments. [Scheduled transactions](docs/USER_GUIDE.md#scheduled-transactions) |
 | See where the money went | Open **Plus → Reports**, choose a view and tap an amount to see the transactions behind it. [Reports and exports](docs/USER_GUIDE.md#reports) |
 | Use Dropbox or another sync provider | Open **Plus settings → Budget and sync** for Dropbox folders, sync status and diagnostics. Koofr, WebDAV and Syncthing are available through an optional patch. [Sync and budget copies](docs/USER_GUIDE.md#sync-and-budget-copies) |
-| Turn bank notifications into expenses (pre-release) | The **Notification profiles** patch is selected by default. Open **Plus settings → Notification profiles → Manage profiles…** and teach Plus a notification. Purchases wait in **To review**. [Bank notifications](docs/USER_GUIDE.md#bank-notifications) |
+| Turn bank notifications into expenses | The **Notification profiles** patch is selected by default. Open **Plus settings → Notification profiles → Manage profiles…** and teach Plus a notification. Purchases wait in **To review**. [Bank notifications](docs/USER_GUIDE.md#bank-notifications) |
 | Adjust the app for your phone | Open **Plus settings** for theme, language, form layout, alerts and report visibility. [Appearance and widgets](docs/USER_GUIDE.md#appearance-and-widgets) |
 
 [Full user guide](docs/USER_GUIDE.md) · [Feature history](CHANGELOG.md)
@@ -36,6 +36,16 @@ Captured on Android with a fictional budget. Tap an image to view it at full siz
     <td><a href="docs/screenshots/spending-by-category.png"><img src="docs/screenshots/spending-by-category.png" width="230" alt="Spending ring and category totals"></a></td>
     <td><a href="docs/screenshots/spending-trends.png"><img src="docs/screenshots/spending-trends.png" width="230" alt="Monthly spending chart grouped by category"></a></td>
     <td><a href="docs/screenshots/saved-filters.png"><img src="docs/screenshots/saved-filters.png" width="230" alt="Saved filters and transaction search results"></a></td>
+  </tr>
+  <tr>
+    <th>Category menu</th>
+    <th>Learning a bank notification</th>
+    <th>To review</th>
+  </tr>
+  <tr>
+    <td><a href="docs/screenshots/category-menu.png"><img src="docs/screenshots/category-menu.png" width="230" alt="Category menu with rename, note and hide"></a></td>
+    <td><a href="docs/screenshots/learn-notification.png"><img src="docs/screenshots/learn-notification.png" width="230" alt="Marking the amount and payee in a bank notification"></a></td>
+    <td><a href="docs/screenshots/to-review.png"><img src="docs/screenshots/to-review.png" width="230" alt="Recognized purchases waiting in To review"></a></td>
   </tr>
 </table>
 
@@ -74,9 +84,9 @@ To change it later, open **Plus settings → Budget and sync → Dropbox folder*
 
 The **Sync: Koofr, WebDAV and Syncthing folder** and **Recover a device letter (advanced)** patches are optional and start disabled. Enable the sync patch in Morphe's Expert mode if you want the alternative providers in the app.
 
-## Public preview
+## Testing and feedback
 
-Android 14 emulator checks cover an in-place update on an isolated copy of a real budget, preservation of its configured Dropbox folder, the rule checkbox, and typing a Dropbox path in the app. Earlier builds also covered the pending-sync guard and a live switch between isolated Dropbox folders. Full phone-to-YNAB-Windows sync testing for the refreshed bundle is still pending. Try sync on a separate budget copy first.
+Each release is checked on Android emulators, including an in-place update on an isolated copy of a real budget. For v1.0.5, changes made on the phone (transactions, deletions, budget amounts, notes and categories) went through a test Dropbox folder to YNAB 4 for Windows on a budget copy, and the desktop file matched. Back up your budget, and try new features on a separate budget copy first.
 
 Built with help from Codex and Claude Code.
 
