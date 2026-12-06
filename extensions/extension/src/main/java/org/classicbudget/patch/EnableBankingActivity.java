@@ -2043,7 +2043,7 @@ public final class EnableBankingActivity extends Activity {
         for (final BankImportCore.Existing e : l.decision.candidates) {
             Button match = new Button(this);
             match.setAllCaps(false);
-            match.setText(tr("Match the entry: ", "Połącz z wpisem: ") + e.date + " · " + java.math.BigDecimal.valueOf(e.amount, l.decision.scale).toPlainString()
+            match.setText(tr("Match the entry: ", "Połącz z wpisem: ") + e.date + " · " + money(e.amount, l.decision.scale)
                 + " · " + (e.payee == null ? "" : e.payee) + (e.memo == null || e.memo.isEmpty() ? "" : " · " + e.memo));
             match.setOnClickListener(v -> {
                 l.transferAccount = null;

@@ -14,6 +14,7 @@ import org.json.JSONObject;
  * Notifications of an app with a switched-on profile that no rule read, kept so the user can learn a rule from them
  * later ("Create a rule") or dismiss them ("Ignore"). Only texts with a non-zero amount are kept: adverts, login
  * confirmations and BLIK codes stay out. Stored on the phone only, at most MAX entries for KEEP_DAYS.
+ * Notifications a rule did read are kept likewise in a second list (READ) for the learn wizard.
  */
 final class UnknownAlerts {
     static final int MAX = 20;
@@ -29,6 +30,8 @@ final class UnknownAlerts {
 
     static final class Entry {
         String id, source, title, body, kind;
+        /** Only for a read notification (READ): its notification key and the payments read when it came. */
+        String key = "", read = "";
         long at;
     }
 
@@ -93,7 +96,7 @@ final class UnknownAlerts {
         try {
             for (Entry e : list) {
                 items.put(new JSONObject().put("id", e.id).put("source", e.source).put("at", e.at)
-                    .put("title", e.title).put("body", e.body).put("kind", e.kind));
+                    .put("title", e.title).put("body", e.body).put("kind", e.kind).put("key", e.key).put("read", e.read));
             }
         } catch (Exception impossible) {
             return "[]";
@@ -117,6 +120,8 @@ final class UnknownAlerts {
                 e.title = o.getString("title");
                 e.body = o.getString("body");
                 e.kind = o.getString("kind");
+                e.key = o.optString("key", "");
+                e.read = o.optString("read", "");
                 if (!e.id.matches("[0-9a-f]{16}") || e.source.isEmpty() || !ids.add(e.id)) return new ArrayList<>();
                 out.add(e);
             }
@@ -172,6 +177,54 @@ final class UnknownAlerts {
         return MerchantStore.prefs(context).edit().putString(KEY, encode(all)).commit();
     }
 
+    /**
+     * Notifications that a rule did read, kept the same way (phone only, at most MAX, KEEP_MILLIS) so that a rule for
+     * the rest of the text can be learnt from them: a loan notification whose interest line is read, not its capital.
+     */
+    static final String READ = "read";
+
+    static String payment(AlertProfile.Hit h) {
+        return h.amount + "|" + h.currency + "|" + h.direction;
+    }
+
+    static String payments(List<AlertProfile.Hit> hits) {
+        StringBuilder out = new StringBuilder();
+        for (AlertProfile.Hit h : hits) out.append(payment(h)).append('\n');
+        return out.toString();
+    }
+
+    static synchronized boolean recordRead(Context context, Entry entry, String key, List<AlertProfile.Hit> hits) {
+        if (entry == null || key == null || hits.isEmpty()) return false;
+        entry.key = key;
+        entry.read = payments(hits);
+        List<Entry> all = add(decode(MerchantStore.prefs(context).getString(READ, "")), entry, System.currentTimeMillis());
+        return MerchantStore.prefs(context).edit().putString(READ, encode(all)).commit();
+    }
+
+    static synchronized List<Entry> readList(Context context) {
+        return fresh(decode(MerchantStore.prefs(context).getString(READ, "")), System.currentTimeMillis());
+    }
+
+    /** Kept notifications of one app for the learn wizard, newest first: not recognized ones and read ones. */
+    static List<Entry> recent(Context context, String source) {
+        List<Entry> out = new ArrayList<>();
+        for (Entry e : list(context)) if (e.source.equals(source)) out.add(e);
+        for (Entry e : readList(context)) if (e.source.equals(source)) out.add(e);
+        out.sort((a, b) -> Long.compare(b.at, a.at));
+        return out;
+    }
+
+    /** Payments the profile now reads from a kept read notification that were not read when it came (counted, so two equal amounts stay two). */
+    static List<AlertProfile.Hit> added(AlertProfile profile, Entry e) {
+        List<String> before = new ArrayList<>();
+        for (String p : e.read.split("\n")) if (!p.isEmpty()) before.add(p);
+        List<AlertProfile.Hit> out = new ArrayList<>();
+        for (AlertProfile.Hit h : readAll(profile, e)) {
+            if (!before.remove(payment(h))) out.add(h);
+        }
+        return out;
+    }
+
     /** What the profile now reads from the kept notification (a rule learnt from it, or from a twin); null if nothing. */
     static AlertProfile.Hit read(AlertProfile profile, Entry e) {
         List<AlertProfile.Hit> all = readAll(profile, e);
@@ -216,7 +269,22 @@ final class UnknownAlerts {
             if (stored == MerchantStore.Record.FAILED) keep.add(e);
         }
         if (keep.size() != all.size()) MerchantStore.prefs(context).edit().putString(KEY, encode(keep)).apply();
-        return all.size() - keep.size();
+        int moved = all.size() - keep.size();
+        // Read notifications: only the payments the new rule adds (the capital line), under the notification key of
+        // the entries already in "To review", so the payments read before are never added twice.
+        List<Entry> read = readList(context);
+        boolean changed = false;
+        for (Entry e : read) {
+            if (!e.source.equals(profile.source) || e.key.isEmpty()) continue;
+            List<AlertProfile.Hit> more = added(profile, e);
+            if (more.isEmpty()) continue;
+            if (MerchantStore.recordAll(context, e.source, e.key, e.at, more) == MerchantStore.Record.FAILED) continue;
+            e.read += payments(more);
+            changed = true;
+            moved++;
+        }
+        if (changed) MerchantStore.prefs(context).edit().putString(READ, encode(read)).apply();
+        return moved;
     }
 
     static Entry find(Context context, String id) {

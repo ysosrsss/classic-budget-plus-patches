@@ -13,11 +13,11 @@ Open the **Plus** button on the budget screen to get to budgeting, reports, sche
 | Add a purchase in a few taps | Open **Add Transaction** or add either **New transaction** widget to the home screen. [Transaction entry](docs/USER_GUIDE.md#add-a-transaction) |
 | Find and tidy up old entries | Tap **Plus → Search transactions**. Try **Needs a category** or **Unreconciled**, save a filter, or select eligible entries to change their category together. [Search and saved filters](docs/USER_GUIDE.md#search-and-save-filters) |
 | Reuse an account or category | Tick **Remember rule** while adding a transaction, or open **Plus settings → Account suggestions → Payee rules**. [Rules, history and nearby payees](docs/USER_GUIDE.md#payee-rules-and-nearby-payees) |
-| Plan the month and track goals | Open **Plus → Budgeting** to edit amounts, move money, set monthly goals, and see how much is left to fund. [Budgeting](docs/USER_GUIDE.md#budgeting) |
+| Plan the month and track goals | Open **Plus → Budgeting** to edit amounts, move money, manage categories, set monthly goals, and see how much is left to fund. [Budgeting](docs/USER_GUIDE.md#budgeting) |
 | Manage recurring payments | Open **Plus → Scheduled transactions** to create a schedule or preview **Upcoming** payments. [Scheduled transactions](docs/USER_GUIDE.md#scheduled-transactions) |
 | See where the money went | Open **Plus → Reports**, choose a view and tap an amount to see the transactions behind it. [Reports and exports](docs/USER_GUIDE.md#reports) |
 | Use Dropbox or another sync provider | Open **Plus settings → Budget and sync** for Dropbox folders, sync status and diagnostics. Koofr, WebDAV and Syncthing are available through an optional patch. [Sync and budget copies](docs/USER_GUIDE.md#sync-and-budget-copies) |
-| Turn bank notifications into expenses (pre-release) | Select the optional **Notification profiles** patch, then open **Plus settings → Notification profiles → Manage profiles…** and teach Plus a notification. Purchases wait in **To review**. [Bank notifications](docs/USER_GUIDE.md#bank-notifications) |
+| Turn bank notifications into expenses (pre-release) | The **Notification profiles** patch is selected by default. Open **Plus settings → Notification profiles → Manage profiles…** and teach Plus a notification. Purchases wait in **To review**. [Bank notifications](docs/USER_GUIDE.md#bank-notifications) |
 | Adjust the app for your phone | Open **Plus settings** for theme, language, form layout, alerts and report visibility. [Appearance and widgets](docs/USER_GUIDE.md#appearance-and-widgets) |
 
 [Full user guide](docs/USER_GUIDE.md) · [Feature history](CHANGELOG.md)
@@ -60,7 +60,7 @@ Check the APK with `Get-FileHash -Algorithm SHA256 .\YNAB_Classic.apk` on Window
 Morphe Manager is the Android app that applies the `.mpp` patches to your original YNAB Classic APK on the phone. [Get Morphe Manager from its official GitHub releases](https://github.com/MorpheApp/morphe-manager/releases).
 
 1. Tap **Add to Morphe** above, or download the `.mpp` and import it in Morphe under **Sources → + → Local**.
-2. Open **YNAB Classic** in Morphe, select your original APK file and use the recommended patches. **Install YNAB Plus** and **Budget amounts from the phone** are enabled by default.
+2. Open **YNAB Classic** in Morphe, select your original APK file and use the recommended patches. **Install YNAB Plus**, **Budget amounts from the phone** and **Notification profiles** are enabled by default.
 3. Patch and tap **Install** in Morphe. Android handles installation. For an update, use the same Morphe signing key as your existing **YNAB Plus**.
 4. At Dropbox setup in YNAB Plus, choose **Default location** for the usual YNAB 4 folders or **A different Dropbox folder** for a budget stored separately. Type a Dropbox path such as `/Budgets/Household`. That folder should contain `.ynabSettings.yroot`.
 

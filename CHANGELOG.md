@@ -2,6 +2,16 @@
 
 For the full feature list and the menu paths, see the [user guide](docs/USER_GUIDE.md). Build numbers below identify internal Android builds. Public Morphe bundles are published as GitHub releases.
 
+## v1.0.5-dev.3 — 6 December 2026
+
+- **Manage categories on the phone.** In **Plus → Budgeting**, the category menu can rename a category, edit its note and hide it; a group header adds a category, renames the group or edits its note; the **Categories** button adds a group or a category and shows hidden categories again. Hidden categories use the same layout as YNAB 4 for Windows, and every change syncs like a budget edit. Checked phone → Dropbox → YNAB 4 for Windows on a budget copy.
+- **Budget notes ready much sooner.** The first scan of a large budget no longer reads diffs that the budget file already covers: about 40 minutes for 2,200 files before, under a minute now. Note and category edits, which wait for this scan, are available within a minute of the first sync.
+- **Notification profiles selected by default.** Nothing is read until you allow Android notification access.
+- **Learn from a recent notification.** **Learn from a notification** can start from a notification that already came, including one a rule read only in part (the capital line next to the interest of a loan payment).
+- **Fix: payee from a notification.** With location on, Add Transaction could replace the payee read from a notification with a nearby place's payee. The notification's payee now stays.
+- **Fix: deleted entries reappearing.** An entry deleted on the phone could come back on another device after a later sync. Deletions are now exported in a form every device accepts.
+- Scheduled transactions and bank matching show amounts in the Plus language (-36,99 in Polish).
+
 ## v1.0.5-dev.2 — 6 December 2026
 
 - **One notification, several payments.** A loan payment notification that lists the interest and the capital on separate lines can now become two cards in **To review**: add a second rule that reads the other line (in **Learn from a notification**, the amount can be taken from a lower line that ends with a fixed text, such as "-1000,00 PLN KREDYT - SPŁATA RATY"). Each card is entered on its own; a balance line is never a card. **Try a sample** and **Received fields** show every payment read.

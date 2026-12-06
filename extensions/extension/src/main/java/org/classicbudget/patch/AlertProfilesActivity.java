@@ -32,6 +32,9 @@ public final class AlertProfilesActivity extends Activity {
     private boolean mapping;
 
     @Override public void onCreate(Bundle state) {
+        // The same light/dark Material theme as "To review" and Enable Banking: before it, this screen and its
+        // dialogs ("Rule saved", "Profile catalog") used the app's old Holo look.
+        AddonTheme.apply(this);
         super.onCreate(state);
         store = AlertProfileListener.prefs(this);
         if (state != null) {
@@ -283,7 +286,7 @@ public final class AlertProfilesActivity extends Activity {
             view.setTextSize(12);
             int pad = (int) (16 * getResources().getDisplayMetrics().density);
             view.setPadding(pad, pad / 2, pad, pad / 2);
-            ScrollView scroll = new ScrollView(this);
+            ScrollView scroll = dialogScroll();
             scroll.addView(view);
             new AlertDialog.Builder(this)
                 .setTitle(tr("This is what you will share","Tak wygląda to, co udostępnisz"))
@@ -512,6 +515,12 @@ public final class AlertProfilesActivity extends Activity {
     private void learnSource(String pkg, String label) {
         List<String> options = new ArrayList<>();
         List<Runnable> run = new ArrayList<>();
+        // Notifications kept on the phone (7 days): also one whose other lines a rule already reads.
+        List<UnknownAlerts.Entry> kept = UnknownAlerts.recent(this,pkg);
+        if (!kept.isEmpty()) {
+            options.add(tr("Choose a recent notification","Wybierz z ostatnich powiadomień") + " (" + kept.size() + ")");
+            run.add(() -> learnRecent(pkg,label,kept));
+        }
         AlertProfileListener.Sample recent = AlertProfileListener.sample(pkg);
         if (recent != null && recent.titles != null) {
             options.add(tr("Use the notification received a moment ago","Użyj powiadomienia sprzed chwili"));
@@ -527,6 +536,20 @@ public final class AlertProfilesActivity extends Activity {
             "Dostęp do powiadomień jest wyłączony: działa tylko wklejenie. Włącz go w „Dostęp do powiadomień w Androidzie”.");
         new AlertDialog.Builder(this).setTitle(label + note)
             .setItems(options.toArray(new String[0]),(d,n) -> run.get(n).run()).setNegativeButton(tr("Cancel", "Anuluj"),null).show();
+    }
+
+    private void learnRecent(String pkg, String label, List<UnknownAlerts.Entry> kept) {
+        java.text.DateFormat when = java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT,java.text.DateFormat.SHORT,PlusLang.textLocale());
+        String[] items = new String[kept.size()];
+        for (int i = 0; i < kept.size(); i++) {
+            UnknownAlerts.Entry e = kept.get(i);
+            String first = e.body.split("\n",2)[0];
+            if (first.length() > 60) first = first.substring(0,60) + "…";
+            items[i] = when.format(new java.util.Date(e.at)) + " · " + e.title + "\n" + first;
+        }
+        new AlertDialog.Builder(this).setTitle(label)
+            .setItems(items,(d,n) -> learnMark(pkg,label,kept.get(n).title,kept.get(n).body,kept.get(n).kind))
+            .setNegativeButton(tr("Cancel","Anuluj"),null).show();
     }
 
     private void learnWait(String pkg, String label) {
@@ -645,7 +668,7 @@ public final class AlertProfilesActivity extends Activity {
         direction.addView(in);
         direction.check(out.getId());
         form.addView(direction);
-        ScrollView scroll = new ScrollView(this);
+        ScrollView scroll = dialogScroll();
         scroll.addView(form);
         editor(tr("Learn from a notification","Naucz z powiadomienia"),scroll,() -> {
             if (picks[1] == null && !payeeFromTitle[0]) throw new JSONException(tr("Mark the payee or choose the title.","Zaznacz płatnika albo wybierz tytuł."));
@@ -730,6 +753,7 @@ public final class AlertProfilesActivity extends Activity {
         EditText name = field(form,tr("Profile name","Nazwa profilu"),"");
         EditText pkg = field(form,tr("Android package","Pakiet Androida"),"");
         Button pick = new Button(this);
+        pick.setAllCaps(false);
         pick.setText(tr("Choose installed application","Wybierz zainstalowaną aplikację"));
         form.addView(pick);
         pick.setOnClickListener(v -> {
@@ -804,6 +828,7 @@ public final class AlertProfilesActivity extends Activity {
             }
             if (index >= 0 && p.rules.length() > 1) {
                 Button remove = new Button(this);
+                remove.setAllCaps(false);
                 remove.setText(tr("Remove this rule","Usuń tę regułę"));
                 form.addView(remove);
                 remove.setOnClickListener(v -> confirm(tr("Remove this rule?","Usunąć tę regułę?"),rule.optString("title"),() -> {
@@ -812,7 +837,7 @@ public final class AlertProfilesActivity extends Activity {
                     } catch (Exception e) { problem(e); }
                 }));
             }
-            ScrollView scroll = new ScrollView(this);
+            ScrollView scroll = dialogScroll();
             scroll.addView(form);
             form.setTag(editor(tr("Recognition rule","Reguła rozpoznawania"),scroll,() -> {
                 // Start from the stored rule so keys the form does not show (the masked "example") survive an edit.
@@ -886,6 +911,22 @@ public final class AlertProfilesActivity extends Activity {
             info(tr("Waiting for one alert","Oczekiwanie na jeden alert"));
         });
         box.show();
+    }
+
+    /**
+     * A scrolling dialog body at most 55% of the screen high. On the Material theme a long custom view (the shared
+     * profile's JSON) otherwise grows past the screen and pushes the dialog's buttons out of reach.
+     */
+    ScrollView dialogScroll() {
+        final int max = (int) (getResources().getDisplayMetrics().heightPixels * 0.55f);
+        return new ScrollView(this) {
+            @Override protected void onMeasure(int widthSpec, int heightSpec) {
+                int mode = MeasureSpec.getMode(heightSpec);
+                int size = MeasureSpec.getSize(heightSpec);
+                int limit = mode == MeasureSpec.UNSPECIFIED ? max : Math.min(size, max);
+                super.onMeasure(widthSpec, MeasureSpec.makeMeasureSpec(limit, MeasureSpec.AT_MOST));
+            }
+        };
     }
 
     void page(String title) {

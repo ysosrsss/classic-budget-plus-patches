@@ -40,6 +40,7 @@ Open **Plus → Budgeting** and pick a month. The table shows budgeted, spent an
 | Work on several categories | Use **Quick budget** to fill empty budgeted amounts. **Zero month** resets the budgeted amount. **Available → 0** adjusts the budgeted amount to bring the available balance to zero. Each bulk operation has its own exclusions. |
 | Set a monthly target | In the category menu choose a goal. **Set aside each month** checks what you added this month. **Refill using the opening balance** also considers money carried into the month. The goal view shows what's still needed. |
 | Review a category | View its transactions for the month, add a category note, or choose how overspending carries forward. |
+| Manage categories | In the category menu, **Rename category**, **Category note** and **Hide category** work as on the desktop: a hidden category keeps its transactions and budget. Tap a group header to add a category, rename the group or edit its note. The **Categories** button adds a group or a category and lists **Hidden categories**; tap one to show it again. Changes sync like budget edits. |
 | See if a change synced | Tap the sync indicator below the month name. **Budget notes** also shows the status of its background refresh. |
 
 ## Scheduled transactions
@@ -70,7 +71,7 @@ Open **Plus → Reports**. Use the filters at the top to choose dates and, where
 
 ## Bank notifications
 
-Pre-release, in the optional **Notification profiles** patch. Plus reads notifications from banking apps on the phone and turns recognized purchases into prefilled expenses. Nothing is sent anywhere.
+Pre-release, in the **Notification profiles** patch (selected by default). Nothing is read until you allow notification access. Plus reads notifications from banking apps on the phone and turns recognized purchases into prefilled expenses. Nothing is sent anywhere.
 
 1. Open **Plus settings → Notification profiles → Manage profiles…** and tap **Android notification access**. Allow it for YNAB Plus. On Android 13 and later you may first need **App info → ⋮ → Allow restricted settings**.
 2. Tap **Learn from a notification…**, pick your banking app and wait for its next notification. Press and hold the amount, then tap **Selected = amount**; do the same for the payee and, optionally, the card or account ending. Plus shows how it reads the notification before you tap **Save rule**.

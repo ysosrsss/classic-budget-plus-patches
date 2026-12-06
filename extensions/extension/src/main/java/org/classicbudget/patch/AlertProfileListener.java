@@ -147,6 +147,8 @@ public final class AlertProfileListener extends NotificationListenerService {
                 result = MerchantStore.recordAll(this,pkg,event.getKey(),event.getPostTime(),hits);
                 // Not read by any rule (a refund, a declined payment, a new layout): offer it in "To review" to learn a rule from it.
                 if (hits.isEmpty()) UnknownAlerts.record(this,UnknownAlerts.from(pkg,event.getPostTime(),titles,bodies));
+                // Read: kept too, so a rule for its other lines (loan capital next to interest) can be learnt now.
+                else UnknownAlerts.recordRead(this,UnknownAlerts.from(pkg,event.getPostTime(),titles,bodies),event.getKey(),hits);
                 if (automatic) MerchantStore.receipt(this,event.getPostTime(),result,
                     profile.name + " · " + result.name(),rules(hits));
             }

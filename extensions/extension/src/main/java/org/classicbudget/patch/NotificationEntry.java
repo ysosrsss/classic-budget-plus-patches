@@ -19,6 +19,9 @@ public final class NotificationEntry {
     private static final String RECEIPT = "org.classicbudget.patch.RECEIPT_ID";
     private static final String BUDGET = "org.classicbudget.patch.RECEIPT_BUDGET";
     private static final int SUGGEST_DIRECTION_FROM_CATEGORY = 0x400;
+    /** Native "payee not chosen yet" bit: while set, a nearby payee place replaces the payee and the save stores the
+     *  phone's location as the payee's place (TxnEntryActivity.f, a(Location)). */
+    private static final int SUGGEST_PAYEE_FROM_PLACE = 0x200;
     private static final Set<String> saving = new HashSet<>();
 
     private NotificationEntry() { }
@@ -133,6 +136,16 @@ public final class NotificationEntry {
             PayeeRules.Rule rule = PayeeRules.find(entry.name, RuleDialog.load(activity));
             String payee = BankImportCore.safePayee(rule == null ? entry.name : rule.payee);
             BankImportStore.call(state, "b", new Class<?>[] {String.class}, payee);
+            // The notification names the payee, as if the person had chosen it: a payee place near the phone must not
+            // replace it (check28: a shop saved here earlier took over a notification from another shop).
+            Field payeeSuggestible = activity.getClass().getDeclaredField("x");
+            payeeSuggestible.setAccessible(true);
+            payeeSuggestible.setInt(activity, payeeSuggestible.getInt(activity) & ~SUGGEST_PAYEE_FROM_PLACE);
+            // Without the bit the editor keeps no location either, so the save does not store where the phone is now
+            // as the shop's place (the notification may be an online payment reviewed at home).
+            Field location = activity.getClass().getDeclaredField("r");
+            location.setAccessible(true);
+            location.set(activity, null);
             BankImportStore.call(state, "a", new Class<?>[] {int.class}, 0);
             BankImportStore.Account account = NotificationRules.account(store, entry);
             // The native setter keeps the explicitly mapped account or leaves the field for manual selection.
