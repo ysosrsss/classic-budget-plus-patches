@@ -2,6 +2,14 @@
 
 For the full feature list and the menu paths, see the [user guide](docs/USER_GUIDE.md). Build numbers below identify internal Android builds. Public Morphe bundles are published as GitHub releases.
 
+## v1.0.6-dev.3 — 7 December 2026
+
+**Use this instead of dev.2.**
+
+- **Fix: sync could stop after dev.2.** If the phone had not yet downloaded a deletion when dev.2 cleaned it up, the next sync stopped at that file and stayed stopped. The cleanup now only uses deletions the phone has already downloaded; newer ones are applied as they arrive. A phone where dev.2 stopped the sync starts syncing again after this update.
+- **Fix: split transactions in the cleanup.** dev.2 deleted the deleted split itself but left its lines, so the category amounts stayed wrong. The lines are now deleted with it, and lines left by dev.2 are removed. The cleanup runs once more after this update.
+- Checked on an Android 14 emulator against Dropbox: a normal and a split ghost cleaned up, an entry changed on another device left alone, a deletion applied while the phone was behind, sync resumed after dev.2, balances and categories correct.
+
 ## v1.0.6-dev.2 — 7 December 2026
 
 - **Fix: deleted transactions that came back ("ghosts").** Plus up to 1.0.4 with the optional **Sync: Koofr, WebDAV and Syncthing folder** patch exported deletions that other Android phones ignored, so a transaction deleted on one phone stayed on another. This version accepts such a deletion when it arrives. It also cleans up the old ones by itself: once per budget, after the next budget scan (the **Reading budget files…** notification), it deletes on this phone the transactions that the same device had already deleted, and recalculates the account and category balances. Nothing is sent to other devices, because they already have these transactions deleted. A transaction last changed on a different device is never touched. Checked on an Android 14 emulator against Dropbox: 1.0.5 kept such a deletion, dev.2 removed it after the update and applied new ones as they arrived.

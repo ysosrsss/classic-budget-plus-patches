@@ -72,7 +72,14 @@ public final class Ghosts {
             String version = (String) field(incoming, "entityVersion");
             Cursor c = db.rawQuery("SELECT version, deleted FROM " + table + " WHERE guid=?", new String[]{entity});
             try {
-                if (!c.moveToFirst() || c.getInt(1) != 0) return false;
+                if (!c.moveToFirst()) return false;
+                if (version != null && version.equals(c.getString(0))) {
+                    // The row already has exactly this version (1.0.6-dev.2 swept it before the phone imported
+                    // this file). Importing it again changes nothing; refusing it would stop every later sync.
+                    android.util.Log.i("ClassicBudgetPlus", "Ghosts: " + version + " already applied");
+                    return true;
+                }
+                if (c.getInt(1) != 0) return false;
                 boolean later = sameDeviceLater(c.getString(0), version);
                 if (later) android.util.Log.i("ClassicBudgetPlus", "Ghosts: importing deletion " + version + " over own earlier " + c.getString(0));
                 return later;
@@ -98,10 +105,20 @@ public final class Ghosts {
         return f.get(item);
     }
 
-    /** Called by BudgetNotes.scan for every item of a file; records transaction deletions. */
+    /**
+     * Called by BudgetNotes.scan for every item of a file; records transaction deletions, including split
+     * lines, which the files keep inside their parent ("subTransactions").
+     */
     static void note(SQLiteDatabase notes, JSONObject item) {
         String type = item.optString("entityType");
         if (!"transaction".equals(type) && !"subTransaction".equals(type)) return;
+        JSONArray subs = item.optJSONArray("subTransactions");
+        if (subs != null) {
+            for (int j = 0; j < subs.length(); j++) {
+                JSONObject line = subs.optJSONObject(j);
+                if (line != null) note(notes, line);
+            }
+        }
         if (!item.optBoolean("isTombstone", false)) return;
         String entity = item.optString("entityId", null);
         String version = item.optString("entityVersion", null);
@@ -112,20 +129,29 @@ public final class Ghosts {
         notes.insertWithOnConflict("tombstones", null, values, SQLiteDatabase.CONFLICT_IGNORE);
     }
 
-    /** Budget.yfull keeps deletions inside "transactions" and their "subTransactions". */
+    /** Budget.yfull keeps deletions inside "transactions" (and their "subTransactions"). */
     static void noteFull(SQLiteDatabase notes, JSONArray transactions) throws Exception {
         if (transactions == null) return;
-        for (int i = 0; i < transactions.length(); i++) {
-            JSONObject t = transactions.getJSONObject(i);
-            note(notes, t);
-            JSONArray subs = t.optJSONArray("subTransactions");
-            if (subs == null) continue;
-            for (int j = 0; j < subs.length(); j++) note(notes, subs.getJSONObject(j));
+        for (int i = 0; i < transactions.length(); i++) note(notes, transactions.getJSONObject(i));
+    }
+
+    /** The newest recorded deletion of an entity written by the same device after "local", or null. */
+    static String deletionFor(SQLiteDatabase notes, String guid, String local) {
+        String best = null;
+        Cursor c = notes.rawQuery("SELECT version FROM tombstones WHERE entity=?", new String[]{guid});
+        try {
+            while (c.moveToNext()) {
+                String v = c.getString(0);
+                if (sameDeviceLater(local, v) && (best == null || sameDeviceLater(best, v))) best = v;
+            }
+        } finally {
+            c.close();
         }
+        return best;
     }
 
     static String key(String budgetFolder, String dataFolder) {
-        return "swept-1|" + budgetFolder + "|" + dataFolder;
+        return "swept-2|" + budgetFolder + "|" + dataFolder;
     }
 
     static SharedPreferences prefs(Context context) {
@@ -159,13 +185,39 @@ public final class Ghosts {
         Long category;
     }
 
+    /** The open budget's version vector: what this phone has imported (device letter -> counter). */
+    static java.util.Map<String, Long> known(SQLiteDatabase budget) {
+        java.util.Map<String, Long> known = new java.util.HashMap<String, Long>();
+        Cursor c = budget.rawQuery("SELECT name, version FROM versionVector", null);
+        try {
+            while (c.moveToNext()) known.put(c.getString(0), c.getLong(1));
+        } finally {
+            c.close();
+        }
+        return known;
+    }
+
+    /** True when this phone has already imported "version" (its file is behind the phone's knowledge). */
+    static boolean imported(java.util.Map<String, Long> known, String version) {
+        String[] v = split(version);
+        Long have = v == null ? null : known.get(v[0]);
+        return have != null && Long.parseLong(v[1]) <= have;
+    }
+
+    /**
+     * Only deletions the phone has already imported, i.e. ones the original importer ignored. A deletion in a
+     * file the phone has not reached yet is left to the import hook: sweeping it first would make that file
+     * meet a row with its own version, and the conflict capture stops the sync there.
+     */
     static List<Ghost> find(SQLiteDatabase notes, SQLiteDatabase budget) {
         List<Ghost> found = new ArrayList<Ghost>();
+        java.util.Map<String, Long> known = known(budget);
         Cursor t = notes.rawQuery("SELECT entity, version FROM tombstones", null);
         try {
             while (t.moveToNext()) {
                 String guid = t.getString(0);
                 String deletion = t.getString(1);
+                if (!imported(known, deletion)) continue;
                 Cursor c = budget.rawQuery("SELECT _id, version, categoryId FROM txnTable WHERE guid=? AND deleted=0", new String[]{guid});
                 try {
                     if (!c.moveToFirst() || !sameDeviceLater(c.getString(1), deletion)) continue;
@@ -199,36 +251,43 @@ public final class Ghosts {
         }
         if (!budgetFolder.equals(store.budgetFolder) || !dataFolder.equals(store.dataFolder)) return -1;
         SQLiteDatabase db = store.db;
-        List<Ghost> ghosts = find(BudgetNotes.db(context), db);
+        SQLiteDatabase notes = BudgetNotes.db(context);
+        List<Ghost> ghosts = find(notes, db);
         Set<Long> categories = new LinkedHashSet<Long>();
         int deleted = 0;
-        if (!ghosts.isEmpty()) {
-            db.beginTransaction();
-            try {
-                for (Ghost g : ghosts) {
-                    // Same row as the original importer leaves after a deletion: deleted, the deletion's
-                    // version, already synced (it came from another device, nothing to export).
-                    android.content.ContentValues values = new android.content.ContentValues();
-                    values.put("deleted", 1);
-                    values.put("version", g.deletion);
-                    values.put("synced", 1);
-                    int n = db.update("txnTable", values, "_id=? AND deleted=0 AND version=?", new String[]{Long.toString(g.id), g.local});
-                    if (n == 0) continue;
-                    deleted += n;
-                    if (g.category != null) categories.add(g.category);
-                    // Lines of a split transaction carry the categories.
-                    Cursor lines = db.rawQuery("SELECT categoryId FROM txnTable WHERE parentId=? AND categoryId IS NOT NULL", new String[]{Long.toString(g.id)});
-                    try {
-                        while (lines.moveToNext()) categories.add(lines.getLong(0));
-                    } finally {
-                        lines.close();
-                    }
-                    android.util.Log.i("ClassicBudgetPlus", "Ghosts: deleted " + g.guid + " " + g.local + " -> " + g.deletion);
-                }
-                db.setTransactionSuccessful();
-            } finally {
-                db.endTransaction();
+        db.beginTransaction();
+        try {
+            for (Ghost g : ghosts) {
+                // Same row as the original importer leaves after a deletion: deleted, the deletion's
+                // version, already synced (it came from another device, nothing to export).
+                android.content.ContentValues values = new android.content.ContentValues();
+                values.put("deleted", 1);
+                values.put("version", g.deletion);
+                values.put("synced", 1);
+                int n = db.update("txnTable", values, "_id=? AND deleted=0 AND version=?", new String[]{Long.toString(g.id), g.local});
+                if (n == 0) continue;
+                deleted += n;
+                if (g.category != null) categories.add(g.category);
+                // A split: its lines carry the categories and go with the parent, as in the original
+                // importer and in YNAB 4 for Windows.
+                deleted += deleteLines(db, notes, g.id, categories);
+                android.util.Log.i("ClassicBudgetPlus", "Ghosts: deleted " + g.guid + " " + g.local + " -> " + g.deletion);
             }
+            // Lines left live under a parent that is already deleted (1.0.6-dev.2 deleted only the parent).
+            Cursor orphans = db.rawQuery("SELECT DISTINCT p._id FROM txnTable p JOIN txnTable l ON l.parentId = p._id"
+                    + " WHERE p.deleted = 1 AND p.synced = 1 AND l.deleted = 0", null);
+            try {
+                while (orphans.moveToNext()) {
+                    int n = deleteLines(db, notes, orphans.getLong(0), categories);
+                    deleted += n;
+                    android.util.Log.i("ClassicBudgetPlus", "Ghosts: deleted " + n + " lines under deleted parent " + orphans.getLong(0));
+                }
+            } finally {
+                orphans.close();
+            }
+            db.setTransactionSuccessful();
+        } finally {
+            db.endTransaction();
         }
         if (deleted > 0) {
             try {
@@ -240,6 +299,28 @@ public final class Ghosts {
         prefs(context).edit().putBoolean(key(budgetFolder, dataFolder), true).putInt("last-count", deleted).apply();
         android.util.Log.i("ClassicBudgetPlus", "Ghosts.sweep done deleted=" + deleted + " candidates=" + ghosts.size());
         return deleted;
+    }
+
+    /** Deletes the live lines of a split parent; each keeps the same-device deletion recorded for it, if any. */
+    static int deleteLines(SQLiteDatabase db, SQLiteDatabase notes, long parent, Set<Long> categories) {
+        java.util.Map<String, Long> known = known(db);
+        int n = 0;
+        Cursor lines = db.rawQuery("SELECT _id, guid, version, categoryId FROM txnTable WHERE parentId=? AND deleted=0", new String[]{Long.toString(parent)});
+        try {
+            while (lines.moveToNext()) {
+                android.content.ContentValues values = new android.content.ContentValues();
+                values.put("deleted", 1);
+                values.put("synced", 1);
+                String deletion = lines.isNull(1) ? null : deletionFor(notes, lines.getString(1), lines.getString(2));
+                if (deletion != null && !imported(known, deletion)) deletion = null;
+                if (deletion != null) values.put("version", deletion);
+                n += db.update("txnTable", values, "_id=? AND deleted=0", new String[]{Long.toString(lines.getLong(0))});
+                if (!lines.isNull(3)) categories.add(lines.getLong(3));
+            }
+        } finally {
+            lines.close();
+        }
+        return n;
     }
 
     /** Same original routines as SyncGate.recompute: accounts, then the touched categories, then notify. */

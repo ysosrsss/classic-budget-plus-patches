@@ -49,6 +49,11 @@ public final class BudgetNotes {
                 open.execSQL("DELETE FROM scannedFiles");
                 open.setVersion(2);
             }
+            if (open.getVersion() < 3) {
+                // Version 3 also records deletions of split lines (nested in their parent in .ydiff files).
+                open.execSQL("DELETE FROM scannedFiles");
+                open.setVersion(3);
+            }
         }
         return open;
     }
