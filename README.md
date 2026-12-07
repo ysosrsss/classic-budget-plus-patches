@@ -55,6 +55,8 @@ See the [Remember rule checkbox](docs/screenshots/remember-payee-rule.png) and t
 
 ## Supported APK
 
+Classic Budget Plus needs **Android 7.0 or newer**. On Android 6 the app installs, but some Plus screens, such as **Notification profiles**, close with an error.
+
 Use your own unmodified **YNAB Classic `3.4.1_classic`**, version code `27296`, package `com.youneedabudget.ynab.app.market`. The SHA-256 below identifies the exact original file used to build and test the patches.
 
 If you're looking for the file, search for `YNAB Classic 3.4.1_classic APK` and check the SHA-256 before patching.
