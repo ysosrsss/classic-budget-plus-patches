@@ -69,7 +69,7 @@ public final class ConflictReviewActivity extends Activity {
                             sendState(db, payload, chosen)));
                     }
                 }
-                cards.sort(java.util.Comparator.comparing(card -> card.key));
+                Collections.sort(cards, (a, b) -> a.key.compareTo(b.key)); // API 23: no List.sort / Comparator.comparing
                 boolean folder = BackendSelector.FOLDER.equals(BackendSelector.chosen());
                 java.util.List<FolderConflictReview.Entry> files = Collections.emptyList();
                 String fileIssue = null;

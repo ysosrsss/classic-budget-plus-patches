@@ -447,7 +447,7 @@ public final class AlertProfilesActivity extends Activity {
             return;
         }
         List<ResolveInfo> apps = getPackageManager().queryIntentActivities(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER),0);
-        apps.sort(new ResolveInfo.DisplayNameComparator(getPackageManager()));
+        java.util.Collections.sort(apps, new ResolveInfo.DisplayNameComparator(getPackageManager())); // API 23: no List.sort
         final List<String> packages = new ArrayList<>();
         final List<String> names = new ArrayList<>();
         List<String> labels = new ArrayList<>();
@@ -758,7 +758,7 @@ public final class AlertProfilesActivity extends Activity {
         form.addView(pick);
         pick.setOnClickListener(v -> {
             List<ResolveInfo> apps = getPackageManager().queryIntentActivities(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER),0);
-            apps.sort(new ResolveInfo.DisplayNameComparator(getPackageManager()));
+            java.util.Collections.sort(apps, new ResolveInfo.DisplayNameComparator(getPackageManager())); // API 23: no List.sort
             List<String> labels = new ArrayList<>();
             for (ResolveInfo app : apps) labels.add(app.loadLabel(getPackageManager()) + "\n" + app.activityInfo.packageName);
             new AlertDialog.Builder(this).setItems(labels.toArray(new String[0]),(d,n) -> {

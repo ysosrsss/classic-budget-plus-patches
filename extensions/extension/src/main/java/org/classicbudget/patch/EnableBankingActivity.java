@@ -1353,7 +1353,7 @@ public final class EnableBankingActivity extends Activity {
         note(store.budgetName() + " · " + shownCount + tr(" of ", " z ") + review.size() + tr(" transactions", " operacji")
             + (chipFilter ? "" : tr(" · filter: ", " · filtr: ") + reviewFilter.label)
             + (searchText.isEmpty() ? "" : tr(" · searching: ", " · szukasz: ") + searchText)
-            + (reviewAccount == 0 ? "" : tr(" · account: ", " · konto: ") + accounts.getOrDefault(reviewAccount, "YNAB"))
+            + (reviewAccount == 0 ? "" : tr(" · account: ", " · konto: ") + accountName(accounts, reviewAccount))
             + (reviewFilter.explanation.isEmpty() ? "" : "\n" + reviewFilter.explanation));
         if (!chipFilter || !searchText.isEmpty() || reviewAccount != 0) button(tr("Show everything to do", "Pokaż wszystko do zrobienia"), () -> {
             reviewQuery = "";
@@ -1452,7 +1452,7 @@ public final class EnableBankingActivity extends Activity {
             final List<String> names = new ArrayList<>(accounts.values());
             ids.add(0, 0L);
             names.add(0, tr("All accounts", "Wszystkie konta"));
-            options.add(tr("YNAB account: ", "Konto YNAB: ") + (reviewAccount == 0 ? tr("all", "wszystkie") : accounts.getOrDefault(reviewAccount, "YNAB")) + "…");
+            options.add(tr("YNAB account: ", "Konto YNAB: ") + (reviewAccount == 0 ? tr("all", "wszystkie") : accountName(accounts, reviewAccount)) + "…");
             actions.add(() -> choose(tr("YNAB account", "Konto YNAB"), names, i -> {
                 reviewAccount = ids.get(i);
                 resetFilter(reviewFilter);
@@ -2747,4 +2747,11 @@ public final class EnableBankingActivity extends Activity {
         button.setOnClickListener(view -> action.run());
         page.addView(button);
     }
+
+    // Map.getOrDefault needs API 24; Plus supports Android 6 (API 23) through this helper.
+    private static String accountName(Map<Long, String> accounts, long id) {
+        String name = accounts.get(id);
+        return name == null ? "YNAB" : name;
+    }
+
 }

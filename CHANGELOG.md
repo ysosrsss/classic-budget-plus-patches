@@ -2,6 +2,10 @@
 
 For the full feature list and the menu paths, see the [user guide](docs/USER_GUIDE.md). Build numbers below identify internal Android builds. Public Morphe bundles are published as GitHub releases.
 
+## v1.0.6-dev.1 — 7 December 2026
+
+- **Fix: Android 6.** On Android 6.0, **Notification profiles**, choosing an app for a new profile, the sync conflict review and the Enable Banking review closed with an error. They now open and work as on newer Android. Checked on an Android 6.0 and an Android 14 emulator.
+
 ## v1.0.5 — 6 December 2026
 
 Stable release of everything in the v1.0.5 pre-releases (dev.1 to dev.3). **Update recommended** if you use the optional **Sync: Koofr, WebDAV and Syncthing folder** patch: it fixes deleted entries that could come back on another Android phone.
