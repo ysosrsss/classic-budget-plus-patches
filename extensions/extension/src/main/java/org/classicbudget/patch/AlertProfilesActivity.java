@@ -682,7 +682,7 @@ public final class AlertProfilesActivity extends Activity {
                     "Zapisać? Kolejne powiadomienia o tym samym układzie będą rozpoznawane."))
                 .setNegativeButton(tr("Edit","Popraw"),null)
                 .setPositiveButton(tr("Save rule","Zapisz regułę"),(d,n) -> {
-                    try { learnSave(pkg,label,learned.rule); } catch (Exception e) { problem(e); }
+                    try { learnSave(pkg,label,learned.rule,payeeFromTitle[0] ? "" : h.payee); } catch (Exception e) { problem(e); }
                 }).show();
         });
     }
@@ -694,7 +694,7 @@ public final class AlertProfilesActivity extends Activity {
         return p == null ? "—" : tr("“","„") + body.substring(p.start,p.end).trim() + "”";
     }
 
-    private void learnSave(String pkg, String label, JSONObject rule) throws JSONException {
+    private void learnSave(String pkg, String label, JSONObject rule, String payee) throws JSONException {
         if (store.contains("profile/" + pkg)) {
             JSONObject copy = new JSONObject(profile(pkg).data.toString());
             JSONArray rules = copy.getJSONArray("rules");
@@ -711,6 +711,12 @@ public final class AlertProfilesActivity extends Activity {
         }
         int handled = UnknownAlerts.prune(this,profile(pkg));
         String moved = handled == 0 ? "" : tr("Recognized notifications moved to the expenses in “To review”: ","Rozpoznane powiadomienia przeniesiono do wydatków w „Do przejrzenia”: ") + handled;
+        // The name read from the example usually is not the budget payee ("MOBILE-TRAFFIC-DATA SP. Z O. O." → ZTM):
+        // ask now, while it is on screen, unless a payee rule already covers it.
+        if (payee != null && !payee.trim().isEmpty() && PayeeRules.find(payee, RuleDialog.load(this)) == null) {
+            RuleDialog.offer(this, payee.trim(), () -> offerShare(pkg,moved));
+            return;
+        }
         offerShare(pkg,moved);
     }
 

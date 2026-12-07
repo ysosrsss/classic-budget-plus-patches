@@ -2,6 +2,11 @@
 
 For the full feature list and the menu paths, see the [user guide](docs/USER_GUIDE.md). Build numbers below identify internal Android builds. Public Morphe bundles are published as GitHub releases.
 
+## v1.0.6-dev.4 — 7 December 2026
+
+- **Payee right in the rule creator.** After **Save rule** in **Learn from a notification**, Plus asks which YNAB payee the name from the notification should become. The name comes already shortened, without the company form, the address and store numbers (for example “MOBILE-TRAFFIC-DATA SP. Z O. O. UL. …” → “MOBILE-TRAFFIC-DATA”). Choose the payee or skip. It is the same assignment as in **Notification profiles → Accounts and payees**, so it also applies to the bank import. Checked on an Android 14 emulator: the next notification opens **Add expense** with the chosen payee.
+- **Fix: Enable Banking offered a needless adjustment.** When YNAB already had the card holds and matched the bank's available balance exactly, the balance check still compared with the booked balance and offered **Adjust to the bank** for the amount of the holds. It now shows the balance as matching. The adjustment confirmation is no longer partly in Polish in the English interface.
+
 ## v1.0.6-dev.3 — 7 December 2026
 
 **Use this instead of dev.2.**

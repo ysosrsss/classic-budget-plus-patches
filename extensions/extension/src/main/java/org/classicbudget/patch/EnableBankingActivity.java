@@ -1126,7 +1126,17 @@ public final class EnableBankingActivity extends Activity {
             }
             out.diff = compared - bank;
             if (base == booked && available != null) {
-                out.holds = bank - new java.math.BigDecimal(available.amount).movePointRight(check.scale).longValueExact();
+                long availableAmount = new java.math.BigDecimal(available.amount).movePointRight(check.scale).longValueExact();
+                out.holds = bank - availableAmount;
+                if (out.diff != 0 && ynab == availableAmount) {
+                    // YNAB already has the holds (entered by hand or from notifications): it equals the available
+                    // balance exactly, so nothing is missing. Adjusting to the booked balance would count them twice.
+                    out.label = available.label;
+                    out.diff = 0;
+                    out.pending = 0;
+                    out.waiting = 0;
+                    out.waitingAmount = 0;
+                }
             }
         } catch (ArithmeticException tooPrecise) {
             out.precision = true;
@@ -2518,7 +2528,7 @@ public final class EnableBankingActivity extends Activity {
         final long amount = -balance.diff;
         final String memo = tr("adjustment to the bank balance (", "wyrównanie do salda banku (") + balanceLabel(balance.label) + tr(") of ", ") z ")
             + new SimpleDateFormat("dd.MM.yyyy", Locale.ROOT).format(new Date());
-        confirm(tr("Adjust to the bank", "Wyrównaj do banku"), "Doda do „" + check.budgetAccount + tr("” a cleared “Manual Balance Adjustment” entry of ", "” rozliczony wpis „Manual Balance Adjustment” na ")
+        confirm(tr("Adjust to the bank", "Wyrównaj do banku"), tr("Adds to “", "Doda do „") + check.budgetAccount + tr("” a cleared “Manual Balance Adjustment” entry of ", "” rozliczony wpis „Manual Balance Adjustment” na ")
             + (amount > 0 ? "+" : "") + plMoney(amount, check.scale) + tr(" dated today", " z dzisiejszą datą")
             + (store.onBudget(check.accountId) ? tr(", in this month's income category (like reconciling in YNAB)", ", w kategorii przychodu bieżącego miesiąca (jak uzgadnianie w YNAB)") : "")
             + tr(".\n\nUse it when the difference can no longer be found entry by entry, for example an error older than 90 days. ", ".\n\nUżywaj, gdy różnicy nie da się już znaleźć wpis po wpisie, np. błąd starszy niż 90 dni. ")
