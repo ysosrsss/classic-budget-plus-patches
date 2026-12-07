@@ -2,6 +2,10 @@
 
 For the full feature list and the menu paths, see the [user guide](docs/USER_GUIDE.md). Build numbers below identify internal Android builds. Public Morphe bundles are published as GitHub releases.
 
+## v1.0.6-dev.2 — 7 December 2026
+
+- **Fix: deleted transactions that came back ("ghosts").** Plus up to 1.0.4 with the optional **Sync: Koofr, WebDAV and Syncthing folder** patch exported deletions that other Android phones ignored, so a transaction deleted on one phone stayed on another. This version accepts such a deletion when it arrives. It also cleans up the old ones by itself: once per budget, after the next budget scan (the **Reading budget files…** notification), it deletes on this phone the transactions that the same device had already deleted, and recalculates the account and category balances. Nothing is sent to other devices, because they already have these transactions deleted. A transaction last changed on a different device is never touched. Checked on an Android 14 emulator against Dropbox: 1.0.5 kept such a deletion, dev.2 removed it after the update and applied new ones as they arrived.
+
 ## v1.0.6-dev.1 — 7 December 2026
 
 - **Fix: Android 6.** On Android 6.0, **Notification profiles**, choosing an app for a new profile, the sync conflict review and the Enable Banking review closed with an error. They now open and work as on newer Android. Checked on an Android 6.0 and an Android 14 emulator.
