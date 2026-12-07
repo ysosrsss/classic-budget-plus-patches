@@ -109,10 +109,22 @@ final class AlertMappings {
             a.action(src + " → " + dest,() -> edit(src,dest,true));
         }
         a.action(tr("Add a payee name","Dodaj nazwę płatnika"),() -> edit("","",false));
+        List<PayeeRules.Rule> fromBudget = BudgetPayeeRules.load(a);
+        if (!fromBudget.isEmpty()) {
+            a.note(tr("From the budget: rename rules of YNAB 4 (also saved here with “In the budget”). They apply on YNAB 4 and every phone of the budget; a rule above wins over the same name. Tap one to change or remove it.",
+                "Z budżetu: reguły zmiany nazwy YNAB 4 (także zapisane tu z opcją „W budżecie”). Działają w YNAB 4 i na każdym telefonie budżetu; reguła powyżej wygrywa przy tej samej nazwie. Dotknij, aby zmienić lub usunąć."));
+            for (PayeeRules.Rule r : fromBudget) a.action(describe(r), () -> RuleDialog.actions(a, r, () -> show(a)));
+        }
         for (String pkg : a.packages()) {
             AlertProfileListener.Sample s = AlertProfileListener.sample(pkg);
             if (s != null && s.hit != null) a.action(pkg + " · " + s.hit.payee,() -> edit(s.hit.payee,"",false));
         }
+    }
+
+    static String describe(PayeeRules.Rule r) {
+        String how = PayeeRules.IS.equals(r.operator) ? tr("is", "to") : PayeeRules.STARTS.equals(r.operator) ? tr("starts with", "zaczyna się od")
+            : PayeeRules.ENDS.equals(r.operator) ? tr("ends with", "kończy się na") : tr("contains", "zawiera");
+        return tr("Name ", "Nazwa ") + how + " „" + r.pattern + "” → " + r.payee;
     }
 
     private static String hash(String text) throws Exception {
@@ -130,17 +142,9 @@ final class AlertMappings {
                 int idx = m.guids.indexOf(m.notifications.getString(key,""));
                 if (idx >= 0) account = m.names.get(idx);
             }
-            JSONArray rules = new JSONArray(m.bank.getString("payee_rules","[]"));
-            int best = 0;
-            String payee = hit.payee, source = normalized(hit.payee);
-            for (int i = 0; i < rules.length(); i++) {
-                JSONObject r = rules.getJSONObject(i);
-                String key = normalized(r.getString("pattern"));
-                if (key.length() >= 3 && key.length() > best && source.contains(key)) {
-                    best = key.length();
-                    payee = r.getString("payee");
-                }
-            }
+            // Same matching as Add expense: the phone's rules, then the budget's rename rules.
+            PayeeRules.Rule rule = PayeeRules.find(hit.payee, RuleDialog.matching(activity));
+            String payee = rule == null ? hit.payee : rule.payee;
             return "\n\nYNAB · " + payee + "\n" + tr("Account","Konto") + " · "
                 + (account.isEmpty() ? tr("Choose manually","Wybieraj ręcznie") : account);
         } catch (Exception unavailable) {

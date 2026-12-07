@@ -859,7 +859,7 @@ public final class EnableBankingActivity extends Activity {
                 render();
             });
         }
-        final List<PayeeRules.Rule> rules = RuleDialog.load(this);
+        final List<PayeeRules.Rule> rules = RuleDialog.matching(this); // the phone's and the budget's
         if (!rules.isEmpty()) button(tr("Payee rules (", "Reguły płatników (") + rules.size() + ")…", () -> RuleDialog.manage(this, this::render));
     }
 
@@ -907,7 +907,7 @@ public final class EnableBankingActivity extends Activity {
         int scale = store.scale();
         BankAlertMatch hints = BankAlertMatch.load(store);
         BankProfiles profiles = BankProfiles.load(context);
-        List<PayeeRules.Rule> rules = RuleDialog.load(context);
+        List<PayeeRules.Rule> rules = RuleDialog.matching(context);
         java.util.Set<String> targets = new java.util.HashSet<>();
         java.util.Set<String> sharedTargets = new java.util.HashSet<>();
         for (BankSync.Raw raw : snapshot.raws) if (!targets.add(raw.guid)) sharedTargets.add(raw.guid);

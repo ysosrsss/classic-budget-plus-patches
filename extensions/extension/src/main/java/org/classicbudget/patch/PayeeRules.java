@@ -22,14 +22,35 @@ public final class PayeeRules {
     private PayeeRules() {
     }
 
+    /** How the pattern meets the name. The phone's own rules use CONTAINS; YNAB 4 desktop's rename rules all four. */
+    public static final String CONTAINS = "contains", IS = "is", STARTS = "starts", ENDS = "ends";
+
     public static final class Rule {
         public final String pattern;
         public final String payee;
+        public final String operator;
+        /** A rename rule of the budget (YNAB 4 desktop), not one kept on this phone. */
+        public final boolean budget;
+        /** The budget condition's entityId (budget rules only), to change or remove it. */
+        public String id;
 
         public Rule(String pattern, String payee) {
+            this(pattern, payee, CONTAINS, false);
+        }
+
+        public Rule(String pattern, String payee, String operator, boolean budget) {
             this.pattern = pattern;
             this.payee = payee;
+            this.operator = operator;
+            this.budget = budget;
         }
+    }
+
+    static boolean matches(String name, String pattern, String operator) {
+        if (IS.equals(operator)) return name.equals(pattern);
+        if (STARTS.equals(operator)) return name.startsWith(pattern);
+        if (ENDS.equals(operator)) return name.endsWith(pattern);
+        return name.contains(pattern);
     }
 
     /** Case, Polish letters and spacing do not matter: "Filia-Mołdawska" matches "3111 FILIA-MOLDAWSKA". */
@@ -62,14 +83,17 @@ public final class PayeeRules {
         return normalize(cut).length() >= MIN_PATTERN ? cut : whole;
     }
 
-    /** The longest matching pattern wins, so a specific rule beats a general one. Null = no rule. */
+    /**
+     * The longest matching pattern wins, so a specific rule beats a general one; with equal length the earlier rule
+     * (the phone's own rules come before the budget's). Null = no rule.
+     */
     public static Rule find(String bankName, List<Rule> rules) {
         String name = normalize(bankName);
         if (name.isEmpty()) return null;
         Rule best = null;
         for (Rule r : rules) {
             String p = normalize(r.pattern);
-            if (p.length() < MIN_PATTERN || !name.contains(p)) continue;
+            if (p.length() < MIN_PATTERN || !matches(name, p, r.operator)) continue;
             if (best == null || p.length() > normalize(best.pattern).length()) best = r;
         }
         return best;

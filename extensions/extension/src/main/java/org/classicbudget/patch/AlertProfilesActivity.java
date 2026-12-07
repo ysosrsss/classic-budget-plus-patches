@@ -713,7 +713,7 @@ public final class AlertProfilesActivity extends Activity {
         String moved = handled == 0 ? "" : tr("Recognized notifications moved to the expenses in “To review”: ","Rozpoznane powiadomienia przeniesiono do wydatków w „Do przejrzenia”: ") + handled;
         // The name read from the example usually is not the budget payee ("MOBILE-TRAFFIC-DATA SP. Z O. O." → ZTM):
         // ask now, while it is on screen, unless a payee rule already covers it.
-        if (payee != null && !payee.trim().isEmpty() && PayeeRules.find(payee, RuleDialog.load(this)) == null) {
+        if (payee != null && !payee.trim().isEmpty() && PayeeRules.find(payee, RuleDialog.matching(this)) == null) {
             RuleDialog.offer(this, payee.trim(), () -> offerShare(pkg,moved));
             return;
         }

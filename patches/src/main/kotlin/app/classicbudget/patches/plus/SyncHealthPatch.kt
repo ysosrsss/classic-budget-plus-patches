@@ -109,7 +109,7 @@ val syncHealthPatch = bytecodePatch(
     default = true,
 ) {
     compatibleWith(COMPATIBILITY_YNAB_CLASSIC)
-    dependsOn(plusSettingsPatch, healthResources, captureSyncConflicts)
+    dependsOn(plusSettingsPatch, healthResources, captureSyncConflicts, exportPayeeConditions)
     execute {
         val worker = mutableClassDefBy(SYNC_SERVICE).methods.single {
             it.name == "a" && it.parameterTypes.toList() == listOf("Ljava/lang/String;") &&

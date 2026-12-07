@@ -102,6 +102,7 @@ public final class NotificationReviewActivity extends Activity {
         if (rows == null) return;
         rows.removeAllViews();
         List<MerchantNames.Seen> entries = MerchantStore.list(this);
+        payeeRules = RuleDialog.matching(this);
         viewMode.setText(showReviewed ? tr("To review", "Do przejrzenia") : tr("History", "Historia"));
         if (!showReviewed) {
             List<UnknownAlerts.Entry> unknown = UnknownAlerts.list(this);
@@ -114,6 +115,9 @@ public final class NotificationReviewActivity extends Activity {
         }
         if (rows.getChildCount() == 0) text(rows, tr("Nothing to review.", "Brak operacji do przejrzenia."));
     }
+
+    /** Name → YNAB payee assignments, read once per render; the card shows the payee Add expense will use. */
+    private List<PayeeRules.Rule> payeeRules = java.util.Collections.emptyList();
 
     private void addCard(MerchantNames.Seen entry) {
         boolean dark = AddonTheme.dark(this);
@@ -133,9 +137,16 @@ public final class NotificationReviewActivity extends Activity {
         transaction.setFocusable(true);
         transaction.setOnClickListener(v -> NotificationEntry.show(this, entry));
         card.addView(transaction);
-        TextView title = text(transaction, entry.name + "  ·  " + amount(entry));
+        PayeeRules.Rule rule = PayeeRules.find(entry.name, payeeRules);
+        TextView title = text(transaction, (rule == null ? entry.name : rule.payee) + "  ·  " + amount(entry));
         title.setTypeface(null, Typeface.BOLD);
         title.setTextColor(dark ? 0xFFF1F3F4 : 0xFF22282C);
+        if (rule != null) {
+            TextView source = text(transaction, tr("From the notification: ", "Z powiadomienia: ") + entry.name);
+            source.setTextSize(13);
+            source.setMaxLines(2);
+            source.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        }
         text(transaction, detail).setTextSize(13);
         TextView action = text(transaction, entry.inflow ? tr("Add inflow", "Dodaj wpływ") : tr("Add expense", "Dodaj wydatek"));
         action.setTextSize(14);

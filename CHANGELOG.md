@@ -2,6 +2,14 @@
 
 For the full feature list and the menu paths, see the [user guide](docs/USER_GUIDE.md). Build numbers below identify internal Android builds. Public Morphe bundles are published as GitHub releases.
 
+## v1.0.6-dev.5 — 7 December 2026
+
+- **Settings backup now includes payee assignments, notification profiles and account masks.** **Plus settings → Settings backup → Export settings…** also saves the notification and bank name → YNAB payee assignments, the notification profiles with their switches, and the notification account → YNAB account assignments. Enable Banking connections, notification examples and the list of recognized notifications are not saved. On import, the payee assignments from the file replace the current ones; profiles and account assignments from the file are added or updated, and the others stay. Checked on an Android 14 emulator: export, change, import, and a damaged file rejected without changes.
+- **To review shows the YNAB payee.** When a name from the notification is assigned to a YNAB payee, the card in **To review** shows that payee (the one **Add expense** will use), with the name from the notification below it.
+- **YNAB 4 rename rules work on the phone.** The rename rules of payees from YNAB 4 on the computer (is, contains, starts with, ends with) now also rename the payee of notifications and bank imports. The original Android app ignored them. A rule saved on the phone wins over a budget rule for the same name. **Notification profiles → Accounts and payees** lists them.
+- **Save a payee rule into the budget.** When choosing the YNAB payee for a name, tick **In the budget (YNAB 4 and all devices)**: the rule is saved as a YNAB 4 rename rule and syncs to the computer and the other phones. Budget rules can be changed (another payee) or removed from the phone. It works in TEST/COPY budget copies, or after allowing writes to the real budget. **Plus settings → Sync status** counts such a rule under **Other** until it is sent.
+- Checked on an Android 14 emulator (save, change, the export file) and with YNAB 4 for Windows on a copy of a real budget: YNAB 4 took over a new rule and a removed one from the phone.
+
 ## v1.0.6-dev.4 — 7 December 2026
 
 - **Payee right in the rule creator.** After **Save rule** in **Learn from a notification**, Plus asks which YNAB payee the name from the notification should become. The name comes already shortened, without the company form, the address and store numbers (for example “MOBILE-TRAFFIC-DATA SP. Z O. O. UL. …” → “MOBILE-TRAFFIC-DATA”). Choose the payee or skip. It is the same assignment as in **Notification profiles → Accounts and payees**, so it also applies to the bank import. Checked on an Android 14 emulator: the next notification opens **Add expense** with the chosen payee.

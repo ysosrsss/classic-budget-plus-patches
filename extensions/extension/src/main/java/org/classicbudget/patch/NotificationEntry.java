@@ -133,7 +133,7 @@ public final class NotificationEntry {
                 suggestible.setInt(activity, suggestible.getInt(activity) & ~SUGGEST_DIRECTION_FROM_CATEGORY);
             }
             BankImportStore.date(state, entry.date);
-            PayeeRules.Rule rule = PayeeRules.find(entry.name, RuleDialog.load(activity));
+            PayeeRules.Rule rule = PayeeRules.find(entry.name, RuleDialog.matching(activity));
             String payee = BankImportCore.safePayee(rule == null ? entry.name : rule.payee);
             BankImportStore.call(state, "b", new Class<?>[] {String.class}, payee);
             // The notification names the payee, as if the person had chosen it: a payee place near the phone must not

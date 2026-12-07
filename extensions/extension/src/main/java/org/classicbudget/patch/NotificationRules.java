@@ -81,7 +81,7 @@ final class NotificationRules {
         Button payee = new Button(activity);
         if (entry != null) {
             label(form, tr("Name in the notification: ", "Nazwa z powiadomienia: ") + entry.name);
-            PayeeRules.Rule current = PayeeRules.find(entry.name, RuleDialog.load(activity));
+            PayeeRules.Rule current = PayeeRules.find(entry.name, RuleDialog.matching(activity));
             payee.setText(current == null ? tr("Choose a YNAB payee…", "Wybierz płatnika YNAB…") : current.payee);
             payee.setAllCaps(false);
             payee.setContentDescription("notification-rule-payee");

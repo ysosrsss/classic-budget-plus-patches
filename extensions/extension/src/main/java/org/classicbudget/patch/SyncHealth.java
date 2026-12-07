@@ -198,7 +198,7 @@ public final class SyncHealth {
         if (file == null) return null;
         try (SQLiteDatabase db = SQLiteDatabase.openDatabase(file.getPath(), null, SQLiteDatabase.OPEN_READONLY)) {
             return new Counts(count(db, "txnTable"), count(db, "scheduledTxnTable"), count(db, "cbBudgetOutbox"),
-                count(db, "payeeTable") + count(db, "payeeLocationsTable"));
+                count(db, "payeeTable") + count(db, "payeeLocationsTable") + PayeeConditionsOut.unsent(db));
         } catch (RuntimeException unavailable) {
             return null;
         }
