@@ -1,7 +1,7 @@
 {
-  "version": "1.0.6-dev.1",
-  "download_url": "https://github.com/ysosrsss/classic-budget-plus-patches/releases/download/v1.0.6-dev.1/classic-budget-plus-v1.0.6-dev.1-production.mpp",
-  "created_at": "2026-12-07T10:05:39",
-  "description": "Classic Budget Plus pre-release. Plus screens work on Android 6 again.",
-  "page_url": "https://github.com/ysosrsss/classic-budget-plus-patches/releases/tag/v1.0.6-dev.1"
+  "version": "1.0.6-dev.2",
+  "download_url": "https://github.com/ysosrsss/classic-budget-plus-patches/releases/download/v1.0.6-dev.2/classic-budget-plus-v1.0.6-dev.2-production.mpp",
+  "created_at": "2026-12-07T11:35:45",
+  "description": "Classic Budget Plus pre-release. Deleted transactions no longer come back on other phones; old ones are cleaned up once.",
+  "page_url": "https://github.com/ysosrsss/classic-budget-plus-patches/releases/tag/v1.0.6-dev.2"
 }
