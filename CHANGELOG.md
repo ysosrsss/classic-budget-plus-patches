@@ -4,6 +4,20 @@ For the full feature list and the menu paths, see the [user guide](docs/USER_GUI
 
 Releases before v1.0.0 are in the [early history](docs/EARLY_HISTORY.md).
 
+## [1.0.6-dev.7](https://github.com/ysosrsss/classic-budget-plus-patches/releases/tag/v1.0.6-dev.7) (2026-12-08)
+
+### Features
+
+- **To review knows what is already in YNAB.** A notification whose payment is already in the budget no longer waits to be added a second time. Plus looks on the account the notification is assigned to (**Account and payee…**) for an entry with the same amount, dated from a day before to three days after the notification. Each entry counts for one notification only, so two payments of the same amount are not hidden by one entry.
+- An entry imported from the bank (**Enable Banking**) closes the notification by itself; it moves to **History** marked **In YNAB**.
+- An entry made by hand is only suggested: the card shows **Already in YNAB?** with the payee and the date, and **That's it** closes it. **Add expense** on such a card asks first (**That's it**, **Add anyway** or **Cancel**) instead of opening an empty form.
+
+### Notes
+
+Checked on an Android 14 emulator with all patches on: a bank entry closed its notification, a hand entry from the day before was suggested and **That's it** closed it, two notifications of the same amount with one entry left one card, the same amount on another account and an amount not in the budget stayed as before, and nothing was added to the budget.
+
+Includes everything in [v1.0.6-dev.6](https://github.com/ysosrsss/classic-budget-plus-patches/releases/tag/v1.0.6-dev.6) and earlier dev builds.
+
 ## [1.0.6-dev.6](https://github.com/ysosrsss/classic-budget-plus-patches/releases/tag/v1.0.6-dev.6) (2026-12-08)
 
 ### Bug Fixes

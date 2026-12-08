@@ -99,8 +99,46 @@ public final class NotificationReviewActivity extends Activity {
         super.onPause();
     }
 
+    private boolean rendering;
+    /** Budget entries the open notifications may already be, by notification id; refreshed with every render. */
+    private final java.util.Map<String, NotificationEntry.InBudget> inBudget = new java.util.HashMap<>();
+
     private void renderRows() {
-        if (rows == null) return;
+        if (rows == null || rendering) return;
+        rendering = true;
+        try {
+            matchBudget();
+            renderRowsNow();
+        } finally {
+            rendering = false;
+        }
+    }
+
+    /**
+     * Pairs open notifications with budget entries, one entry per notification, oldest notification first. One imported
+     * from the bank (Enable Banking) closes the notification by itself; one entered by hand is only shown on the card.
+     */
+    private void matchBudget() {
+        inBudget.clear();
+        List<MerchantNames.Seen> entries = MerchantStore.list(this);
+        BankImportStore store;
+        try {
+            store = BankImportStore.open(this);
+        } catch (Exception closed) {
+            return; // No open budget: the cards stay as they were.
+        }
+        java.util.Set<String> taken = MerchantStore.claimed(this, entries);
+        for (MerchantNames.Seen entry : entries) {
+            if (entry.reviewed) continue;
+            NotificationEntry.InBudget found = NotificationEntry.inBudget(store, entry, taken);
+            if (found == null) continue;
+            taken.add(found.guid);
+            if (found.fromBank) MerchantStore.claim(this, entry.id, found.guid);
+            else inBudget.put(entry.id, found);
+        }
+    }
+
+    private void renderRowsNow() {
         rows.removeAllViews();
         List<MerchantNames.Seen> entries = MerchantStore.list(this);
         payeeRules = RuleDialog.load(this);
@@ -153,7 +191,14 @@ public final class NotificationReviewActivity extends Activity {
         action.setTextSize(14);
         action.setTypeface(null, Typeface.BOLD);
         action.setTextColor(dark ? 0xFFA8E2DF : 0xFF075C56);
-        if (entry.reviewed) text(transaction, tr("Reviewed", "Przejrzano")).setTextSize(13);
+        NotificationEntry.InBudget found = inBudget.get(entry.id);
+        if (found != null && !entry.reviewed) {
+            TextView hint = text(transaction, tr("Already in YNAB? ", "Już w YNAB? ") + found.describe());
+            hint.setTextSize(13);
+            hint.setTextColor(dark ? 0xFFFFD27A : 0xFF8A5A00);
+        }
+        if (entry.reviewed) text(transaction, MerchantStore.claimOf(this, entry.id) != null
+            ? tr("In YNAB", "W YNAB") : tr("Reviewed", "Przejrzano")).setTextSize(13);
         else if (!entry.source.isEmpty() && AlertProfileListener.prefs(this).getBoolean(AlertProfilesActivity.CONFIRM + entry.source, false)) {
             confirmFirst(card, entry);
         } else {
@@ -161,7 +206,9 @@ public final class NotificationReviewActivity extends Activity {
             card.addView(actions);
             textButton(actions, tr("Account and payee…", "Konto i płatnik…"), "notification-inbox-rules", v -> NotificationRules.editReceipt(this, entry))
                 .setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1));
-            textButton(actions, tr("Mark as reviewed", "Oznacz jako przejrzane"), "notification-inbox-mark", v -> MerchantStore.markReviewed(this, entry.id))
+            if (found != null) textButton(actions, tr("That's it", "To ten wpis"), "notification-inbox-in-budget", v -> MerchantStore.claim(this, entry.id, found.guid))
+                .setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1));
+            else textButton(actions, tr("Mark as reviewed", "Oznacz jako przejrzane"), "notification-inbox-mark", v -> MerchantStore.markReviewed(this, entry.id))
                 .setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1));
         }
     }

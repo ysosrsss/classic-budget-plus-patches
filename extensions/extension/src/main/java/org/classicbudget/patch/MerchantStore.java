@@ -89,6 +89,34 @@ final class MerchantStore {
         return count + UnknownAlerts.list(context).size();
     }
 
+    private static final String IN_BUDGET = "inbudget/";
+
+    /** Links a notification to the budget entry it turned out to be, so no second notification claims that entry. */
+    static synchronized void claim(Context context, String id, String guid) {
+        prefs(context).edit().putString(IN_BUDGET + id, guid).apply();
+        markReviewed(context, id);
+    }
+
+    /** The budget entry a notification was linked to, or null. */
+    static String claimOf(Context context, String id) {
+        return prefs(context).getString(IN_BUDGET + id, null);
+    }
+
+    /** Entries linked to the notifications still kept; links of notifications that expired are dropped. */
+    static synchronized java.util.Set<String> claimed(Context context, List<MerchantNames.Seen> kept) {
+        java.util.Set<String> ids = new java.util.HashSet<>();
+        for (MerchantNames.Seen entry : kept) ids.add(entry.id);
+        java.util.Set<String> guids = new java.util.HashSet<>();
+        SharedPreferences.Editor stale = null;
+        for (java.util.Map.Entry<String, ?> link : prefs(context).getAll().entrySet()) {
+            if (!link.getKey().startsWith(IN_BUDGET)) continue;
+            if (ids.contains(link.getKey().substring(IN_BUDGET.length()))) guids.add(String.valueOf(link.getValue()));
+            else (stale == null ? stale = prefs(context).edit() : stale).remove(link.getKey());
+        }
+        if (stale != null) stale.apply();
+        return guids;
+    }
+
     static synchronized void markReviewed(Context context, String id) {
         List<MerchantNames.Seen> entries = list(context);
         for (MerchantNames.Seen entry : entries) {
