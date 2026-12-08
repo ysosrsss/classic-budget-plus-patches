@@ -21,7 +21,7 @@ public final class SyncStatusActivity extends Activity {
     private final SharedPreferences.OnSharedPreferenceChangeListener changes = (prefs, key) -> refresh();
 
     static boolean available(Context context) {
-        return new Intent(context, SyncStatusActivity.class).resolveActivity(context.getPackageManager()) != null;
+        return BackendSelector.hasActivity(context, SyncStatusActivity.class);
     }
 
     @Override protected void onCreate(Bundle state) {
@@ -109,13 +109,13 @@ public final class SyncStatusActivity extends Activity {
             link.setOnClickListener(v -> new DropboxProfile().a(this));
         } else if ("auth".equals(status.issue) && webdav) {
             Intent link = new Intent(this, WebDavSetupActivity.class).putExtra("reauthorize", true);
-            if (link.resolveActivity(getPackageManager()) != null) {
+            if (BackendSelector.hasActivity(this, WebDavSetupActivity.class)) {
                 Button change = button(tr("Update the app password", "Zaktualizuj hasło aplikacji"), "sync-health-reconnect");
                 change.setOnClickListener(v -> startActivity(link));
             }
         }
         Intent conflicts = new Intent(this, ConflictReviewActivity.class);
-        if (conflicts.resolveActivity(getPackageManager()) != null) {
+        if (BackendSelector.hasActivity(this, ConflictReviewActivity.class)) {
             Button review = button(tr("Review conflicts", "Sprawdź konflikty"), "sync-health-conflicts");
             review.setOnClickListener(v -> startActivity(conflicts));
         }
