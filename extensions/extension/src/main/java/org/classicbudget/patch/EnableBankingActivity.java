@@ -104,6 +104,7 @@ public final class EnableBankingActivity extends Activity {
     public void onCreate(Bundle state) {
         AddonTheme.apply(this);
         super.onCreate(state);
+        PlusUi.bar(this);
         settingsExpanded = !EnableBankingStore.prefs(this).getString("pending_bank", "").isEmpty();
         render();
         handleReturn(getIntent());
@@ -1343,16 +1344,6 @@ public final class EnableBankingActivity extends Activity {
         render();
     }
 
-    private Button actionButton(LinearLayout parent, String label, Runnable action) {
-        Button button = new Button(this);
-        button.setAllCaps(false);
-        button.setText(label);
-        button.setEnabled(!busy);
-        button.setOnClickListener(v -> action.run());
-        parent.addView(button, new LinearLayout.LayoutParams(0, -2, 1));
-        return button;
-    }
-
     private void renderReview(final BankImportStore store) {
         setTitle(tr("Bank transactions", "Operacje z banku"));
         Map<Long,String> accounts = new java.util.LinkedHashMap<>();
@@ -1445,16 +1436,15 @@ public final class EnableBankingActivity extends Activity {
         });
         LinearLayout actions = new LinearLayout(this);
         footer.addView(actions);
-        Button back = new Button(this);
-        back.setAllCaps(false);
-        back.setText(tr("Back", "Wróć"));
+        actions.setPadding(0, 0, 0, dp(4));
+        Button back = PlusUi.button(this, tr("Back", "Wróć"), false, this::closeReview);
         back.setEnabled(!busy);
-        back.setOnClickListener(v -> closeReview());
-        actions.addView(back);
-        Button save = new Button(this);
-        save.setAllCaps(false);
-        save.setOnClickListener(v -> previewSave(store));
-        actions.addView(save, new LinearLayout.LayoutParams(0, -2, 1));
+        back.setPadding(dp(18), 0, dp(18), 0);
+        LinearLayout.LayoutParams backParams = new LinearLayout.LayoutParams(-2, dp(48));
+        backParams.rightMargin = dp(8);
+        actions.addView(back, backParams);
+        Button save = PlusUi.button(this, "", true, () -> previewSave(store));
+        actions.addView(save, new LinearLayout.LayoutParams(0, dp(48), 1));
         layout.addView(footer);
         updateReviewFooter(store, save, hiddenSelected);
 
@@ -2129,6 +2119,7 @@ public final class EnableBankingActivity extends Activity {
         save.setText(marked == 0 ? tr("Save all ready (", "Zapisz wszystkie gotowe (") + ready + ")"
             : tr("Save selected (", "Zapisz zaznaczone (") + (marked == selected ? "" + selected : selected + tr(" of ", " z ") + marked) + ")");
         save.setEnabled(!busy && (marked == 0 ? ready > 0 : selected > 0) && store.writable());
+        save.setAlpha(save.isEnabled() ? 1f : 0.45f);
         hiddenSelected.setText(hidden + tr(" of the selected outside the filter · Show selected", " z zaznaczonych poza filtrem · Pokaż zaznaczone"));
         hiddenSelected.setVisibility(hidden == 0 ? View.GONE : View.VISIBLE);
     }
@@ -2269,20 +2260,58 @@ public final class EnableBankingActivity extends Activity {
         render();
     }
 
+    /** "Label   value" line of the complete-the-transaction window. */
+    private LinearLayout infoRow(String label, CharSequence value) {
+        LinearLayout r = new LinearLayout(this);
+        r.setPadding(0, dp(4), 0, dp(4));
+        TextView k = new TextView(this);
+        k.setText(label);
+        k.setTextSize(13);
+        k.setTextColor(secondaryColor());
+        r.addView(k, new LinearLayout.LayoutParams(dp(84), LinearLayout.LayoutParams.WRAP_CONTENT));
+        TextView v = new TextView(this);
+        v.setText(value);
+        v.setTextSize(14);
+        v.setTextIsSelectable(true);
+        r.addView(v, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        return r;
+    }
+
+    /** The choices of the window as outlined, left-aligned buttons in the action colour instead of grey blocks. */
+    private void styleChoices(LinearLayout box) {
+        for (int i = 0; i < box.getChildCount(); i++) {
+            View child = box.getChildAt(i);
+            if (!(child instanceof Button) || child instanceof android.widget.CompoundButton) continue;
+            Button b = (Button) child;
+            android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+            bg.setCornerRadius(dp(10));
+            bg.setColor(0x00000000);
+            bg.setStroke(dp(1), AddonTheme.dark(this) ? 0xFF4F6B68 : 0xFFC9D6D4);
+            b.setBackground(bg);
+            b.setStateListAnimator(null);
+            b.setTextColor(b.isEnabled() ? AddonTheme.actionColor(this) : secondaryColor());
+            b.setGravity(android.view.Gravity.START | android.view.Gravity.CENTER_VERTICAL);
+            b.setPadding(dp(14), dp(10), dp(14), dp(10));
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+            params.topMargin = dp(8);
+            b.setLayoutParams(params);
+        }
+    }
+
     private void editLine(final Line l, final BankImportStore store) {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         int pad = (int) (16 * getResources().getDisplayMetrics().density);
         box.setPadding(pad, pad / 2, pad, 0);
-        TextView info = new TextView(this);
-        info.setText(tr("Bank: ", "Bank: ") + l.decision.row.date + " · " + l.decision.row.amount.replace('.', sep()) + " " + l.decision.row.currency
-            + "\n" + (l.decision.row.payee == null || l.decision.row.payee.isEmpty() ? tr("(the bank gave no counterparty)", "(bank nie podał kontrahenta)") : l.decision.row.payee)
-            + "\n" + l.decision.row.memo
-            + tr("\n\nNotification · ", "\n\nPowiadomienie · ") + (l.payeeFromNotification ? l.source : tr("no unambiguous match", "brak jednoznacznego dopasowania"))
-            + tr("\nEnable Banking account · ", "\nKonto Enable Banking · ") + l.accountLabel + " → " + l.budgetAccount
-            + tr("\nYNAB payee · ", "\nPłatnik YNAB · ") + l.payee);
-        info.setTextIsSelectable(true);
-        box.addView(info);
+        // A short table instead of a block of text: what the bank and the notification say, and where it is saved.
+        BankRow bankRow = l.decision.row;
+        String bankName = bankRow.payee == null || bankRow.payee.isEmpty() ? tr("(the bank gave no counterparty)", "(bank nie podał kontrahenta)") : bankRow.payee;
+        String bankMemo = bankRow.memo == null || bankRow.payeeFromDescription ? "" : bankRow.memo;
+        box.addView(infoRow(tr("Date", "Data"), dayMonth(bankRow.date) + " · " + l.budgetAccount));
+        box.addView(infoRow(tr("From the bank", "Z banku"), twoLines(bankName, (bankRow.typeLabel == null ? "" : bankRow.typeLabel)
+            + (bankMemo.isEmpty() ? "" : "\n" + bankMemo), false)));
+        box.addView(infoRow(tr("Notification", "Z powiad."), l.payeeFromNotification ? l.source : tr("no unambiguous match", "brak dopasowania")));
+        box.addView(infoRow(tr("Account", "Rachunek"), l.accountLabel + " → " + l.budgetAccount));
         final EditText payee = new EditText(this);
         payee.setHint(tr("Payee", "Płatnik"));
         payee.setText(l.payee);
@@ -2470,9 +2499,10 @@ public final class EnableBankingActivity extends Activity {
             });
             box.addView(asNew);
         }
+        styleChoices(box);
         ScrollView scroll = new ScrollView(this);
         scroll.addView(box);
-        dialog[0] = new AlertDialog.Builder(this).setTitle(tr("Bank transaction", "Operacja z banku")).setView(scroll)
+        dialog[0] = new AlertDialog.Builder(this).setTitle(reviewName(l) + " · " + l.decision.row.amount.replace('.', sep()) + " " + l.decision.row.currency).setView(scroll)
             .setPositiveButton("OK", (d, w) -> {
                 String typed = payee.getText().toString().trim();
                 if (!typed.equals(l.payee)) {
@@ -3205,12 +3235,17 @@ public final class EnableBankingActivity extends Activity {
     }
 
     private void button(String text, Runnable action) {
-        Button button = new Button(this);
-        button.setText(text);
+        boolean main = text.equals(tr("Download for review", "Pobierz do przeglądu"))
+                || text.equals(tr("Save and check", "Zapisz i sprawdź"))
+                || text.equals(tr("Finish consent", "Zakończ zgodę"));
+        Button button = PlusUi.button(this, text, main, action);
         button.setEnabled(!busy);
-        button.setAllCaps(false);
-        button.setOnClickListener(view -> action.run());
-        page.addView(button);
+        if (busy) button.setAlpha(0.45f);
+        button.setMinHeight(dp(48));
+        button.setPadding(dp(14), dp(10), dp(14), dp(10));
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.topMargin = dp(8);
+        page.addView(button, params);
     }
 
     // Map.getOrDefault needs API 24; Plus supports Android 6 (API 23) through this helper.

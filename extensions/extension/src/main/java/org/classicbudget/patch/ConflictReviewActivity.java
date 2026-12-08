@@ -37,6 +37,7 @@ public final class ConflictReviewActivity extends Activity {
         ScrollView scroll = new ScrollView(this);
         scroll.addView(content);
         setContentView(scroll);
+        PlusUi.bar(this);
         load();
     }
 

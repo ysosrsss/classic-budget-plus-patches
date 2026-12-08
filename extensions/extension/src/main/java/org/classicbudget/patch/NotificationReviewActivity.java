@@ -48,6 +48,7 @@ public final class NotificationReviewActivity extends Activity {
     @Override protected void onCreate(Bundle state) {
         AddonTheme.apply(this);
         super.onCreate(state);
+        PlusUi.bar(this);
         setTitle(tr("To review", "Do przejrzenia"));
         ScrollView scroll = new ScrollView(this);
         page = new LinearLayout(this);
