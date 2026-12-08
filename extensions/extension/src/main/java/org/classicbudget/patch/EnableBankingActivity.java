@@ -1782,7 +1782,7 @@ public final class EnableBankingActivity extends Activity {
     }
 
     /** Date, amount, name, category and status: the bank's column next to the YNAB column; differences highlighted. */
-    private TableLayout comparison(Line line, BankImportStore store) {
+    private LinearLayout comparison(Line line, BankImportStore store) {
         BankRow row = line.decision.row;
         int scale = line.decision.scale;
         BankImportCore.Existing e = line.decision.existing(line.matchId);
@@ -1820,11 +1820,10 @@ public final class EnableBankingActivity extends Activity {
             yStatus = tr("new entry", "nowy wpis");
         }
         yAmount = money(yUnits, scale);
-        TableLayout table = new TableLayout(this);
-        table.setColumnStretchable(1, true);
-        table.setColumnStretchable(2, true);
-        table.setColumnShrinkable(1, true);
-        table.setColumnShrinkable(2, true);
+        // Rows of fixed proportions (label, then bank and YNAB at half each): in a TableLayout a long unbreakable bank
+        // code ("MOBILE-PAYMENT-POS-NO-CARD-TX-CODE") took the whole width and squeezed the YNAB column to nothing.
+        LinearLayout table = new LinearLayout(this);
+        table.setOrientation(LinearLayout.VERTICAL);
         table.setPadding(0, dp(8), 0, dp(4));
         table.addView(tableRow("", tr("Bank", "Bank"), tr("YNAB", "YNAB"), false, true));
         table.addView(tableRow(tr("Date", "Data"), dayMonth(row.date), dayMonth(yDate), !yDate.equals(row.date), false));
@@ -1837,24 +1836,25 @@ public final class EnableBankingActivity extends Activity {
         return table;
     }
 
-    private TableRow tableRow(String label, CharSequence bank, CharSequence ynab, boolean differs, boolean header) {
-        TableRow r = new TableRow(this);
+    private LinearLayout tableRow(String label, CharSequence bank, CharSequence ynab, boolean differs, boolean header) {
+        LinearLayout r = new LinearLayout(this);
+        r.setOrientation(LinearLayout.HORIZONTAL);
         r.setPadding(0, dp(5), 0, dp(5));
         TextView k = new TextView(this);
         k.setText(label);
         k.setTextSize(12);
         k.setTextColor(secondaryColor());
-        k.setPadding(0, 0, dp(8), 0);
-        r.addView(k);
+        k.setPadding(0, 0, dp(6), 0);
+        r.addView(k, new LinearLayout.LayoutParams(dp(64), LinearLayout.LayoutParams.WRAP_CONTENT));
         for (CharSequence value : new CharSequence[]{bank, ynab}) {
             TextView v = new TextView(this);
             v.setText(value);
             v.setTextSize(header ? 12 : 14);
             if (header) v.setTextColor(secondaryColor());
-            v.setPadding(dp(4), 0, dp(6), 0);
+            v.setPadding(dp(3), 0, dp(3), 0);
             if (differs) v.setBackgroundColor(0x40FFB300);
             v.setTextIsSelectable(!header);
-            r.addView(v);
+            r.addView(v, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         }
         return r;
     }
@@ -2490,7 +2490,9 @@ public final class EnableBankingActivity extends Activity {
         java.util.Set<String> learnKeys = new java.util.HashSet<>();
         for (Line line : chosen) {
             String name = reviewName(line);
-            String bank = derivedPayee(line.decision.row);
+            // The other party's own name only: a type code ("CARD-PAYMENT") or a reference number says nothing here.
+            BankRow bankRow = line.decision.row;
+            String bank = bankRow.genericPayee || bankRow.payee == null || bankRow.payee.trim().equals(bankRow.typeLabel) ? "" : bankRow.payee.trim();
             String sub = (kinds.size() == 1 ? "" : shortChange(line, store))
                 + (bank.isEmpty() || PayeeRules.normalize(bank).equals(PayeeRules.normalize(name)) ? "" : (kinds.size() == 1 ? "" : "\n") + tr("bank: ", "bank: ") + bank)
                 + (accounts.size() == 1 ? "" : "\n" + line.budgetAccount);
