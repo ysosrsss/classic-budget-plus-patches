@@ -2,13 +2,13 @@
 
 For the full feature list and the menu paths, see the [user guide](docs/USER_GUIDE.md). Build numbers below identify internal Android builds. Public Morphe bundles are published as GitHub releases.
 
-## v1.0.6-dev.5 — 7 December 2026
+## v1.0.6-dev.5 — 8 December 2026
 
 - **Settings backup now includes payee assignments, notification profiles and account masks.** **Plus settings → Settings backup → Export settings…** also saves the notification and bank name → YNAB payee assignments, the notification profiles with their switches, and the notification account → YNAB account assignments. Enable Banking connections, notification examples and the list of recognized notifications are not saved. On import, the payee assignments from the file replace the current ones; profiles and account assignments from the file are added or updated, and the others stay. Checked on an Android 14 emulator: export, change, import, and a damaged file rejected without changes.
 - **To review shows the YNAB payee.** When a name from the notification is assigned to a YNAB payee, the card in **To review** shows that payee (the one **Add expense** will use), with the name from the notification below it.
-- **YNAB 4 rename rules work on the phone.** The rename rules of payees from YNAB 4 on the computer (is, contains, starts with, ends with) now also rename the payee of notifications and bank imports. The original Android app ignored them. A rule saved on the phone wins over a budget rule for the same name. **Notification profiles → Accounts and payees** lists them.
-- **Save a payee rule into the budget.** When choosing the YNAB payee for a name, tick **In the budget (YNAB 4 and all devices)**: the rule is saved as a YNAB 4 rename rule and syncs to the computer and the other phones. Budget rules can be changed (another payee) or removed from the phone. It works in TEST/COPY budget copies, or after allowing writes to the real budget. **Plus settings → Sync status** counts such a rule under **Other** until it is sent.
-- Checked on an Android 14 emulator (save, change, the export file) and with YNAB 4 for Windows on a copy of a real budget: YNAB 4 took over a new rule and a removed one from the phone.
+- **Enable Banking review: bank and YNAB side by side.** Tapping a transaction in the review shows a table instead of a block of text: date, amount, name, category and status from the bank next to the YNAB entry, with differences highlighted, why it matched, and one short sentence on what saving does. **Save** shows a short list (name, amount, date) instead of a paragraph per transaction.
+- **Remember the payee from a match.** When a bank transaction matches an entry whose payee differs from the bank's name (for example an entry made from a notification), Plus offers to remember the bank's name for that payee, so the next payment without a notification gets it too. It is offered only for a real name of the other party, not for a payment type or a reference number, and not for transfers. The suggested text skips the owner company before a shop name (“JMP S.A. BIEDRONKA 3415” → “BIEDRONKA”).
+- Checked on an Android 14 emulator: payee rules, the remember choice and the bank import contracts.
 
 ## v1.0.6-dev.4 — 7 December 2026
 

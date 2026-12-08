@@ -54,12 +54,8 @@ public final class BudgetNotes {
                 open.execSQL("DELETE FROM scannedFiles");
                 open.setVersion(3);
             }
-            open.execSQL(BudgetPayeeRules.TABLE);
-            if (open.getVersion() < 4) {
-                // Version 4 also records the payees' rename conditions (YNAB 4 desktop "rename rules").
-                open.execSQL("DELETE FROM scannedFiles");
-                open.setVersion(4);
-            }
+            // 1.0.6-dev builds kept YNAB 4 rename rules here; that feature was withdrawn.
+            open.execSQL("DROP TABLE IF EXISTS payeeConditions");
         }
         return open;
     }
@@ -94,7 +90,7 @@ public final class BudgetNotes {
      */
     static int scan(SQLiteDatabase db, String content, String budget) throws Exception {
         if (!content.contains("monthlyCategoryBudget") && !content.contains("monthlyBudget") && !content.contains("ategor")
-                && !content.contains("isTombstone") && !content.contains("payeeStringCondition")) return 0;
+                && !content.contains("isTombstone")) return 0;
         JSONObject root = new JSONObject(content);
         if (root.has("budgetDataGUID")) budget = root.optString("budgetDataGUID", budget);
         int cells = 0;
@@ -109,14 +105,7 @@ public final class BudgetNotes {
                     if ("monthlyBudget".equals(type)) month(db, budget, item.optString("entityId"));
                     if ("category".equals(type) || "masterCategory".equals(type)) category(db, item);
                     Ghosts.note(db, item);
-                    BudgetPayeeRules.note(db, item, root.optString("endVersion", ""));
                 }
-            }
-            JSONArray payees = root.optJSONArray("payees");
-            if (payees != null) {
-                JSONObject meta = root.optJSONObject("fileMetaData");
-                String knowledge = meta == null ? "" : meta.optString("currentKnowledge", "");
-                for (int i = 0; i < payees.length(); i++) BudgetPayeeRules.note(db, payees.getJSONObject(i), knowledge);
             }
             Ghosts.noteFull(db, root.optJSONArray("transactions"));
             JSONArray groups = root.optJSONArray("masterCategories");

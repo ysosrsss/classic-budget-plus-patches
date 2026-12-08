@@ -77,8 +77,6 @@ In the **Notification profiles** patch (selected by default). Nothing is read un
 2. Tap **Learn from a notification…**, pick your banking app and wait for its next notification. Press and hold the amount, then tap **Selected = amount**; do the same for the payee and, optionally, the card or account ending. Plus shows how it reads the notification before you tap **Save rule**.
 3. New purchases appear in **To review** in the navigation drawer. **Add expense** opens Add Transaction with the amount, payee, date and account filled in. **Account and payee…** remembers which account a card ending belongs to and which payee to use.
 
-Payee names also follow the **rename rules of YNAB 4** on the computer (a payee's rename conditions: is, contains, starts with, ends with). When you choose the YNAB payee for a name, tick **In the budget (YNAB 4 and all devices)** to save the rule into the budget instead of only on this phone: it syncs like any other change, and YNAB 4 on the computer uses it for imported transactions too. The payee must already exist in the budget. **Notification profiles → Accounts and payees** lists the budget's rules; tap one to change its payee or remove it. Saving into the budget works in budget copies with TEST or COPY in the name, or after you allow writes to the real budget in the Enable Banking settings.
-
 If the account has a scheduled transaction with the same amount, dated up to three days after or seven days before the notification, **Add expense** offers **Enter scheduled** instead of a second entry: the scheduled one is entered with the notification's date and the schedule moves on.
 
 One notification can carry several payments, for example the interest and the capital of a loan payment on separate lines. Give each line its own rule; each payment then gets its own card.
@@ -103,6 +101,8 @@ You register your own application with Enable Banking, limited to your own accou
 6. Section **3. Banks → Add bank**: the same country and bank, and consent for the same accounts. Then tap the bank and assign each account to a budget account.
 
 If a bank shows 0 accounts, check that the accounts are linked to the same application and country in the panel, then disconnect the bank in Plus and add it again.
+
+In the review, tap a transaction to see the bank and YNAB side by side (date, amount, name, category, status, with differences highlighted) and what saving will do. When a bank transaction matches an entry whose payee differs from the bank's name, for example one entered from a notification, Plus offers **Remember the payee?**: the bank's name, shortened (for example “JMP S.A. BIEDRONKA 3415” → “BIEDRONKA”), is saved as a payee rule on this phone, so a later payment without a notification gets the same payee. **Save** shows a short list and the same choice for all names at once. Payee rules stay on the phone; YNAB 4 on the computer keeps its own rename rules.
 
 ## Appearance and widgets
 

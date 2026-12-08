@@ -7,7 +7,6 @@ import android.text.Editable;
 import android.text.TextWatcher;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
-import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ListView;
@@ -29,13 +28,6 @@ final class RuleDialog {
 
     static List<PayeeRules.Rule> load(Context context) {
         return PayeeRules.decode(EnableBankingStore.prefs(context).getString("payee_rules", ""));
-    }
-
-    /** For matching a name: the phone's own rules first (they win a tie), then the budget's rename rules. */
-    static List<PayeeRules.Rule> matching(Context context) {
-        List<PayeeRules.Rule> all = new java.util.ArrayList<>(load(context));
-        all.addAll(BudgetPayeeRules.load(context));
-        return all;
     }
 
     static boolean save(Context context, List<PayeeRules.Rule> rules) {
@@ -122,10 +114,6 @@ final class RuleDialog {
         pick.setText(tr("Choose from the budget payees…", "Wybierz z płatników w budżecie…"));
         pick.setOnClickListener(v -> pickPayee(activity, target::setText));
         box.addView(pick);
-        final CheckBox shared = new CheckBox(activity);
-        shared.setText(tr("In the budget (YNAB 4 and all devices)", "W budżecie (YNAB 4 i wszystkie urządzenia)"));
-        shared.setChecked(EnableBankingStore.prefs(activity).getBoolean("rule_in_budget", false));
-        box.addView(shared);
         AlertDialog.Builder builder = new AlertDialog.Builder(activity).setTitle(title).setView(box)
             .setPositiveButton(tr("Save", "Zapisz"), (d, w) -> {
                 String text = pattern.getText().toString().trim();
@@ -136,22 +124,8 @@ final class RuleDialog {
                     if (skip != null) skip.run();
                     return;
                 }
-                EnableBankingStore.prefs(activity).edit().putBoolean("rule_in_budget", shared.isChecked()).apply();
-                String where = tr("Saved: ", "Zapamiętano: ");
-                if (shared.isChecked()) {
-                    try {
-                        toBudget(activity, text, name);
-                        where = tr("Saved in the budget: ", "Zapisano w budżecie: ");
-                    } catch (Exception refused) {
-                        save(activity, PayeeRules.put(load(activity), text, name));
-                        Toast.makeText(activity, refused.getMessage() + tr("\nSaved on this phone only.", "\nZapisano tylko na tym telefonie."), Toast.LENGTH_LONG).show();
-                        if (after != null) after.run();
-                        return;
-                    }
-                } else {
-                    save(activity, PayeeRules.put(load(activity), text, name));
-                }
-                Toast.makeText(activity, where + text + " → " + name, Toast.LENGTH_SHORT).show();
+                save(activity, PayeeRules.put(load(activity), text, name));
+                Toast.makeText(activity, tr("Saved: ", "Zapamiętano: ") + text + " → " + name, Toast.LENGTH_SHORT).show();
                 if (after != null) after.run();
             });
         if (skip == null) {
@@ -160,22 +134,6 @@ final class RuleDialog {
         }
         builder.setNegativeButton(tr("Skip", "Pomiń"), (d, w) -> skip.run())
             .setOnCancelListener(d -> skip.run()).show();
-    }
-
-    /**
-     * A "contains" rule written into the budget as a YNAB 4 rename condition. The budget's rule with the same text
-     * is changed rather than doubled, and the phone's own rule with that text is dropped (the budget's now covers it).
-     */
-    static void toBudget(Context context, String pattern, String payee) throws Exception {
-        String id = null;
-        String key = PayeeRules.normalize(pattern);
-        for (PayeeRules.Rule r : BudgetPayeeRules.load(context)) {
-            if (PayeeRules.CONTAINS.equals(r.operator) && PayeeRules.normalize(r.pattern).equals(key)) id = r.id;
-        }
-        PayeeConditionsOut.save(context, id, pattern, payee, PayeeRules.CONTAINS, false);
-        List<PayeeRules.Rule> local = load(context);
-        List<PayeeRules.Rule> left = PayeeRules.remove(local, pattern);
-        if (left.size() != local.size()) save(context, left);
     }
 
     /** Null when the rule may be saved; otherwise the reason shown to the person. */
@@ -189,58 +147,37 @@ final class RuleDialog {
         return null;
     }
 
-    /** Another payee for one rule: a budget rule keeps its id and operator (a new version for all devices). */
+    /** Another payee for one rule. */
     static void changePayee(final Activity activity, final PayeeRules.Rule r, final Runnable after) {
         pickPayee(activity, name -> {
             if (name == null || name.trim().isEmpty() || name.equals(r.payee)) return;
-            if (r.budget) {
-                try {
-                    PayeeConditionsOut.save(activity, r.id, r.pattern, name, r.operator, false);
-                } catch (Exception refused) {
-                    Toast.makeText(activity, refused.getMessage(), Toast.LENGTH_LONG).show();
-                    return;
-                }
-            } else {
-                save(activity, PayeeRules.put(load(activity), r.pattern, name));
-            }
+            save(activity, PayeeRules.put(load(activity), r.pattern, name));
             Toast.makeText(activity, tr("Saved: ", "Zapamiętano: ") + r.pattern + " → " + name, Toast.LENGTH_SHORT).show();
             if (after != null) after.run();
         });
     }
 
-    /** All rules, the phone's and the budget's; touching one offers to change its payee or delete it. */
+    /** All rules of this phone; touching one offers to change its payee or delete it. */
     static void manage(final Activity activity, final Runnable after) {
-        final List<PayeeRules.Rule> rules = new ArrayList<>(load(activity));
-        rules.addAll(BudgetPayeeRules.load(activity));
+        final List<PayeeRules.Rule> rules = load(activity);
         if (rules.isEmpty()) {
             Toast.makeText(activity, tr("No rules.", "Brak reguł."), Toast.LENGTH_SHORT).show();
             return;
         }
         String[] items = new String[rules.size()];
-        for (int i = 0; i < rules.size(); i++) items[i] = AlertMappings.describe(rules.get(i))
-            + (rules.get(i).budget ? tr("  (budget)", "  (budżet)") : "");
+        for (int i = 0; i < rules.size(); i++) items[i] = AlertMappings.describe(rules.get(i));
         new AlertDialog.Builder(activity).setTitle(tr("Payee rules (tap to change or remove)", "Reguły płatników (dotknij, aby zmienić lub usunąć)"))
             .setItems(items, (d, which) -> actions(activity, rules.get(which), after))
             .setNegativeButton(tr("Close", "Zamknij"), null).show();
     }
 
-    /** One rule: change its payee or remove it (a budget rule for YNAB 4 and all devices). */
+    /** One rule: change its payee or remove it. */
     static void actions(final Activity activity, final PayeeRules.Rule r, final Runnable after) {
         String message = tr("Remove the rule “", "Usunąć regułę „") + r.pattern + " → " + r.payee
-            + tr("”? Saved transactions will not change.", "”? Zapisane transakcje się nie zmienią.")
-            + (r.budget ? tr(" It is removed from the budget, for YNAB 4 and all devices.", " Zniknie z budżetu, w YNAB 4 i na wszystkich urządzeniach.") : "");
+            + tr("”? Saved transactions will not change.", "”? Zapisane transakcje się nie zmienią.");
         new AlertDialog.Builder(activity).setMessage(message)
             .setPositiveButton(tr("Remove", "Usuń"), (x, y) -> {
-                if (r.budget) {
-                    try {
-                        PayeeConditionsOut.save(activity, r.id, r.pattern, r.payee, r.operator, true);
-                    } catch (Exception refused) {
-                        Toast.makeText(activity, refused.getMessage(), Toast.LENGTH_LONG).show();
-                        return;
-                    }
-                } else {
-                    save(activity, PayeeRules.remove(load(activity), r.pattern));
-                }
+                save(activity, PayeeRules.remove(load(activity), r.pattern));
                 if (after != null) after.run();
             }).setNeutralButton(tr("Change payee…", "Zmień płatnika…"), (x, y) -> changePayee(activity, r, after))
             .setNegativeButton(tr("Cancel", "Anuluj"), null).show();

@@ -102,7 +102,7 @@ public final class NotificationReviewActivity extends Activity {
         if (rows == null) return;
         rows.removeAllViews();
         List<MerchantNames.Seen> entries = MerchantStore.list(this);
-        payeeRules = RuleDialog.matching(this);
+        payeeRules = RuleDialog.load(this);
         viewMode.setText(showReviewed ? tr("To review", "Do przejrzenia") : tr("History", "Historia"));
         if (!showReviewed) {
             List<UnknownAlerts.Entry> unknown = UnknownAlerts.list(this);
