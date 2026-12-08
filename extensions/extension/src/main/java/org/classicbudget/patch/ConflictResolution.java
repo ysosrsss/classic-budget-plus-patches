@@ -39,9 +39,40 @@ final class ConflictResolution {
         try (SQLiteDatabase db = read(context, id)) {
             int unresolved = 0;
             for (Iterator<String> keys = records.keys(); keys.hasNext();) {
-                if (resolvedVersion(db, keys.next()) == null) unresolved++;
+                String key = keys.next();
+                if (resolvedVersion(db, key) != null) continue;
+                if (settledLater(db, records.getJSONObject(key))) continue;
+                unresolved++;
             }
             return unresolved;
+        }
+    }
+
+    /**
+     * A saved conflict that a later sync settled without Plus: the row has moved on from the saved
+     * local version and now carries the incoming version itself, or is deleted like the incoming
+     * deletion. Example: 1.0.6-dev.1 kept a "ghost" (P-63 against deletion P-481); the dev.2 sweep
+     * or a later Windows deletion (H-552) deleted the row, but the record stayed and kept the yellow
+     * warning on. Such a record is kept as evidence but is no longer shown or counted.
+     */
+    static boolean settledLater(SQLiteDatabase db, JSONObject record) {
+        try {
+            JSONObject payload = new JSONObject(record.getString("payload"));
+            JSONObject incoming = payload.getJSONObject("incoming");
+            String guid = incoming.getString("entityId");
+            String saved = payload.getJSONObject("local").getJSONObject("row").getString("version");
+            try (Cursor c = db.rawQuery("SELECT version, deleted FROM txnTable WHERE guid=?", new String[]{guid})) {
+                if (!c.moveToFirst()) return false;
+                String current = c.getString(0);
+                if (current == null || current.equals(saved)) return false;
+                if (current.equals(incoming.optString("entityVersion"))) return true;
+                boolean incomingDeleted = incoming.optBoolean("isTombstone");
+                boolean rowDeleted = c.getInt(1) != 0;
+                return incomingDeleted && rowDeleted;
+            }
+        } catch (Exception unreadable) {
+            // An unreadable record stays visible: the review screen reports it.
+            return false;
         }
     }
 

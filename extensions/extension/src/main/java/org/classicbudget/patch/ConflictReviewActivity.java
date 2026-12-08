@@ -56,6 +56,14 @@ public final class ConflictReviewActivity extends Activity {
                 ArrayList<Card> cards = new ArrayList<>();
                 try (SQLiteDatabase db = ConflictResolution.read(app, id)) {
                     boolean writable = canWrite(db);
+                    // Conflicts that a later sync settled are hidden first, so grouping never sees them.
+                    ArrayList<String> settled = new ArrayList<>();
+                    for (Iterator<String> keys = records.keys(); keys.hasNext();) {
+                        String key = keys.next();
+                        if (ConflictResolution.resolvedVersion(db, key) != null) continue;
+                        if (ConflictResolution.settledLater(db, records.getJSONObject(key))) settled.add(key);
+                    }
+                    for (String key : settled) records.remove(key);
                     for (Iterator<String> keys = records.keys(); keys.hasNext();) {
                         String key = keys.next();
                         JSONObject record = records.getJSONObject(key);

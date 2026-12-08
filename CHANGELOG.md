@@ -2,6 +2,13 @@
 
 For the full feature list and the menu paths, see the [user guide](docs/USER_GUIDE.md). Build numbers below identify internal Android builds. Public Morphe bundles are published as GitHub releases.
 
+## v1.0.6-dev.6 — 8 December 2026
+
+- **Fix: old sync conflicts no longer keep the yellow warning on.** A phone that had kept a deleted transaction alive before v1.0.6-dev.2 saved that as a conflict. Later syncs deleted the transaction, but the saved conflict stayed: the budget showed the yellow **Different versions of a transaction** warning and **Sync conflicts** showed the transaction as still there on this phone. Plus now checks each saved conflict against the transaction as it is now. When a later sync settled it (the transaction is deleted, as the other device wanted, or now has the other device's version), it is no longer shown or counted. The saved versions stay on the phone.
+- Checked on an Android 14 emulator with the real conflict store and a copy of that case: v1.0.6-dev.5 still counts the settled conflicts, this version does not, and conflicts that are still open are counted as before. The app updates in place and opens the budget.
+
+Includes everything in [v1.0.6-dev.5](https://github.com/ysosrsss/classic-budget-plus-patches/releases/tag/v1.0.6-dev.5) and earlier dev builds.
+
 ## v1.0.6-dev.5 — 8 December 2026
 
 - **Settings backup now includes payee assignments, notification profiles and account masks.** **Plus settings → Settings backup → Export settings…** also saves the notification and bank name → YNAB payee assignments, the notification profiles with their switches, and the notification account → YNAB account assignments. Enable Banking connections, notification examples and the list of recognized notifications are not saved. On import, the payee assignments from the file replace the current ones; profiles and account assignments from the file are added or updated, and the others stay. Checked on an Android 14 emulator: export, change, import, and a damaged file rejected without changes.
