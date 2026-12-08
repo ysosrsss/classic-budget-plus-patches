@@ -8,7 +8,8 @@ For the full feature list and the menu paths, see the [user guide](docs/USER_GUI
 - **To review shows the YNAB payee.** When a name from the notification is assigned to a YNAB payee, the card in **To review** shows that payee (the one **Add expense** will use), with the name from the notification below it.
 - **Enable Banking review: bank and YNAB side by side.** Tapping a transaction in the review shows a table instead of a block of text: date, amount, name, category and status from the bank next to the YNAB entry, with differences highlighted, why it matched, and one short sentence on what saving does. **Save** shows a short list (name, amount, date) instead of a paragraph per transaction.
 - **Remember the payee from a match.** When a bank transaction matches an entry whose payee differs from the bank's name (for example an entry made from a notification), Plus offers to remember the bank's name for that payee, so the next payment without a notification gets it too. It is offered only for a real name of the other party, not for a payment type or a reference number, and not for transfers. The suggested text skips the owner company before a shop name (“JMP S.A. BIEDRONKA 3415” → “BIEDRONKA”).
-- Checked on an Android 14 emulator: payee rules, the remember choice and the bank import contracts.
+- **Fix: Budgeting tile without its patch.** With **Budget amounts from the phone** turned off in Morphe, the Plus menu still showed **Budgeting**, and tapping it closed the app. The menu and **Sync status** now show only screens the installed build has.
+- Checked on an Android 14 emulator: payee rules, the remember choice and the bank import contracts. Plus a smoke test on a real phone (Android 16) with a copy of a real budget in a local folder: budget, accounts, register, reports, search, scheduled transactions, payee rules, Plus settings, sync status and a saved transaction.
 
 ## v1.0.6-dev.4 — 7 December 2026
 
