@@ -26,7 +26,7 @@ final class AlertProfile {
     private static final Pattern MASK = Pattern.compile("([0-9]{2})?\\h*(?:\\.{2,}|…|•{2,}|\\*{2,})\\h*([0-9]{4})");
     private static final Pattern MARKS = Pattern.compile("[\\u200e\\u200f\\u202a-\\u202e\\u2066-\\u2069\\ufeff]");
     private static final Pattern LABEL = Pattern.compile("^[\\p{L}][\\p{L}\\p{M} 0-9-]{0,60}[:：].*");
-    static final String[] BANK_FIELDS = {"bank","purchaseCodes","genericPayees","blockedTransferCodes","typeLabels","remittancePayeeCodes"};
+    static final String[] BANK_FIELDS = {"bank","purchaseCodes","genericPayees","blockedTransferCodes","typeLabels","remittancePayeeCodes","remittancePayeeStrip"};
     final JSONObject data;
     final String source;
     final String name;
@@ -49,6 +49,8 @@ final class AlertProfile {
             // Code lists and type names of one bank are longer than a notification template.
             for (String key : BANK_FIELDS) string(bank,key,false,"typeLabels".equals(key) ? 2000 : 1000);
             if (!BankProfiles.validLabels(bank.optString("typeLabels"))) throw new JSONException("typeLabels");
+            String strip = bank.optString("remittancePayeeStrip").trim();
+            if (strip.length() > 200 || !strip.isEmpty() && BankProfiles.stripPattern(strip) == null) throw new JSONException("remittancePayeeStrip");
         }
         if (data.has("about")) {
             JSONObject about = data.getJSONObject("about");
