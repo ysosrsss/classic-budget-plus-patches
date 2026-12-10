@@ -102,6 +102,8 @@ You register your own application with Enable Banking, limited to your own accou
 
 If a bank shows 0 accounts, check that the accounts are linked to the same application and country in the panel, then disconnect the bank in Plus and add it again.
 
+In the review, tap a transaction to see the bank and YNAB side by side (date, amount, name, category, status, with differences highlighted) and what saving will do. When a bank transaction matches an entry whose payee differs from the bank's name, for example one entered from a notification, Plus offers **Remember the payee?**: the bank's name, shortened (for example “JMP S.A. BIEDRONKA 3415” → “BIEDRONKA”), is saved as a payee rule on this phone, so a later payment without a notification gets the same payee. **Save** shows a short list and the same choice for all names at once. Payee rules stay on the phone; YNAB 4 on the computer keeps its own rename rules.
+
 ## Appearance and widgets
 
 - **Plus settings → Language** follows the phone, English or Polish for Plus screens. **Display** controls dark theme, transitions, the transaction layout and the message shown after saving a transaction.
