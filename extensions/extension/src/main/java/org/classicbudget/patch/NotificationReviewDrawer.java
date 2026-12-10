@@ -64,6 +64,8 @@ public final class NotificationReviewDrawer {
         });
         update(row);
         attachBank(context, box);
+        // Budget open: launcher shortcut labels follow its language, From bank appears once a bank is connected.
+        AppShortcuts.refresh(context);
         return box;
     }
 

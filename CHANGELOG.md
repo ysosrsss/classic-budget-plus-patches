@@ -4,6 +4,20 @@ For the full feature list and the menu paths, see the [user guide](docs/USER_GUI
 
 Releases before v1.0.0 are in the [early history](docs/EARLY_HISTORY.md).
 
+## [1.0.6-dev.9](https://github.com/ysosrsss/classic-budget-plus-patches/releases/tag/v1.0.6-dev.9) (2026-12-10)
+
+### Features
+
+- **App shortcuts.** A long press on the app icon offers **To review**, **From bank** and **New transaction**. Each one opens the budget first (and asks for the passcode, if you use one), then that screen; **Back** returns to the budget. Drag a shortcut onto the home screen to keep it as its own icon.
+- The shortcuts follow the menu on the left: **To review** is there when the app has notification access or something is waiting, **From bank** once a bank is connected (it starts a download, like the menu row). **New transaction** is always there. The labels follow the budget's language.
+- New patch **App shortcuts**, on by default.
+
+### Notes
+
+Checked on an Android 14 emulator with all patches on and a test budget opened through Folder sync: which shortcuts appear without and with notification access and a connected bank, To review after a cold start (the budget loads first), Back to the budget, the Add Transaction form, the bank review, the icons after an update in place, and no crash. The launcher decides where its menu opens; the order of the shortcuts stays the same.
+
+Includes everything in [v1.0.6-dev.8](https://github.com/ysosrsss/classic-budget-plus-patches/releases/tag/v1.0.6-dev.8) and earlier dev builds.
+
 ## [1.0.6-dev.8](https://github.com/ysosrsss/classic-budget-plus-patches/releases/tag/v1.0.6-dev.8) (2026-12-10)
 
 ### Features
