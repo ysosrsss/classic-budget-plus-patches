@@ -1187,6 +1187,17 @@ public final class EnableBankingActivity extends Activity {
             if (base == booked && available != null) {
                 long availableAmount = new java.math.BigDecimal(available.amount).movePointRight(check.scale).longValueExact();
                 out.holds = bank - availableAmount;
+                // YNAB has most of the holds already (entered by hand or from notifications) but not all, or not the
+                // same recent entries the guess above took: the available balance is then the nearer, honest base,
+                // and what is left is what YNAB really lacks (e.g. one payment whose notification was missed).
+                if (out.diff != 0 && Math.abs(ynab - availableAmount) < Math.abs(out.diff)) {
+                    out.label = available.label;
+                    out.diff = ynab - availableAmount;
+                    out.ynab = ynab;
+                    out.pending = 0;
+                    out.waiting = 0;
+                    out.waitingAmount = 0;
+                }
                 if (out.diff != 0 && ynab == availableAmount) {
                     // YNAB already has the holds (entered by hand or from notifications): it equals the available
                     // balance exactly, so nothing is missing. Adjusting to the booked balance would count them twice.
@@ -3092,7 +3103,12 @@ public final class EnableBankingActivity extends Activity {
                     why.append(tr("\n• without ", "\n• bez ")).append(balance.waiting).append(balance.waiting == 1 ? tr(" entry", " wpisu") : tr(" entries", " wpisów"))
                         .append(tr(" from recent days waiting to be booked (", " z ostatnich dni czekających na zaksięgowanie (")).append(plMoney(balance.waitingAmount, check.scale)).append(")");
                 }
-                if (balance.holds > 0) {
+                if (balance.holds > 0 && balance.label.equals("dostępne")) {
+                    why.append(tr("\n• holds at the bank ", "\n• blokady w banku ")).append(plMoney(balance.holds, check.scale)).append(balance.diff == 0 ? tr(" are already entered in YNAB", " zł są już wpisane w YNAB")
+                        : tr(": YNAB has most of them already", " zł: większość z nich jest już w YNAB"));
+                    if (balance.diff > 0) why.append(tr("\n• YNAB has more money: an expense is missing (perhaps a notification that wasn't caught)",
+                        "\n• w YNAB jest więcej pieniędzy: brakuje wydatku (może nie złapane powiadomienie)"));
+                } else if (balance.holds > 0) {
                     why.append(tr("\n• holds at the bank ", "\n• blokady w banku ")).append(plMoney(balance.holds, check.scale)).append(tr(", they appear once booked", " zł, pojawią się po zaksięgowaniu"));
                 }
                 TextView small = new TextView(this);

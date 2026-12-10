@@ -4,6 +4,20 @@ For the full feature list and the menu paths, see the [user guide](docs/USER_GUI
 
 Releases before v1.0.0 are in the [early history](docs/EARLY_HISTORY.md).
 
+## [1.0.7-dev.1](https://github.com/ysosrsss/classic-budget-plus-patches/releases/tag/v1.0.7-dev.1) (2026-12-10)
+
+A pre-release for a bank notification that was shown in full in the status bar, yet Plus saw only the app's name as its title and no amount, so the payment was not added.
+
+### Features
+
+- **Notification fields.** **To review → Tools → Notification fields** lists every field of the notifications now in the status bar from apps with a profile switched on, and what Plus reads from them. **Copy (digits hidden)** copies it with every digit turned into 0, so it can be shared to fix a profile without sharing amounts or account numbers.
+- **More of a notification is read**: the messages and senders of chat-style notifications, and the text of a notification drawn with the app's own layout when its standard fields carry no amount.
+- **Notifications hidden by Android.** Android 15 and later give notification-reading apps a placeholder instead of a notification it takes for a one-time code: the app's name as the title and "Sensitive notification content hidden" as the text. Plus now says so in **Recently skipped** instead of "no amount in the text", and the status at the top of **To review** shows the command that lets Plus read such notifications: `adb shell cmd appops set --user 0 <Plus package> RECEIVE_SENSITIVE_NOTIFICATIONS allow` (from a computer, or from the phone itself with wireless debugging).
+
+### Bug Fixes
+
+- **Enable Banking balance check**: when YNAB already has most of the bank's holds but not all, the account card compares with the available balance and shows what is really missing (for example one payment whose notification was not caught), instead of a large difference against the booked balance.
+
 ## [1.0.6](https://github.com/ysosrsss/classic-budget-plus-patches/releases/tag/v1.0.6) (2026-12-10)
 
 Stable release of everything in the v1.0.6 pre-releases (dev.1 to dev.9), plus one fix found in final testing. **Update recommended** if you use the optional **Sync: Koofr, WebDAV and Syncthing folder** patch: it removes deleted transactions that came back on another phone and fixes old sync conflicts that kept the yellow warning on.

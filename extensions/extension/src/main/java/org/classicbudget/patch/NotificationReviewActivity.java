@@ -79,6 +79,7 @@ public final class NotificationReviewActivity extends Activity {
             startActivity(new Intent(this, EnableBankingActivity.class)));
         button(tools, tr("Check recent notifications", "Sprawdź ostatnie powiadomienia"), "notification-inbox-rescan", this::rescan);
         button(tools, tr("Notification diagnostics", "Diagnostyka odbioru"), "notification-inbox-diagnostics", v -> showDiagnostics());
+        button(tools, tr("Notification fields", "Pola powiadomień"), "notification-inbox-fields", this::showFields);
         button(tools, tr("Notification settings", "Ustawienia powiadomień"), "notification-inbox-settings", v ->
             startActivity(new Intent(this, AlertProfilesActivity.class)));
         rows = new LinearLayout(this);
@@ -308,6 +309,33 @@ public final class NotificationReviewActivity extends Activity {
         }, "Notification review").start();
     }
 
+    /** Every field of the bank notifications in the status bar: to see where an app put a text Plus does not read. */
+    private void showFields(View button) {
+        button.setEnabled(false);
+        new Thread(() -> {
+            String result = AlertProfileListener.fields();
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                button.setEnabled(true);
+                TextView body = new TextView(this);
+                body.setText(result);
+                body.setTextIsSelectable(true);
+                body.setTextSize(12);
+                int pad = Math.round(16 * getResources().getDisplayMetrics().density);
+                body.setPadding(pad, pad, pad, pad);
+                android.widget.ScrollView scroll = new android.widget.ScrollView(this);
+                scroll.addView(body);
+                new AlertDialog.Builder(this).setTitle(tr("Notification fields", "Pola powiadomień")).setView(scroll)
+                    .setNeutralButton(tr("Copy (digits hidden)", "Kopiuj (bez cyfr)"), (d, w) -> {
+                        android.content.ClipboardManager clip = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                        if (clip != null) clip.setPrimaryClip(android.content.ClipData.newPlainText("notification fields", NotificationFields.masked(result)));
+                        android.widget.Toast.makeText(this, tr("Copied. Every digit is now 0.", "Skopiowano. Każda cyfra to teraz 0."), android.widget.Toast.LENGTH_LONG).show();
+                    })
+                    .setPositiveButton("OK", null).show();
+            });
+        }, "Notification fields").start();
+    }
+
     private void updateStatus() {
         if (status == null) return;
         String current = status(this);
@@ -364,6 +392,11 @@ public final class NotificationReviewActivity extends Activity {
         String connection = AlertProfileListener.connected ? tr("The listener is connected.", "Odbiornik jest połączony.")
             : accessGranted(activity) ? tr("Android granted access. The listener is waiting to connect.", "Android przyznał dostęp. Odbiornik czeka na połączenie.")
             : tr("Android has not granted notification access.", "Android nie przyznał dostępu do powiadomień.");
+        if (Boolean.FALSE.equals(NotificationFields.sensitiveAllowed(activity))) connection += tr(
+            "\nAndroid hides notifications it takes for one-time codes (sometimes bank payments too). To let Plus read them: "
+                + NotificationFields.allowCommand(activity),
+            "\nAndroid ukrywa powiadomienia, które bierze za kody jednorazowe (czasem też płatności z banku). Żeby Plus je czytał: "
+                + NotificationFields.allowCommand(activity));
         SharedPreferences prefs = MerchantStore.prefs(activity);
         long received = prefs.getLong("last_received", 0);
         if (received == 0) return connection + tr("\nNo result for the last notification yet.", "\nBrak wyniku ostatniego powiadomienia.");
