@@ -120,22 +120,13 @@ public final class NotificationReviewActivity extends Activity {
      */
     private void matchBudget() {
         inBudget.clear();
-        List<MerchantNames.Seen> entries = MerchantStore.list(this);
         BankImportStore store;
         try {
             store = BankImportStore.open(this);
         } catch (Exception closed) {
             return; // No open budget: the cards stay as they were.
         }
-        java.util.Set<String> taken = MerchantStore.claimed(this, entries);
-        for (MerchantNames.Seen entry : entries) {
-            if (entry.reviewed) continue;
-            NotificationEntry.InBudget found = NotificationEntry.inBudget(store, entry, taken);
-            if (found == null) continue;
-            taken.add(found.guid);
-            if (found.fromBank) MerchantStore.claim(this, entry.id, found.guid);
-            else inBudget.put(entry.id, found);
-        }
+        inBudget.putAll(NotificationEntry.match(this, store));
     }
 
     private void renderRowsNow() {
@@ -332,10 +323,28 @@ public final class NotificationReviewActivity extends Activity {
             + tr("\nNew ", "\nNowe ") + store.getInt("profile_received_NEW", 0) + tr(" · known ", " · znane ") + store.getInt("profile_received_KNOWN", 0)
             + tr(" · skipped ", " · pominięte ") + store.getInt("profile_received_SKIPPED", 0) + tr(" · errors ", " · błędy ") + store.getInt("profile_received_FAILED", 0)
             + tr("\nMatched rule number · ", "\nNumer dopasowanej reguły · ") + store.getString("last_fields", tr("none", "brak"))
-            + tr("\nManual check · ", "\nRęczne sprawdzenie · ") + diagnosticRescan(store);
+            + tr("\nManual check · ", "\nRęczne sprawdzenie · ") + diagnosticRescan(store)
+            + recentSkips();
         new AlertDialog.Builder(this).setTitle(tr("Notification status", "Stan odbioru")).setMessage(report)
             .setNegativeButton(tr("Cancel", "Anuluj"), null)
             .setPositiveButton(tr("Copy status", "Kopiuj stan odbioru"), (dialog, button) -> copyStatus(report)).show();
+    }
+
+    /** Payment-like notifications that no rule read, newest first: why a payment did not arrive. */
+    private String recentSkips() {
+        List<String[]> skips = MerchantStore.skips(this);
+        if (skips.isEmpty()) return "";
+        StringBuilder out = new StringBuilder(tr("\n\nRecently skipped", "\n\nOstatnio pominięte"));
+        for (String[] skip : skips) {
+            long time;
+            try {
+                time = Long.parseLong(skip[0]);
+            } catch (NumberFormatException malformed) {
+                continue;
+            }
+            out.append("\n").append(formatTime(time)).append(" · ").append(skip[1]);
+        }
+        return out.toString();
     }
 
     private static String diagnosticRescan(SharedPreferences store) {

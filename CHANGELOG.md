@@ -4,6 +4,27 @@ For the full feature list and the menu paths, see the [user guide](docs/USER_GUI
 
 Releases before v1.0.0 are in the [early history](docs/EARLY_HISTORY.md).
 
+## [1.0.6-dev.8](https://github.com/ysosrsss/classic-budget-plus-patches/releases/tag/v1.0.6-dev.8) (2026-12-10)
+
+### Features
+
+- **"Always a transfer" for an account pair.** After you make a new transfer by hand in the bank review (**Enable Banking**), Plus offers **Always a transfer?**. Saying yes keeps a rule for that pair of accounts and direction, so the next payment between them is prepared as a transfer by itself. When the other side of the transfer is waiting on the other account, the review asks you to save that one first instead of making a second transfer. Rules are listed under **Transfer rules** in the bank review, where a tap removes one, and are part of the settings backup.
+- **Recently skipped notifications.** When a notification that looks like a payment is not added to **To review**, Plus now keeps why: the title and the reason (no matching rule, muted title, or no amount found). The last twelve are shown under **Recently skipped** in **Notification status** (To review), and the manual check there reports new, already known and skipped notifications with the reason.
+- **To review count drops after a bank import.** Notifications already covered by an entry imported from the bank close by themselves right after the import and when the app comes back to the front, so the count in the Plus menu is right without opening **To review** first.
+- **More sync conflicts can be settled.** A split whose parts were added or removed on one device, and a transfer whose accounts, date or cleared state changed (or which one device turned into an ordinary expense), can now be settled by choosing one whole version. The review card lists each version in full.
+
+### Bug Fixes
+
+- **Settings → Licenses** no longer closes the app (it did since the Android 14 patch).
+- Two crashes of the original app are fixed by the new **Original app crash fixes** patch: the split keypad, and the account list opening without a budget.
+- A saved sync conflict whose transaction was later edited again on another device no longer keeps the yellow warning on; it is shown apart under **Changed since the conflict**, for comparison only. A conflict whose transaction was deleted later is settled.
+
+### Notes
+
+Checked on an Android 14 emulator with all patches on: transfer rules inside the app (the pair saved as one transfer, the other leg held back), the skip and transfer checks, the To review count after a bank import, conflict screens on real saved conflicts, and random UI input (monkey) on ten seeds without a crash.
+
+Includes everything in [v1.0.6-dev.7](https://github.com/ysosrsss/classic-budget-plus-patches/releases/tag/v1.0.6-dev.7) and earlier dev builds.
+
 ## [1.0.6-dev.7](https://github.com/ysosrsss/classic-budget-plus-patches/releases/tag/v1.0.6-dev.7) (2026-12-08)
 
 ### Features

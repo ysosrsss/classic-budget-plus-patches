@@ -83,6 +83,44 @@ public final class NotificationEntry {
      * it, that no other notification is linked to (a memo marker or a claim in [taken]). The nearest date wins. Without
      * an account mapping nothing is looked up: the same amount on any account says too little.
      */
+    /**
+     * Pairs open notifications with budget entries, one entry per notification, oldest notification first. One imported
+     * from the bank (Enable Banking) closes the notification by itself, so the "To review" count drops right after an
+     * import; one entered by hand is returned, keyed by notification id, to be offered on its card.
+     */
+    static synchronized java.util.Map<String, InBudget> match(android.content.Context context, BankImportStore store) {
+        java.util.Map<String, InBudget> manual = new java.util.HashMap<>();
+        List<MerchantNames.Seen> entries = MerchantStore.list(context);
+        Set<String> taken = MerchantStore.claimed(context, entries);
+        for (MerchantNames.Seen entry : entries) {
+            if (entry.reviewed) continue;
+            InBudget found = inBudget(store, entry, taken);
+            if (found == null) continue;
+            taken.add(found.guid);
+            if (found.fromBank) MerchantStore.claim(context, entry.id, found.guid);
+            else manual.put(entry.id, found);
+        }
+        return manual;
+    }
+
+    /** After a bank import, or when the drawer shows the count: closes notifications the import already covers. */
+    static void closeImported(android.content.Context context, BankImportStore store) {
+        try {
+            if (MerchantStore.unread(context) > 0) match(context, store);
+        } catch (Exception ignored) {
+            // Matching is a convenience: "To review" repeats it when opened.
+        }
+    }
+
+    static void closeImported(android.content.Context context) {
+        try {
+            if (MerchantStore.unread(context) == 0) return;
+            closeImported(context, BankImportStore.open(context));
+        } catch (Exception noBudget) {
+            // No unambiguous open budget: nothing to match against yet.
+        }
+    }
+
     static InBudget inBudget(BankImportStore store, MerchantNames.Seen entry, Set<String> taken) {
         try {
             if (entry.date == null || !entry.date.matches("\\d{4}-\\d{2}-\\d{2}")) return null;

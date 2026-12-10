@@ -141,6 +141,44 @@ final class MerchantStore {
         change.apply();
     }
 
+    static final String SKIPS = "recent_skips";
+    static final int MAX_SKIPS = 12;
+
+    /** The newest skipped notifications of enabled apps (time, title, reason), kept on the phone for the status screen. */
+    static synchronized void skip(Context context, long time, String why) {
+        SharedPreferences store = prefs(context);
+        org.json.JSONArray out = new org.json.JSONArray();
+        String line = time + "\t" + why.replace('\n', ' ');
+        out.put(line);
+        try {
+            org.json.JSONArray old = new org.json.JSONArray(store.getString(SKIPS, "[]"));
+            for (int i = 0; i < old.length() && out.length() < MAX_SKIPS; i++) {
+                String previous = old.optString(i);
+                // An app that updates one notification many times keeps one line for it.
+                if (!previous.substring(previous.indexOf('\t') + 1).equals(why.replace('\n', ' '))) out.put(previous);
+            }
+        } catch (org.json.JSONException malformed) {
+            // start again with this line
+        }
+        store.edit().putString(SKIPS, out.toString()).apply();
+    }
+
+    /** "time · title · reason" lines, newest first. */
+    static synchronized List<String[]> skips(Context context) {
+        List<String[]> out = new java.util.ArrayList<>();
+        try {
+            org.json.JSONArray all = new org.json.JSONArray(prefs(context).getString(SKIPS, "[]"));
+            for (int i = 0; i < all.length(); i++) {
+                String line = all.optString(i);
+                int tab = line.indexOf('\t');
+                if (tab > 0) out.add(new String[]{line.substring(0, tab), line.substring(tab + 1)});
+            }
+        } catch (org.json.JSONException malformed) {
+            return out;
+        }
+        return out;
+    }
+
     static synchronized void rescanReceipt(Context context, String summary) {
         
         prefs(context).edit().putLong("last_rescan", System.currentTimeMillis())

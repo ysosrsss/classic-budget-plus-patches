@@ -57,7 +57,10 @@ final class PlusSettingsBackup {
         accounts.fields.put("rules", PlusSettingsBackup::validateRules);
         group("location", null).bool("useGps");
         // Notification and bank names → YNAB payee (Notification profiles → Accounts and payees, rule creator).
-        group("payees", "cb-enable-banking").fields.put("payee_rules", PlusSettingsBackup::validatePayeeRules);
+        Group payees = group("payees", "cb-enable-banking");
+        payees.fields.put("payee_rules", PlusSettingsBackup::validatePayeeRules);
+        // Bank text → always a transfer between two accounts (by account GUID).
+        payees.fields.put(TransferRules.KEY, PlusSettingsBackup::validateTransferRules);
         // Notification profiles with their switches; the notification samples and catalog state stay on the phone.
         Group profiles = group("notification_profiles", AlertProfileListener.STORE).bool(AlertProfilesActivity.ASK_SHARE_OFF);
         profiles.prefixes.put("profile/", PlusSettingsBackup::validateProfile);
@@ -318,6 +321,14 @@ final class PlusSettingsBackup {
         if (text.isEmpty()) return;
         JSONArray rules = new JSONArray(text);
         require(rules.length() <= 500 && PayeeRules.decode(text).size() == rules.length());
+    }
+
+    private static void validateTransferRules(Object value) throws Exception {
+        require(value instanceof String);
+        String text = (String) value;
+        if (text.isEmpty()) return;
+        JSONArray rules = new JSONArray(text);
+        require(rules.length() <= TransferRules.MAX && TransferRules.decode(text).size() == rules.length());
     }
 
     private static void validateProfile(String pkg, Object value) throws Exception {

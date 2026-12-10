@@ -647,6 +647,8 @@ public final class EnableBankingActivity extends Activity {
         boolean selected;
         boolean confirmedNew;
         BankImportStore.Account transferAccount;
+        /** transferAccount was set by an "always a transfer" rule. */
+        boolean transferFromRule;
         /** != null: entry fixId had this amount (a typo); while it stays linked, saving corrects it to the bank's. */
         Long fixFrom;
         long fixId;
@@ -871,6 +873,38 @@ public final class EnableBankingActivity extends Activity {
         }
         final List<PayeeRules.Rule> rules = RuleDialog.load(this);
         if (!rules.isEmpty()) button(tr("Payee rules (", "Reguły płatników (") + rules.size() + ")…", () -> RuleDialog.manage(this, this::render));
+        final List<TransferRules.Rule> transfers = TransferRules.load(this);
+        if (!transfers.isEmpty()) button(tr("Transfer rules (", "Reguły transferów (") + transfers.size() + ")…", this::manageTransferRules);
+    }
+
+    /** The "always a transfer" rules: tap one to remove it. */
+    private void manageTransferRules() {
+        final List<TransferRules.Rule> rules = TransferRules.load(this);
+        if (rules.isEmpty()) {
+            render();
+            return;
+        }
+        Map<String, String> names = new java.util.HashMap<>();
+        try {
+            for (BankImportStore.Account a : BankImportStore.open(this).accounts()) names.put(a.guid, a.name);
+        } catch (Exception unavailable) {
+            // the rules are still listed, with "?" for the accounts
+        }
+        List<String> items = new ArrayList<>();
+        for (TransferRules.Rule r : rules) {
+            String own = names.containsKey(r.account) ? names.get(r.account) : "?";
+            String peer = names.containsKey(r.peer) ? names.get(r.peer) : "?";
+            items.add("„" + r.pattern + "” · " + (r.sign > 0 ? peer + " → " + own : own + " → " + peer));
+        }
+        new AlertDialog.Builder(this).setTitle(tr("Transfer rules · tap to remove", "Reguły transferów · dotknij, aby usunąć"))
+            .setItems(items.toArray(new String[0]), (d, i) -> new AlertDialog.Builder(this)
+                .setMessage(tr("Remove the rule ", "Usunąć regułę ") + items.get(i) + "?")
+                .setNegativeButton(tr("Cancel", "Anuluj"), null)
+                .setPositiveButton(tr("Remove", "Usuń"), (d2, w) -> {
+                    TransferRules.save(this, TransferRules.remove(rules, rules.get(i)));
+                    manageTransferRules();
+                }).show())
+            .setNegativeButton(tr("Close", "Zamknij"), (d, w) -> render()).show();
     }
 
     private void assign(final String bank, final Map<String, Object> account) {
@@ -999,6 +1033,7 @@ public final class EnableBankingActivity extends Activity {
             }
         }
         nameLines(planned.lines, hints.resolve(), rules, store);
+        transferLines(planned.lines, TransferRules.load(context), store);
         findMistakes(planned, store);
         return planned;
     }
@@ -1190,6 +1225,7 @@ public final class EnableBankingActivity extends Activity {
                 for (Line l : lines) if (l.automatic(store)) automatic.add(l);
                 if (!automatic.isEmpty()) {
                     BankImportStore.Result saved = store.save(writes(automatic));
+                    NotificationEntry.closeImported(this, store);
                     message = describe(saved, tr("Saved without asking", "Zapisano bez pytania"));
                     java.util.Iterator<Line> it = automatic.iterator();
                     while (it.hasNext()) if (!saved.saved.contains(it.next().decision)) it.remove();
@@ -1254,6 +1290,49 @@ public final class EnableBankingActivity extends Activity {
                 || d.action == BankImportCore.Action.SCHEDULE
                 || (d.action == BankImportCore.Action.NEW && d.schedules.isEmpty() && (line.categoryId > 0 || !line.onBudget));
         }
+    }
+
+    /** "Always a transfer" rules: a new line whose bank text holds the pattern becomes a new transfer to the rule's account. */
+    static void transferLines(List<Line> lines, List<TransferRules.Rule> rules, BankImportStore store) {
+        if (rules.isEmpty()) return;
+        Map<Long, BankImportStore.Account> byId = new java.util.HashMap<>();
+        Map<String, BankImportStore.Account> byGuid = new java.util.HashMap<>();
+        for (BankImportStore.Account a : store.accounts()) {
+            byId.put(a.id, a);
+            byGuid.put(a.guid, a);
+        }
+        for (Line line : lines) {
+            BankImportCore.Decision d = line.decision;
+            if (d.action != BankImportCore.Action.NEW || line.matchId != 0 || line.schedule != null || line.transferAccount != null) continue;
+            BankImportStore.Account own = byId.get(line.accountId);
+            if (own == null) continue;
+            TransferRules.Rule rule = TransferRules.find(rules, own.guid, d.amount, transferText(line));
+            BankImportStore.Account peer = rule == null ? null : byGuid.get(rule.peer);
+            if (peer == null || peer.id == own.id) continue;
+            line.transferAccount = peer;
+            line.transferFromRule = true;
+            line.confirmedNew = true;
+            line.categoryId = 0;
+            line.selected = line.canSelect();
+            // The other account's bank line of the same transfer is the entry this saves there: it must not be
+            // saved as a second entry. After the save it is matched to that entry like any transfer side.
+            for (Line other : lines) {
+                if (other == line || other.accountId != peer.id || other.decision.action != BankImportCore.Action.NEW
+                    || other.decision.amount != -d.amount || other.transferAccount != null
+                    || BankImportCore.dayDistance(d.row.date, other.decision.row.date) > BankImportCore.MATCH_DAYS) continue;
+                other.selected = false;
+                other.decision.action = BankImportCore.Action.AMBIGUOUS;
+                other.decision.reason = PlusLang.tr("The other side of the transfer with ", "Druga strona transferu z kontem ") + own.name
+                    + PlusLang.tr(": save that one first", ": najpierw zapisz tamten");
+                break;
+            }
+        }
+    }
+
+    /** The bank's own text of a line for transfer rules: its payee and description. */
+    static String transferText(Line line) {
+        BankRow row = line.decision.row;
+        return line.source + " " + (row.payee == null ? "" : row.payee) + " " + (row.memo == null ? "" : row.memo);
     }
 
     static String shift(String date, int days) {
@@ -2578,13 +2657,69 @@ public final class EnableBankingActivity extends Activity {
                     line.confirmedNew = true;
                     line.categoryId = 0;
                     line.transferAccount = accounts.get(i);
+                    line.transferFromRule = false;
                     if (!line.canSelect()) line.selected = false;
                     render();
+                    offerTransferRule(line, store);
                 });
             });
         }
         if (groups.isEmpty()) toast(tr("No accounts, schedules or entries for this transfer.", "Brak kont, zleceń lub wpisów dla tego transferu."));
+        // Only a new transfer is possible: straight to the accounts.
+        else if (groups.size() == 1) actions.get(0).run();
         else choose(tr("Transfer · ", "Transfer · ") + line.decision.row.amount.replace('.', sep()) + " " + line.decision.row.currency, groups, i -> actions.get(i).run());
+    }
+
+    /** After a new transfer chosen by hand: "always a transfer for this text on this account?" */
+    private void offerTransferRule(Line line, BankImportStore store) {
+        BankImportStore.Account own = null;
+        for (BankImportStore.Account a : store.accounts()) if (a.id == line.accountId) own = a;
+        BankRow row = line.decision.row;
+        String suggested = TransferRules.suggest(row.payee, row.memo);
+        if (own == null || line.transferAccount == null || suggested.isEmpty()) return;
+        List<TransferRules.Rule> rules = TransferRules.load(this);
+        TransferRules.Rule existing = TransferRules.find(rules, own.guid, line.decision.amount, transferText(line));
+        if (existing != null && existing.peer.equals(line.transferAccount.guid)) return;
+        final BankImportStore.Account account = own;
+        final BankImportStore.Account peer = line.transferAccount;
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        int pad = dp(20);
+        box.setPadding(pad, dp(8), pad, 0);
+        TextView about = new TextView(this);
+        String direction = line.decision.amount > 0 ? peer.name + " → " + own.name : own.name + " → " + peer.name;
+        about.setText(tr("Next time a bank line on ", "Następnym razem linia z banku na koncie ") + own.name
+            + tr(" containing this text becomes the transfer ", " zawierająca ten tekst będzie od razu transferem ") + direction + ".");
+        box.addView(about);
+        EditText pattern = new EditText(this);
+        pattern.setSingleLine(true);
+        pattern.setText(suggested);
+        pattern.setHint(tr("Text from the bank line", "Tekst z linii z banku"));
+        box.addView(pattern);
+        new AlertDialog.Builder(this).setTitle(tr("Always a transfer?", "Zawsze transfer?")).setView(box)
+            .setNegativeButton(tr("Only this time", "Tylko tym razem"), null)
+            .setPositiveButton(tr("Always", "Zawsze"), (d, w) -> {
+                String text = pattern.getText().toString().trim();
+                if (!TransferRules.valid(text) || !PayeeRules.normalize(transferText(line)).contains(PayeeRules.normalize(text))) {
+                    toast(tr("The text must be part of this bank line (at least 3 characters).", "Tekst musi być częścią tej linii z banku (co najmniej 3 znaki)."));
+                    return;
+                }
+                List<TransferRules.Rule> updated = TransferRules.put(TransferRules.load(this),
+                    new TransferRules.Rule(account.guid, text, peer.guid, line.decision.amount > 0 ? 1 : -1));
+                if (!TransferRules.save(this, updated)) {
+                    toast(tr("Could not save the rule.", "Nie udało się zapisać reguły."));
+                    return;
+                }
+                line.transferFromRule = true;
+                for (Line other : review) {
+                    if (other != line && other.accountId == line.accountId && other.transferAccount == null) {
+                        List<Line> one = new ArrayList<>();
+                        one.add(other);
+                        transferLines(one, updated, store);
+                    }
+                }
+                render();
+            }).show();
     }
 
     private interface ItemChoice { void select(int index); }
@@ -2700,6 +2835,7 @@ public final class EnableBankingActivity extends Activity {
             BankImportStore store = BankImportStore.open(this);
             if (!store.key.equals(reviewBudget)) throw new EnableBankingCore.BankException(tr("Another budget is open than in the review. Download again.", "Otwarty jest inny budżet niż w przeglądzie. Pobierz ponownie."));
             BankImportStore.Result result = store.save(writes(chosen));
+            NotificationEntry.closeImported(this, store);
             List<Line> committed = new ArrayList<>();
             for (Line line : chosen) if (result.saved.contains(line.decision)) committed.add(line);
             remember(review, committed);
