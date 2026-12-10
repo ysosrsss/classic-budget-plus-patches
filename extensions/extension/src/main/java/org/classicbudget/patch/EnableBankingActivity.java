@@ -2713,9 +2713,13 @@ public final class EnableBankingActivity extends Activity {
                 line.transferFromRule = true;
                 for (Line other : review) {
                     if (other != line && other.accountId == line.accountId && other.transferAccount == null) {
+                        // Keep the tick as it was: a tick set here would switch "Save all ready" to "Save selected (1)"
+                        // and leave out the lines the user has just completed by hand.
+                        boolean ticked = other.selected;
                         List<Line> one = new ArrayList<>();
                         one.add(other);
                         transferLines(one, updated, store);
+                        other.selected = ticked && other.canSelect();
                     }
                 }
                 render();

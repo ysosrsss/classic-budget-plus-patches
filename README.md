@@ -2,7 +2,7 @@
 
 Classic Budget Plus brings more of the YNAB 4 desktop workflow to Android. Add transactions quickly, manage your budget and scheduled transactions, and open reports on your phone. Morphe Manager patches the original APK and installs **YNAB Plus** directly on Android, alongside the original app, without ADB.
 
-[Add to Morphe](https://morphe.software/add-source?github=ysosrsss/classic-budget-plus-patches) · [Download the v1.0.5 MPP](https://github.com/ysosrsss/classic-budget-plus-patches/releases/download/v1.0.5/classic-budget-plus-v1.0.5-production.mpp) · [Release notes](https://github.com/ysosrsss/classic-budget-plus-patches/releases/tag/v1.0.5)
+[Add to Morphe](https://morphe.software/add-source?github=ysosrsss/classic-budget-plus-patches) · [Download the v1.0.6 MPP](https://github.com/ysosrsss/classic-budget-plus-patches/releases/download/v1.0.6/classic-budget-plus-v1.0.6-production.mpp) · [Release notes](https://github.com/ysosrsss/classic-budget-plus-patches/releases/tag/v1.0.6)
 
 ## What it adds
 
@@ -55,7 +55,7 @@ See the [Remember rule checkbox](docs/screenshots/remember-payee-rule.png) and t
 
 ## Supported APK
 
-Classic Budget Plus needs **Android 7.0 or newer**. On Android 6 the app installs, but some Plus screens, such as **Notification profiles**, close with an error.
+Classic Budget Plus needs **Android 6.0 or newer**. Version 1.0.5 and earlier needed Android 7.0: on Android 6 some Plus screens, such as **Notification profiles**, closed with an error.
 
 Use your own unmodified **YNAB Classic `3.4.1_classic`**, version code `27296`, package `com.youneedabudget.ynab.app.market`. The SHA-256 below identifies the exact original file used to build and test the patches.
 
@@ -78,7 +78,7 @@ Morphe Manager is the Android app that applies the `.mpp` patches to your origin
 
 ### Update an existing installation
 
-If Morphe still shows an older version, download the MPP above and use **Sources → Update** on the local Classic Budget Plus source, or add it as a local source. Apply its recommended patches to the original APK and install over your existing **YNAB Plus** using the same signing key. The updated app shows **Plus settings · 1.0.5** in its header. [Source management in Morphe](https://github.com/MorpheApp/morphe-manager/blob/v2.5.0/docs/patch-sources.md#local)
+If Morphe still shows an older version, download the MPP above and use **Sources → Update** on the local Classic Budget Plus source, or add it as a local source. Apply its recommended patches to the original APK and install over your existing **YNAB Plus** using the same signing key. The updated app shows **Plus settings · 1.0.6** in its header. [Source management in Morphe](https://github.com/MorpheApp/morphe-manager/blob/v2.5.0/docs/patch-sources.md#local)
 
 ### Choose a Dropbox folder
 

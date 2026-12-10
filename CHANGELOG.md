@@ -4,6 +4,34 @@ For the full feature list and the menu paths, see the [user guide](docs/USER_GUI
 
 Releases before v1.0.0 are in the [early history](docs/EARLY_HISTORY.md).
 
+## [1.0.6](https://github.com/ysosrsss/classic-budget-plus-patches/releases/tag/v1.0.6) (2026-12-10)
+
+Stable release of everything in the v1.0.6 pre-releases (dev.1 to dev.9), plus one fix found in final testing. **Update recommended** if you use the optional **Sync: Koofr, WebDAV and Syncthing folder** patch: it removes deleted transactions that came back on another phone and fixes old sync conflicts that kept the yellow warning on.
+
+### Features
+
+- **App shortcuts.** A long press on the app icon offers **To review**, **From bank** and **New transaction**. Each one opens the budget first (and asks for the passcode, if you use one), then that screen. A shortcut is shown only when you use that feature, as in the menu on the left. New patch **App shortcuts**, on by default.
+- **To review knows what is already in YNAB.** A notification whose payment is already in the budget (same account, same amount, dated from a day before to three days after) no longer waits to be added a second time. An entry imported from the bank closes it by itself; an entry made by hand is suggested with **Already in YNAB?**. The count in the Plus menu also drops right after a bank import.
+- **Recently skipped notifications.** When a notification that looks like a payment is not added to **To review**, Plus keeps why (no matching rule, muted title, or no amount found). See **To review → Tools → Notification diagnostics**.
+- **Enable Banking review** (EU only, preview): bank and YNAB side by side for each transaction, a balance check card per account, **Always a transfer?** rules for payments between your own accounts, remembering the payee from a matched entry, and a deleted import is asked about instead of hidden.
+- **Payee right in the rule creator**, and **To review** shows the YNAB payee that **Add expense** will use.
+- **Settings backup** now also includes payee assignments, notification profiles and account masks.
+- **More sync conflicts can be settled** by choosing one whole version: splits whose parts changed and transfers whose accounts, date or cleared state changed.
+- **One look for the Plus screens**: the same cards, rows and buttons, teal title bars with the app logo, and the same background in the gray dark style.
+
+### Bug Fixes
+
+- **Deleted transactions that came back ("ghosts")** with the optional **Sync: Koofr, WebDAV and Syncthing folder** patch in Plus up to 1.0.4. This version accepts such deletions and cleans up the old ones once per budget, including split lines. Nothing is sent to other devices.
+- **Old sync conflicts no longer keep the yellow warning on** once a later sync settled them; a conflict whose transaction was edited again later is shown apart for comparison only.
+- **Android 6.** **Notification profiles**, choosing an app for a new profile, the sync conflict review and the Enable Banking review no longer close with an error on Android 6.0.
+- **Settings → Licenses** no longer closes the app, and two crashes of the original app (the split keypad, the account list opening without a budget) are fixed by the new **Original app crash fixes** patch.
+- **Enable Banking:** no needless adjustment offer when YNAB already has the card holds; after **Always** in **Always a transfer?**, the other lines the rule turns into transfers are no longer ticked, so **Save all ready** still saves the lines you completed by hand.
+- With **Budget amounts from the phone** turned off, the Plus menu no longer shows **Budgeting** (tapping it closed the app). Editing bank match rules no longer loses the shop-name rule.
+
+### Notes
+
+Checked with all patches on: on an Android 14 emulator, the **Always a transfer?** dialog through the bank review, an update in place from 1.0.5 on a copy of a real budget, the app shortcuts, and random UI input (monkey); on an Android 6.0 emulator, a fresh install opening the Plus screens. The pre-releases were also used daily on a real phone with a real budget. The full list per pre-release is in the [changelog](https://github.com/ysosrsss/classic-budget-plus-patches/blob/main/CHANGELOG.md).
+
 ## [1.0.6-dev.9](https://github.com/ysosrsss/classic-budget-plus-patches/releases/tag/v1.0.6-dev.9) (2026-12-10)
 
 ### Features
