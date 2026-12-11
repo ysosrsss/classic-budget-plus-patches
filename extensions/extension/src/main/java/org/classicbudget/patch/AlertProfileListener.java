@@ -177,6 +177,7 @@ public final class AlertProfileListener extends NotificationListenerService {
             MerchantStore.Record result = MerchantStore.Record.SKIPPED;
             if (on && profile != null && store.getBoolean("inbox/" + pkg,false)) {
                 result = MerchantStore.recordAll(this,pkg,event.getKey(),event.getPostTime(),hits);
+                AppShortcuts.refresh(this); // the count in the "To review" shortcut
                 String why = "";
                 if (hits.isEmpty()) {
                     // Not read by any rule (a refund, a declined payment, a new layout): offer it in "To review" to learn a rule from it.
@@ -191,6 +192,7 @@ public final class AlertProfileListener extends NotificationListenerService {
                     // Only what looks like a payment: the app's other notifications (status, offers) would push it out.
                     if (automatic && (hidden || unknown != null || !profile.skipped.equals(AlertProfile.NO_RULE)))
                         MerchantStore.skip(this,event.getPostTime(),why);
+                    if (automatic && hidden) ShizukuGrant.hiddenSeen(this,pkg);
                 }
                 // Read: kept too, so a rule for its other lines (loan capital next to interest) can be learnt now.
                 else UnknownAlerts.recordRead(this,UnknownAlerts.from(pkg,event.getPostTime(),titles,bodies),event.getKey(),hits);

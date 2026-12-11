@@ -245,7 +245,13 @@ public final class NotificationEntry {
             }
             BankImportStore.date(state, entry.date);
             PayeeRules.Rule rule = PayeeRules.find(entry.name, RuleDialog.load(activity));
-            String payee = BankImportCore.safePayee(rule == null ? entry.name : rule.payee);
+            BankImportStore.Account account = NotificationRules.account(store, entry);
+            // "Transfer : Revolut": the native editor makes a transfer of a payee named after an account. Only for an
+            // existing account other than the paying one; any other "Transfer : …" text stays a plain payee name.
+            BankImportStore.Account peer = rule == null || PayeeRules.transferAccount(rule.payee) == null ? null
+                : store.accountNamed(PayeeRules.transferAccount(rule.payee));
+            boolean transfer = peer != null && (account == null || account.id != peer.id);
+            String payee = transfer ? PayeeRules.TRANSFER + peer.name : BankImportCore.safePayee(rule == null ? entry.name : rule.payee);
             BankImportStore.call(state, "b", new Class<?>[] {String.class}, payee);
             // The notification names the payee, as if the person had chosen it: a payee place near the phone must not
             // replace it (check28: a shop saved here earlier took over a notification from another shop).
@@ -258,12 +264,11 @@ public final class NotificationEntry {
             location.setAccessible(true);
             location.set(activity, null);
             BankImportStore.call(state, "a", new Class<?>[] {int.class}, 0);
-            BankImportStore.Account account = NotificationRules.account(store, entry);
             // The native setter keeps the explicitly mapped account or leaves the field for manual selection.
             Method chooseAccount = activity.getClass().getDeclaredMethod("a", long.class);
             chooseAccount.setAccessible(true);
             chooseAccount.invoke(activity, account == null ? -1L : account.id);
-            long category = store.notificationCategory(payee, account, entry.inflow);
+            long category = transfer ? 0 : store.notificationCategory(payee, account, entry.inflow);
             if (category > 0) BankImportStore.call(state, "c", new Class<?>[] {long.class}, category);
             return false; // The amount is ready. Tapping the amount still opens the native keypad.
         } catch (Exception failure) {

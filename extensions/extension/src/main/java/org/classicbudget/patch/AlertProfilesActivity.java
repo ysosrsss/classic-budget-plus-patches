@@ -27,7 +27,7 @@ public final class AlertProfilesActivity extends Activity {
     private static final String[] LABEL_EN = {"Exact notification title","Android text field","Direction","Currency","Amount template","Amount sign","Payee template","Remove from start of payee","Masked account template","Reference template","Date template","Skip if any phrase occurs (use |)","Additional currency symbol (optional)","Fraction digits","Decimal separator"};
     private static final String[] LABEL_PL = {"Dokładny tytuł powiadomienia","Pole tekstowe Androida","Kierunek","Waluta","Wzór kwoty","Znak kwoty","Wzór płatnika","Usuń z początku nazwy płatnika","Wzór maski konta","Wzór tytułu operacji","Wzór daty","Pomiń, jeśli występuje fraza (oddziel |)","Dodatkowy symbol waluty (opcjonalnie)","Miejsca dziesiętne","Separator dziesiętny"};
     private SharedPreferences store;
-    private LinearLayout list;
+    LinearLayout list;
     private String selected = "", pendingExport;
     private boolean mapping;
 
@@ -112,14 +112,75 @@ public final class AlertProfilesActivity extends Activity {
         LinearLayout settings = PlusUi.card(this);
         PlusUi.row(settings, tr("Accounts and payees","Konta i płatnicy"), tr("Account and name assignments","Przypisania kont i nazw"), null, 0, null,
             () -> { mapping = true; AlertMappings.show(this); });
-        boolean connected = AlertProfileListener.connected;
-        PlusUi.row(settings, tr("Android notification access","Dostęp do powiadomień w Androidzie"),
-            connected ? tr("Receiver connected","Odbiornik połączony") : tr("Receiver disconnected","Odbiornik niepołączony"),
-            connected ? tr("On","Włączony") : tr("Off","Wyłączony"), connected ? PlusUi.PILL_OK : PlusUi.PILL_WARN, null, () -> {
-            try { startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)); }
-            catch (RuntimeException e) { problem(e); }
-        });
         list.addView(settings, PlusUi.cardParams(this));
+        androidAccess();
+    }
+
+    /**
+     * What Android lets Plus do, each with its state and both ways (on and undo): through Shizuku in one tap, or the
+     * Android screen / the adb command without it.
+     */
+    private void androidAccess() {
+        list.addView(PlusUi.groupLabel(this, tr("Android","Android")));
+        LinearLayout card = PlusUi.card(this);
+        boolean access = ShizukuGrant.accessGranted(this);
+        boolean connected = AlertProfileListener.connected;
+        PlusUi.row(card, tr("Android notification access","Dostęp do powiadomień w Androidzie"),
+            !access ? tr("Plus does not receive notifications","Plus nie dostaje powiadomień")
+                : connected ? tr("Receiver connected","Odbiornik połączony") : tr("Receiver disconnected","Odbiornik niepołączony"),
+            access ? tr("On","Włączony") : tr("Off","Wyłączony"), access && connected ? PlusUi.PILL_OK : PlusUi.PILL_WARN, "android-access-notifications", () -> {
+                List<String> labels = new ArrayList<>();
+                List<Runnable> actions = new ArrayList<>();
+                if (!access) { labels.add(tr("Turn on via Shizuku","Włącz przez Shizuku")); actions.add(() -> ShizukuGrant.start(this, ShizukuGrant.allowAccess(this), this::home)); }
+                labels.add(tr("Android settings (turn on or off)","Ustawienia Androida (włącz lub wyłącz)"));
+                actions.add(() -> { try { startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)); } catch (RuntimeException e) { problem(e); } });
+                choose(tr("Notification access","Dostęp do powiadomień"), tr("On Android 13+ an app from outside the store may be blocked here (restricted settings); Shizuku turns it on anyway.",
+                    "Na Androidzie 13+ aplikacja spoza sklepu bywa tu zablokowana („ustawienia z ograniczeniami”); Shizuku włączy dostęp mimo to."), labels, actions);
+            });
+        Boolean hidden = NotificationFields.sensitiveAllowed(this);
+        if (android.os.Build.VERSION.SDK_INT >= 35 && hidden != null) {
+            boolean allowed = hidden;
+            PlusUi.row(card, tr("Notifications Android hides","Powiadomienia ukrywane przez Androida"),
+                allowed ? tr("Plus reads notifications that look like codes","Plus czyta powiadomienia podobne do kodów")
+                    : tr("Android hides code-like notifications from Plus","Android ukrywa przed Plusem powiadomienia podobne do kodów"),
+                allowed ? tr("Visible","Widoczne") : tr("Hidden","Ukryte"), allowed ? PlusUi.PILL_OK : PlusUi.PILL_WARN, "android-access-hidden", () -> {
+                    ShizukuGrant.Action action = allowed ? ShizukuGrant.revokeHidden(this) : ShizukuGrant.allowHidden(this);
+                    List<String> labels = new ArrayList<>();
+                    List<Runnable> actions = new ArrayList<>();
+                    labels.add(allowed ? tr("Undo via Shizuku","Cofnij przez Shizuku") : tr("Allow via Shizuku","Zezwól przez Shizuku"));
+                    actions.add(() -> ShizukuGrant.start(this, action, this::home));
+                    labels.add(tr("Copy the command (computer or Termux)","Kopiuj polecenie (komputer lub Termux)"));
+                    actions.add(() -> copyCommand(action.fallback));
+                    choose(tr("Notifications Android hides","Powiadomienia ukrywane przez Androida"),
+                        tr("Android 15+ hides from apps like Plus notifications it takes for one-time codes; a bank payment with a shop number can look like one.",
+                            "Android 15+ ukrywa przed aplikacjami takimi jak Plus powiadomienia, które bierze za kody jednorazowe; płatność z numerem sklepu potrafi tak wyglądać."),
+                        labels, actions);
+                });
+        }
+        list.addView(card, PlusUi.cardParams(this));
+    }
+
+    private void choose(String title, String message, List<String> labels, List<Runnable> actions) {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.addView(PlusUi.small(this, message));
+        LinearLayout rows = PlusUi.card(this);
+        LinearLayout.LayoutParams inset = new LinearLayout.LayoutParams(-1, -2);
+        inset.leftMargin = inset.rightMargin = PlusUi.dp(this, 16);
+        box.addView(rows, inset);
+        android.app.AlertDialog dialog = new android.app.AlertDialog.Builder(this).setTitle(title).setView(box)
+            .setNegativeButton(tr("Cancel","Anuluj"), null).create();
+        for (int i = 0; i < labels.size(); i++) {
+            Runnable action = actions.get(i);
+            PlusUi.row(rows, labels.get(i), null, null, 0, null, () -> { dialog.dismiss(); action.run(); });
+        }
+        dialog.show();
+    }
+
+    private void copyCommand(String command) {
+        android.content.ClipboardManager clipboard = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+        if (clipboard != null) clipboard.setPrimaryClip(android.content.ClipData.newPlainText("adb", command));
+        android.widget.Toast.makeText(this, tr("Command copied.","Skopiowano polecenie."), android.widget.Toast.LENGTH_SHORT).show();
     }
 
     /** Pref key: an imported profile whose first reading the user has not confirmed yet (see NotificationReviewActivity). */
@@ -144,7 +205,7 @@ public final class AlertProfilesActivity extends Activity {
         return result;
     }
     private boolean enabled(String pkg) { return store.getBoolean("on/" + pkg,false); }
-    private AlertProfile profile(String pkg) throws JSONException { return new AlertProfile(store.getString("profile/" + pkg,"")); }
+    AlertProfile profile(String pkg) throws JSONException { return new AlertProfile(store.getString("profile/" + pkg,"")); }
 
     private void details(String pkg) {
         try {

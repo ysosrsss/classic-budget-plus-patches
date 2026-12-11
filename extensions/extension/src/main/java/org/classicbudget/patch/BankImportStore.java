@@ -136,6 +136,12 @@ final class BankImportStore {
         return tilde > 0 ? last.substring(0, tilde) : last.replace(".ynab4", "");
     }
 
+    /** The visible account with exactly this name (case ignored), or null. */
+    Account accountNamed(String name) {
+        for (Account a : accounts()) if (a.name != null && a.name.trim().equalsIgnoreCase(name.trim())) return a;
+        return null;
+    }
+
     List<Account> accounts() {
         List<Account> out = new ArrayList<>();
         try (Cursor c = db.rawQuery("SELECT _id, guid, name, onBudget FROM accountTable WHERE deleted=0 AND hidden=0 ORDER BY sequence, name", null)) {
@@ -655,7 +661,9 @@ final class BankImportStore {
             && !w.decision.updatesHold(w.matchId)) {
             String booked = w.decision.marker;
             String pending = booked.substring(0, booked.length() - 1) + "~]";
-            try (Cursor c = db.rawQuery("SELECT 1 FROM txnTable WHERE accountId=? AND (instr(memo,?)>0 OR instr(memo,?)>0) LIMIT 1",
+            // A deleted entry is not a duplicate: "Add again" for a transaction deleted in YNAB writes it anew (the
+            // review only offers that after the person chose it; until then the plan keeps it out).
+            try (Cursor c = db.rawQuery("SELECT 1 FROM txnTable WHERE accountId=? AND deleted=0 AND (instr(memo,?)>0 OR instr(memo,?)>0) LIMIT 1",
                 new String[]{Long.toString(w.accountId), booked, pending})) {
                 if (c.moveToFirst()) throw new EnableBankingCore.BankException(tr("This transaction is already in the register. Refresh the download.", "Ta operacja jest już w rejestrze. Odśwież pobranie."));
             }

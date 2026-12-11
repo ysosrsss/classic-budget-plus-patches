@@ -58,7 +58,7 @@ final class UnknownAlerts {
             if (e.title.length() > 240) return null;
             e.body = body;
             e.kind = AlertProfile.BODIES[k + 1];
-            if (!hasAmount(e.title + "\n" + e.body)) return null;
+            if (!hasAmount(e.title + "\n" + e.body)) continue; // the amount may be in another field (text, not bigText)
             try {
                 e.id = EnableBankingCore.sha256Hex(source + "|" + e.title + "|" + e.body).substring(0, 16);
             } catch (Exception unavailable) {

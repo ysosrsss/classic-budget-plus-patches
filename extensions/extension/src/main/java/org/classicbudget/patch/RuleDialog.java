@@ -114,11 +114,17 @@ final class RuleDialog {
         pick.setText(tr("Choose from the budget payees…", "Wybierz z płatników w budżecie…"));
         pick.setOnClickListener(v -> pickPayee(activity, target::setText));
         box.addView(pick);
+        Button transfer = new Button(activity);
+        transfer.setAllCaps(false);
+        transfer.setText(tr("Transfer to an account…", "Transfer na konto…"));
+        transfer.setOnClickListener(v -> pickAccount(activity, name -> target.setText(PayeeRules.TRANSFER + name)));
+        box.addView(transfer);
         AlertDialog.Builder builder = new AlertDialog.Builder(activity).setTitle(title).setView(box)
             .setPositiveButton(tr("Save", "Zapisz"), (d, w) -> {
                 String text = pattern.getText().toString().trim();
                 String name = target.getText().toString().trim();
                 String problem = problem(source, text, name);
+                if (problem == null) problem = transferProblem(activity, name);
                 if (problem != null) {
                     Toast.makeText(activity, problem, Toast.LENGTH_LONG).show();
                     if (skip != null) skip.run();
@@ -134,6 +140,32 @@ final class RuleDialog {
         }
         builder.setNegativeButton(tr("Skip", "Pomiń"), (d, w) -> skip.run())
             .setOnCancelListener(d -> skip.run()).show();
+    }
+
+    /** Accounts of the open budget: a rule "Transfer : <account>" turns the entry into a transfer to it. */
+    static void pickAccount(final Activity activity, final Picked done) {
+        final List<String> names = new ArrayList<>();
+        try {
+            for (BankImportStore.Account a : BankImportStore.open(activity).accounts()) names.add(a.name);
+        } catch (Exception closed) {
+            Toast.makeText(activity, tr("Open the budget (budget screen) to choose an account.", "Otwórz budżet (ekran budżetu), aby wybrać konto."), Toast.LENGTH_LONG).show();
+            return;
+        }
+        new AlertDialog.Builder(activity).setTitle(tr("Transfer to the account", "Transfer na konto"))
+            .setItems(names.toArray(new String[0]), (d, which) -> done.name(names.get(which)))
+            .setNegativeButton(tr("Cancel", "Anuluj"), null).show();
+    }
+
+    /** A transfer rule must name an account of the budget; a typo would otherwise create a payee called "Transfer : …". */
+    static String transferProblem(Activity activity, String payee) {
+        String account = PayeeRules.transferAccount(payee);
+        if (account == null) return null;
+        try {
+            if (BankImportStore.open(activity).accountNamed(account) != null) return null;
+        } catch (Exception closed) {
+            return tr("Open the budget (budget screen) to save a transfer rule.", "Otwórz budżet (ekran budżetu), aby zapisać regułę transferu.");
+        }
+        return tr("Rule not saved: there is no account “", "Reguła niezapisana: nie ma konta „") + account + tr("” in the budget.", "” w budżecie.");
     }
 
     /** Null when the rule may be saved; otherwise the reason shown to the person. */

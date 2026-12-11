@@ -56,19 +56,21 @@ final class AlertMappings {
 
     private void render() throws Exception {
         a.page(tr("Accounts and payees","Konta i płatnicy"));
-        a.action(tr("Back to profiles","Wróć do profili"),a::home);
-        a.heading(tr("Notification account → YNAB","Rachunek z powiadomienia → konto YNAB"));
-        if (budget.isEmpty()) a.note(tr("Open a budget to assign accounts.","Otwórz budżet, aby przypisać konta."));
+        // Cards and rows like the other Plus menus (was: a column of grey buttons).
+        a.list.addView(PlusUi.groupLabel(a, tr("Notification account → YNAB","Rachunek z powiadomienia → konto YNAB")));
+        LinearLayout card = PlusUi.card(a);
+        if (budget.isEmpty()) PlusUi.row(card, tr("Open a budget to assign accounts.","Otwórz budżet, aby przypisać konta."), null, null, 0, null, null);
         else {
             for (String pkg : a.packages()) {
+                String bankName = profileName(pkg);
                 String prefix = "notification_account:" + pkg + ":" + hash(budget) + ":";
                 TreeSet<String> masks = new TreeSet<>();
                 for (String key : notifications.getAll().keySet()) if (key.startsWith(prefix) && !key.equals(prefix + "@")) masks.add(key.substring(prefix.length()));
                 AlertProfileListener.Sample sample = AlertProfileListener.sample(pkg);
                 if (sample != null && sample.hit != null && NotificationRules.validMask(sample.hit.account)) masks.add(sample.hit.account);
-                for (String mask : masks) accountRow(notifications,prefix + mask,pkg + " · " + mask);
-                accountRow(notifications,prefix + "@",pkg + " · " + tr("When the alert has no mask","Gdy w alercie brakuje maski"));
-                a.action(pkg + " · " + tr("Add account mask","Dodaj maskę rachunku"),() -> {
+                for (String mask : masks) accountRow(card,notifications,prefix + mask,bankName,mask);
+                accountRow(card,notifications,prefix + "@",bankName,tr("When the alert has no mask","Gdy w alercie brakuje maski"));
+                PlusUi.row(card, tr("Add account mask…","Dodaj maskę rachunku…"), bankName, null, 0, "mapping-add-mask " + pkg, () -> {
                     EditText mask = new EditText(a);
                     mask.setHint("00..1234");
                     new AlertDialog.Builder(a).setTitle(tr("Account mask","Maska rachunku")).setView(mask)
@@ -80,7 +82,9 @@ final class AlertMappings {
                 });
             }
         }
-        a.heading("Enable Banking → YNAB");
+        a.list.addView(card, PlusUi.cardParams(a));
+        a.list.addView(PlusUi.groupLabel(a, "Enable Banking → YNAB"));
+        card = PlusUi.card(a);
         JSONObject connections = new JSONObject(bank.getString("connections","{}"));
         boolean any = false;
         for (Iterator<String> it = connections.keys(); it.hasNext();) {
@@ -93,26 +97,38 @@ final class AlertMappings {
                 if (id.isEmpty() || budget.isEmpty()) continue;
                 JSONObject ident = acc.optJSONObject("account_id");
                 String iban = ident == null ? "" : ident.optString("iban","");
-                String tail = iban.length() > 4 ? " …" + iban.substring(iban.length()-4) : "";
-                accountRow(bank,"map|" + budget + "|" + id,name + " · " + acc.optString("name",acc.optString("product","")) + tail);
+                String tail = iban.length() > 4 ? "…" + iban.substring(iban.length()-4) : acc.optString("name",acc.optString("product",""));
+                accountRow(card,bank,"map|" + budget + "|" + id,name,tail);
                 any = true;
             }
         }
-        if (!any) a.note(tr("No connected accounts for this view.","Brak połączonych rachunków do wyświetlenia."));
-        a.heading(tr("Notification or bank name → YNAB payee","Nazwa z powiadomienia lub banku → płatnik YNAB"));
-        a.note(tr("The longest matching name fragment wins. Two different names can point to the same payee.",
-            "Wygrywa najdłuższy pasujący fragment nazwy. Dwie różne nazwy mogą wskazywać tego samego płatnika."));
+        if (!any) PlusUi.row(card, tr("No connected accounts for this view.","Brak połączonych rachunków do wyświetlenia."), null, null, 0, null, null);
+        a.list.addView(card, PlusUi.cardParams(a));
+        a.list.addView(PlusUi.groupLabel(a, tr("Name → YNAB payee or transfer","Nazwa → płatnik YNAB lub transfer")));
+        card = PlusUi.card(a);
         JSONArray list = new JSONArray(bank.getString("payee_rules","[]"));
         for (int i = 0; i < list.length(); i++) {
             JSONObject rule = list.getJSONObject(i);
             String src = rule.getString("pattern"), dest = rule.getString("payee");
-            a.action(src + " → " + dest,() -> edit(src,dest,true));
+            boolean transfer = PayeeRules.transferAccount(dest) != null;
+            PlusUi.row(card, src, "→ " + (transfer ? PayeeRules.transferAccount(dest) : dest),
+                transfer ? tr("Transfer","Transfer") : null, PlusUi.PILL_OK, "mapping-rule " + src, () -> edit(src,dest,true));
         }
-        a.action(tr("Add a payee name","Dodaj nazwę płatnika"),() -> edit("","",false));
+        PlusUi.row(card, tr("Add a payee name…","Dodaj nazwę płatnika…"), null, null, 0, "mapping-add-rule", () -> edit("","",false));
         for (String pkg : a.packages()) {
             AlertProfileListener.Sample s = AlertProfileListener.sample(pkg);
-            if (s != null && s.hit != null) a.action(pkg + " · " + s.hit.payee,() -> edit(s.hit.payee,"",false));
+            if (s != null && s.hit != null) PlusUi.row(card, s.hit.payee, tr("Last notification · ","Ostatnie powiadomienie · ") + profileName(pkg),
+                null, 0, "mapping-from-sample " + pkg, () -> edit(s.hit.payee,"",false));
         }
+        a.list.addView(card, PlusUi.cardParams(a));
+        a.list.addView(PlusUi.small(a, tr("The longest matching name fragment wins. Two different names can point to the same payee. "
+            + "“Transfer to an account…” turns a notification into a transfer (e.g. a top-up of another account).",
+            "Wygrywa najdłuższy pasujący fragment nazwy. Dwie różne nazwy mogą wskazywać tego samego płatnika. "
+            + "„Transfer na konto…” zamienia powiadomienie w transfer (np. doładowanie innego konta).")));
+    }
+
+    private String profileName(String pkg) {
+        try { return a.profile(pkg).name; } catch (Exception e) { return pkg; }
     }
 
     static String describe(PayeeRules.Rule r) {
@@ -144,9 +160,11 @@ final class AlertMappings {
         }
     }
 
-    private void accountRow(SharedPreferences prefs, String key, String title) {
+    private void accountRow(LinearLayout card, SharedPreferences prefs, String key, String source, String detail) {
         int n = guids.indexOf(prefs.getString(key,""));
-        a.action(title + " → " + (n < 0 ? tr("Choose manually","Wybieraj ręcznie") : names.get(n)),() -> choose(prefs,key,title));
+        String title = source + " · " + detail;
+        PlusUi.row(card, n < 0 ? tr("Choose manually","Wybieraj ręcznie") : names.get(n), title,
+            n < 0 ? tr("Not set","Brak") : null, PlusUi.PILL_OFF, "mapping-account " + title, () -> choose(prefs,key,title));
     }
 
     private void choose(SharedPreferences prefs, String key, String label) {
@@ -175,6 +193,11 @@ final class AlertMappings {
         // Budget payees appear from the first letter; the hint says so (with the default 2 letters the list went unnoticed).
         suggested.setThreshold(1);
         suggested.setHint(tr("Start typing: payees from the budget","Zacznij pisać: płatnicy z budżetu"));
+        android.widget.Button transfer = new android.widget.Button(a);
+        transfer.setAllCaps(false);
+        transfer.setText(tr("Transfer to an account…","Transfer na konto…"));
+        transfer.setOnClickListener(v -> RuleDialog.pickAccount(a,name -> dest.setText(PayeeRules.TRANSFER + name)));
+        form.addView(transfer);
         AlertDialog.Builder box = new AlertDialog.Builder(a).setTitle(tr("Payee rule","Reguła płatnika")).setView(form)
             .setNegativeButton(tr("Cancel", "Anuluj"),null).setPositiveButton("OK",null);
         if (existing) box.setNeutralButton(tr("Remove","Usuń"),(d,n) -> save(source,"",""));
@@ -183,6 +206,8 @@ final class AlertMappings {
         dialog.getButton(-1).setOnClickListener(v -> {
             String pattern = src.getText().toString().trim(), payee = dest.getText().toString().trim();
             if (normalized(pattern).length() < 3 || payee.isEmpty() || payee.length() > 240) { src.setError(tr("Check both fields","Sprawdź oba pola")); return; }
+            String transferProblem = RuleDialog.transferProblem(a,payee);
+            if (transferProblem != null) { dest.setError(transferProblem); return; }
             if (save(existing ? source : "",pattern,payee)) dialog.dismiss();
         });
     }

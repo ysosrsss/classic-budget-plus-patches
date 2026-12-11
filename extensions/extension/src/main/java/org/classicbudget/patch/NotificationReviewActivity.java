@@ -73,15 +73,25 @@ public final class NotificationReviewActivity extends Activity {
             v.setSelected(!open);
         });
         page.addView(tools);
+        hiddenBanner = new LinearLayout(this);
+        hiddenBanner.setOrientation(LinearLayout.VERTICAL);
+        hiddenBanner.setContentDescription("notification-inbox-hidden");
+        page.addView(hiddenBanner);
         status = text(tools, "");
         status.setContentDescription("notification-inbox-status");
-        button(tools, tr("Bank import · Enable Banking (EU)", "Import z banku · Enable Banking"), "notification-inbox-import", v ->
-            startActivity(new Intent(this, EnableBankingActivity.class)));
-        button(tools, tr("Check recent notifications", "Sprawdź ostatnie powiadomienia"), "notification-inbox-rescan", this::rescan);
-        button(tools, tr("Notification diagnostics", "Diagnostyka odbioru"), "notification-inbox-diagnostics", v -> showDiagnostics());
-        button(tools, tr("Notification fields", "Pola powiadomień"), "notification-inbox-fields", this::showFields);
-        button(tools, tr("Notification settings", "Ustawienia powiadomień"), "notification-inbox-settings", v ->
-            startActivity(new Intent(this, AlertProfilesActivity.class)));
+        // Same rows as the Plus menus and settings.
+        // Shown only while Android hides code-like notifications from Plus: on top, not at the end of a long dialog.
+        shizukuMenu = PlusUi.card(this);
+        tools.addView(shizukuMenu, PlusUi.cardParams(this));
+        LinearLayout menu = PlusUi.card(this);
+        tools.addView(menu, PlusUi.cardParams(this));
+        PlusUi.row(menu, tr("Bank import · Enable Banking (EU)", "Import z banku · Enable Banking"), null, null, 0, "notification-inbox-import",
+            () -> startActivity(new Intent(this, EnableBankingActivity.class)));
+        PlusUi.row(menu, tr("Check recent notifications", "Sprawdź ostatnie powiadomienia"), null, null, 0, "notification-inbox-rescan", () -> rescan(menu));
+        PlusUi.row(menu, tr("Notification diagnostics", "Diagnostyka odbioru"), null, null, 0, "notification-inbox-diagnostics", this::showDiagnostics);
+        PlusUi.row(menu, tr("Notification fields", "Pola powiadomień"), null, null, 0, "notification-inbox-fields", () -> showFields(menu));
+        PlusUi.row(menu, tr("Notification settings", "Ustawienia powiadomień"), null, null, 0, "notification-inbox-settings",
+            () -> startActivity(new Intent(this, AlertProfilesActivity.class)));
         rows = new LinearLayout(this);
         rows.setOrientation(LinearLayout.VERTICAL);
         page.addView(rows);
@@ -90,6 +100,7 @@ public final class NotificationReviewActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         MerchantStore.prefs(this).registerOnSharedPreferenceChangeListener(listener);
+        refreshHiddenBanner();
         renderRows();
         handler.post(pulse);
     }
@@ -336,6 +347,49 @@ public final class NotificationReviewActivity extends Activity {
         }, "Notification fields").start();
     }
 
+    private LinearLayout hiddenBanner;
+
+    /** Android hid a payment notification from Plus: say so above the list, with the one-tap fix. */
+    private LinearLayout shizukuMenu;
+
+    void refreshHiddenBanner() {
+        if (shizukuMenu != null) {
+            shizukuMenu.removeAllViews();
+            boolean hides = Boolean.FALSE.equals(NotificationFields.sensitiveAllowed(this));
+            shizukuMenu.setVisibility(hides ? View.VISIBLE : View.GONE);
+            if (hides) PlusUi.row(shizukuMenu, tr("Allow via Shizuku", "Zezwól przez Shizuku"),
+                tr("Android hides notifications that look like codes from Plus", "Android ukrywa przed Plusem powiadomienia podobne do kodów"),
+                tr("Hidden", "Ukryte"), PlusUi.PILL_WARN, "notification-inbox-shizuku", () -> ShizukuGrant.start(this));
+        }
+        if (hiddenBanner == null) return;
+        hiddenBanner.removeAllViews();
+        String app = ShizukuGrant.hiddenPending(this);
+        hiddenBanner.setVisibility(app == null ? View.GONE : View.VISIBLE);
+        if (app == null) return;
+        LinearLayout card = PlusUi.card(this);
+        hiddenBanner.addView(card, PlusUi.cardParams(this));
+        LinearLayout head = PlusUi.heading(this, tr("Android hid a payment from " + app, "Android ukrył płatność z " + app),
+            tr("Android took the notification for a one-time code and hid its content from Plus, so the payment was not read. "
+                + "Add it by hand, and let Plus read such notifications: once, with Shizuku or a command.",
+                "Android wziął powiadomienie za kod jednorazowy i ukrył jego treść przed Plusem, więc płatność nie została odczytana. "
+                + "Dopisz ją ręcznie i pozwól Plusowi czytać takie powiadomienia: raz, przez Shizuku albo polecenie."));
+        card.addView(head);
+        LinearLayout actions = new LinearLayout(this);
+        actions.setOrientation(LinearLayout.VERTICAL);
+        actions.setPadding(dp(14), 0, dp(14), dp(14));
+        card.addView(actions);
+        android.widget.Button allow = PlusUi.button(this, tr("Allow via Shizuku", "Zezwól przez Shizuku"), true, () -> ShizukuGrant.start(this));
+        allow.setContentDescription("notification-inbox-hidden-shizuku");
+        actions.addView(allow, PlusUi.buttonParams(this));
+        android.widget.Button copy = PlusUi.button(this, tr("Copy the command (computer or Termux)", "Kopiuj polecenie (komputer lub Termux)"), false, () -> {
+            ClipboardManager clipboard = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+            if (clipboard != null) clipboard.setPrimaryClip(ClipData.newPlainText("adb", NotificationFields.allowCommand(this)));
+            Toast.makeText(this, tr("Command copied.", "Skopiowano polecenie."), Toast.LENGTH_SHORT).show();
+        });
+        copy.setContentDescription("notification-inbox-hidden-command");
+        actions.addView(copy, PlusUi.buttonParams(this));
+    }
+
     private void updateStatus() {
         if (status == null) return;
         String current = status(this);
@@ -353,9 +407,10 @@ public final class NotificationReviewActivity extends Activity {
             + tr("\nMatched rule number · ", "\nNumer dopasowanej reguły · ") + store.getString("last_fields", tr("none", "brak"))
             + tr("\nManual check · ", "\nRęczne sprawdzenie · ") + diagnosticRescan(store)
             + recentSkips();
-        new AlertDialog.Builder(this).setTitle(tr("Notification status", "Stan odbioru")).setMessage(report)
+        AlertDialog.Builder dialog = new AlertDialog.Builder(this).setTitle(tr("Notification status", "Stan odbioru")).setMessage(report)
             .setNegativeButton(tr("Cancel", "Anuluj"), null)
-            .setPositiveButton(tr("Copy status", "Kopiuj stan odbioru"), (dialog, button) -> copyStatus(report)).show();
+            .setPositiveButton(tr("Copy status", "Kopiuj stan odbioru"), (shown, button) -> copyStatus(report));
+        dialog.show();
     }
 
     /** Payment-like notifications that no rule read, newest first: why a payment did not arrive. */
@@ -393,9 +448,9 @@ public final class NotificationReviewActivity extends Activity {
             : accessGranted(activity) ? tr("Android granted access. The listener is waiting to connect.", "Android przyznał dostęp. Odbiornik czeka na połączenie.")
             : tr("Android has not granted notification access.", "Android nie przyznał dostępu do powiadomień.");
         if (Boolean.FALSE.equals(NotificationFields.sensitiveAllowed(activity))) connection += tr(
-            "\nAndroid hides notifications it takes for one-time codes (sometimes bank payments too). To let Plus read them: "
+            "\nAndroid hides notifications it takes for one-time codes (sometimes bank payments too). To let Plus read them, tap Tools → Allow via Shizuku or run once: "
                 + NotificationFields.allowCommand(activity),
-            "\nAndroid ukrywa powiadomienia, które bierze za kody jednorazowe (czasem też płatności z banku). Żeby Plus je czytał: "
+            "\nAndroid ukrywa powiadomienia, które bierze za kody jednorazowe (czasem też płatności z banku). Żeby Plus je czytał, stuknij Narzędzia → Zezwól przez Shizuku albo wpisz raz: "
                 + NotificationFields.allowCommand(activity));
         SharedPreferences prefs = MerchantStore.prefs(activity);
         long received = prefs.getLong("last_received", 0);

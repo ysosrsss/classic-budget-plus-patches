@@ -4,6 +4,27 @@ For the full feature list and the menu paths, see the [user guide](docs/USER_GUI
 
 Releases before v1.0.0 are in the [early history](docs/EARLY_HISTORY.md).
 
+## [1.0.7-dev.2](https://github.com/ysosrsss/classic-budget-plus-patches/releases/tag/v1.0.7-dev.2) (2026-12-11)
+
+A pre-release for bank notifications Android hides from Plus, top-ups of your own accounts and a faster **From bank**.
+
+### Features
+
+- **Allow via Shizuku.** Android 15 and later hide from apps like Plus a notification they take for a one-time code; a card payment with a shop number can look like one. When that happens, **To review** shows the payment Android hid with **Allow via Shizuku**: one tap with [Shizuku](https://shizuku.rikka.app/) (or Shizuku Next) running, instead of the adb command. **Copy the command** stays for a computer or Termux.
+- **Android card** in **Notification profiles**: notification access and notifications Android hides, each with its state and a way to undo it, through Shizuku or the Android settings.
+- **Transfer to an account.** A payee rule can point to one of your accounts: **Transfer to an account…** in **Payee in YNAB for this name?** and in **Accounts and payees**. A notification or a bank line with that name (for example a top-up of another account) then becomes a transfer, with no category to choose.
+- **Accounts and payees** uses the same cards and rows as the other Plus menus.
+- **From bank opens at once.** The last download is kept on the phone (outside Android backup) and opens without waiting for the bank, with **Downloaded …**, **Refresh from the bank** and, after a newer background download, **Show newer data**. **Background download → Only on demand** (was **Off**) downloads only when you ask.
+- **Counts in app shortcuts**: **To review (2)**, **From bank (1)**.
+- **Keep deleted can be undone**: **⋯ → Already imported** shows it as **Kept deleted · tap to add again**.
+
+### Bug Fixes
+
+- **Notifications**: the amount is looked for in every field of an unknown notification, not only the first one.
+- **Enable Banking**: opening **From bank** again during a download no longer throws away the downloaded list; the screen shows the progress instead of buttons.
+- **Enable Banking**: **Add again** for a transaction deleted in YNAB was refused as "already in the register"; a deleted transfer comes back as a transfer.
+- **Always a transfer?** no longer suggests a bare reference number, and does not ask when a payee rule already makes the transfer.
+
 ## [1.0.7-dev.1](https://github.com/ysosrsss/classic-budget-plus-patches/releases/tag/v1.0.7-dev.1) (2026-12-10)
 
 A pre-release for a bank notification that was shown in full in the status bar, yet Plus saw only the app's name as its title and no amount, so the payment was not added.

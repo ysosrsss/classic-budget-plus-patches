@@ -114,10 +114,18 @@ final class TransferRules {
         if (memo != null) {
             for (String part : memo.split(" \\| |\\n")) {
                 String p = part.trim();
-                if (p.length() > best.length() && p.length() <= 120 && valid(p)) best = p;
+                // Numbers only (a reference or account number, as on the user's Revolut top-up) are never suggested.
+                if (p.length() > best.length() && p.length() <= 120 && valid(p) && worded(p)) best = p;
             }
         }
-        if (best.isEmpty() && payee != null && valid(payee)) best = payee.trim();
+        if (best.isEmpty() && payee != null && valid(payee) && worded(payee)) best = payee.trim();
         return best;
+    }
+
+    /** At least three letters: text a person recognises, not a reference number. */
+    static boolean worded(String text) {
+        int letters = 0;
+        for (int i = 0; i < text.length(); i++) if (Character.isLetter(text.charAt(i))) letters++;
+        return letters >= 3;
     }
 }

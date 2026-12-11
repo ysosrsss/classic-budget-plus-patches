@@ -32,6 +32,18 @@ public final class PayeeRules {
         }
     }
 
+    /** A rule may name a budget account instead of a payee: "Transfer : Revolut" makes the entry a transfer. */
+    public static final String TRANSFER = "Transfer : ";
+
+    /** The account a transfer rule names, or null for an ordinary payee. */
+    public static String transferAccount(String payee) {
+        if (payee == null) return null;
+        String p = payee.trim();
+        if (!p.toLowerCase(Locale.ROOT).startsWith("transfer :")) return null;
+        String name = p.substring("transfer :".length()).trim();
+        return name.isEmpty() ? null : name;
+    }
+
     /** Case, Polish letters and spacing do not matter: "Filia-Mołdawska" matches "3111 FILIA-MOLDAWSKA". */
     public static String normalize(String text) {
         if (text == null) return "";

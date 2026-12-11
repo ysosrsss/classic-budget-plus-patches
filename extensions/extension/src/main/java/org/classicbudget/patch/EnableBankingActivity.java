@@ -42,6 +42,9 @@ public final class EnableBankingActivity extends Activity {
     private String previewTitle = "";
     private int offset;
     private int generation;
+    /** What the running work() is doing, shown instead of the buttons. */
+    private String busyLabel;
+    private static String FETCH_LABEL;
     /** When the shown download was made, and whether its window started at a clean checkpoint. */
     private long fetchedAt;
     private boolean fetchedFromCheckpoint;
@@ -117,7 +120,17 @@ public final class EnableBankingActivity extends Activity {
     private void fetchFromDrawer(Intent intent) {
         if (intent == null || !intent.getBooleanExtra(EXTRA_FETCH, false)) return;
         intent.removeExtra(EXTRA_FETCH);
-        fetchForImport(false, false, false);
+        // The last download opens at once (it may be hours old: "Refresh from the bank" asks again).
+        if (BankSync.hasSaved(this)) showSaved();
+        else fetchForImport(false, false, false);
+    }
+
+    /** The newest download on the phone, planned against the budget as it is now; no question to the bank. */
+    private void showSaved() {
+        load(tr("Opening the last download…", "Otwieram ostatnie pobranie…"), false, () -> {
+            BankSync.Snapshot saved = BankSync.saved(this);
+            return saved != null ? saved : BankSync.obtain(this, false, false);
+        });
     }
 
     @Override
@@ -178,7 +191,13 @@ public final class EnableBankingActivity extends Activity {
             return;
         }
 
-        if (busy) note(tr("Connecting to Enable Banking…", "Trwa połączenie z Enable Banking…"));
+        if (busy) {
+            // Nothing to tap while the bank answers: the list opens by itself.
+            heading(busyLabel == null ? tr("Please wait…", "Chwilę…") : busyLabel);
+            if (busyLabel != null && busyLabel.equals(FETCH_LABEL)) note(tr("The list will open by itself, usually within a few seconds to a minute.", "Lista otworzy się sama, zwykle po kilku–kilkudziesięciu sekundach."));
+            page.addView(new android.widget.ProgressBar(this));
+            return;
+        }
         Map<String, Object> connections = EnableBankingStore.connections(this);
         renderImport(store, connections);
         renderPreview();
@@ -231,6 +250,7 @@ public final class EnableBankingActivity extends Activity {
             button(tr("Delete key", "Usuń klucz"), () -> confirm(tr("Delete the key?", "Usunąć klucz?"), tr("The registered application will stop working on this phone.", "Zarejestrowana aplikacja przestanie działać na tym telefonie."), () -> {
                 try {
                     EnableBankingStore.deleteKey();
+                    BankSync.forget(this);
                 } catch (Exception e) {
                     error(e);
                 }
@@ -568,6 +588,7 @@ public final class EnableBankingActivity extends Activity {
                 } else if (which == 2 * accounts.size()) {
                     confirm(tr("Disconnect ", "Odłączyć ") + bank + "?", tr("Removes the saved consent from this phone.", "Usuwa zapisaną zgodę z tego telefonu."), () -> {
                         EnableBankingStore.removeConnection(this, bank);
+                        BankSync.forget(this);
                         render();
                     });
                 } else {
@@ -577,6 +598,7 @@ public final class EnableBankingActivity extends Activity {
     }
 
     private void preview(final String bank, final Map<String, Object> account) {
+        if (busy) return;
         final int selected = ++generation;
         final String title = bank + " · " + label(account) + tr(" · last 30 days", " · ostatnie 30 dni");
         work(tr("Downloading transactions…", "Pobieranie operacji…"), () -> {
@@ -649,6 +671,8 @@ public final class EnableBankingActivity extends Activity {
         BankImportStore.Account transferAccount;
         /** transferAccount was set by an "always a transfer" rule. */
         boolean transferFromRule;
+        /** A notification payee rule "Transfer : <account>" named this line: transferLines makes it that transfer. */
+        String ruleTransfer;
         /** != null: entry fixId had this amount (a typo); while it stays linked, saving corrects it to the bank's. */
         Long fixFrom;
         long fixId;
@@ -668,6 +692,8 @@ public final class EnableBankingActivity extends Activity {
         /** != null: the bank line was imported before and that entry was deleted in YNAB; ask instead of hiding it,
          * since a deletion can be a mistake. "Keep deleted" is remembered, so a removed duplicate does not come back. */
         BankImportCore.Existing deletedEntry;
+        /** Deleted in YNAB and "Keep deleted" chosen earlier: shown under "Already imported", can be added again. */
+        BankImportCore.Existing keptDeletedEntry;
         boolean restoreDeleted;
 
         boolean asksAboutDeleted() {
@@ -1025,6 +1051,8 @@ public final class EnableBankingActivity extends Activity {
                     line.deletedEntry = gone;
                     d.action = BankImportCore.Action.NEW;
                     d.candidates.clear();
+                } else if (gone != null && gone.deleted) {
+                    line.keptDeletedEntry = gone;
                 }
                 if (d.action == BankImportCore.Action.MATCH || d.action == BankImportCore.Action.UPDATE
                     || d.action == BankImportCore.Action.STALE || d.action == BankImportCore.Action.ALREADY) line.matchId = d.candidates.get(0).id;
@@ -1123,7 +1151,8 @@ public final class EnableBankingActivity extends Activity {
         if (unconfirmed > 0) text.append(" · ").append(unconfirmed).append(tr(" only in YNAB", " tylko w YNAB"));
         if (mismatch) text.append(tr(" · ⚠ balance", " · ⚠ saldo"));
         if (todo == 0 && unconfirmed == 0 && !mismatch && !checks.isEmpty()) text.append(" · ✓");
-        edit.putString("drawer_summary", text.toString()).apply();
+        edit.putString("drawer_summary", text.toString()).putInt("drawer_todo", todo).apply();
+        AppShortcuts.refresh(context);
     }
 
     /** YNAB against the bank for one account; null without a comparable bank balance. */
@@ -1222,10 +1251,18 @@ public final class EnableBankingActivity extends Activity {
 
     /** force: ask the bank even when the last download is younger than 15 minutes; wide: ignore the checkpoint. */
     private void fetchForImport(boolean autoSave, boolean force, boolean wide) {
+        FETCH_LABEL = tr("Downloading from the bank…", "Pobieranie z banku…");
+        load(FETCH_LABEL, autoSave, () -> BankSync.obtain(this, force, wide));
+    }
+
+    private void load(String label, boolean autoSave, java.util.concurrent.Callable<BankSync.Snapshot> source) {
+        // A second entry during a download used to bump the generation and so throw away the running download's
+        // list (the drawer showed "1 to do", the screen only the button). The running download already brings it.
+        if (busy) return;
         final int selectedGeneration = ++generation;
-        work(tr("Downloading from the bank…", "Pobieranie z banku…"), () -> {
+        work(label, () -> {
             BankImportStore store = BankImportStore.open(this);
-            BankSync.Snapshot snapshot = BankSync.obtain(this, force, wide);
+            BankSync.Snapshot snapshot = source.call();
             Planned planned = plan(this, store, snapshot);
             List<Line> lines = planned.lines;
             final String budgetKey = store.key;
@@ -1288,6 +1325,19 @@ public final class EnableBankingActivity extends Activity {
             boolean anonymous = d.row.genericPayee && !line.payeeFromNotification;
             PayeeRules.Rule rule = anonymous ? null : PayeeRules.find(line.source, rules);
             if (rule == null && line.payeeFromNotification) rule = PayeeRules.find(bankPayee, rules);
+            // "Transfer : Revolut" (from the notification's own rule or from a rule for this name): not a payee name
+            // but a transfer, made in transferLines like an "Always a transfer" rule (the user's Revolut top-up
+            // came as payee "Transfer : <account>" waiting for a category, so it could not be saved).
+            String transfer = PayeeRules.transferAccount(line.payee);
+            if (transfer == null && rule != null) transfer = PayeeRules.transferAccount(rule.payee);
+            if (transfer != null) {
+                line.ruleTransfer = transfer;
+                rule = null;
+                if (PayeeRules.transferAccount(line.payee) != null) {
+                    line.payee = bankPayee;
+                    line.source = bankPayee;
+                }
+            }
             if (rule != null) {
                 line.payee = rule.payee;
                 line.payeeFromRule = true;
@@ -1305,7 +1355,9 @@ public final class EnableBankingActivity extends Activity {
 
     /** "Always a transfer" rules: a new line whose bank text holds the pattern becomes a new transfer to the rule's account. */
     static void transferLines(List<Line> lines, List<TransferRules.Rule> rules, BankImportStore store) {
-        if (rules.isEmpty()) return;
+        boolean named = false;
+        for (Line line : lines) named |= line.ruleTransfer != null;
+        if (rules.isEmpty() && !named) return;
         Map<Long, BankImportStore.Account> byId = new java.util.HashMap<>();
         Map<String, BankImportStore.Account> byGuid = new java.util.HashMap<>();
         for (BankImportStore.Account a : store.accounts()) {
@@ -1319,6 +1371,9 @@ public final class EnableBankingActivity extends Activity {
             if (own == null) continue;
             TransferRules.Rule rule = TransferRules.find(rules, own.guid, d.amount, transferText(line));
             BankImportStore.Account peer = rule == null ? null : byGuid.get(rule.peer);
+            if (peer == null && line.ruleTransfer != null) {
+                for (BankImportStore.Account a : byId.values()) if (a.name != null && a.name.trim().equalsIgnoreCase(line.ruleTransfer.trim())) peer = a;
+            }
             if (peer == null || peer.id == own.id) continue;
             line.transferAccount = peer;
             line.transferFromRule = true;
@@ -1833,6 +1888,7 @@ public final class EnableBankingActivity extends Activity {
     private static String shortReviewStatus(Line line) {
         BankImportCore.Action a = line.decision.action;
         if (line.deferred) return tr("Deferred", "Odłożona");
+        if (a == BankImportCore.Action.ALREADY && line.keptDeletedEntry != null) return tr("Kept deleted · tap to add again", "Zostawiony jako usunięty · stuknij, aby dodać ponownie");
         if (a == BankImportCore.Action.ALREADY) return tr("Already imported", "Już zaimportowano");
         if (a == BankImportCore.Action.UNSUPPORTED) return tr("Skipped · ", "Pominięta · ") + line.decision.reason;
         if (a == BankImportCore.Action.STALE) return tr("Check the released hold", "Sprawdź zwolnioną blokadę");
@@ -1901,7 +1957,10 @@ public final class EnableBankingActivity extends Activity {
                 if (remember != null && remember.isChecked()) rememberAll(java.util.Collections.singletonList(learn), store);
                 saveReview(java.util.Collections.singletonList(line));
             });
-        if (line.asksAboutDeleted() && !line.deferred && store.writable()) {
+        if (line.keptDeletedEntry != null && action == BankImportCore.Action.ALREADY && store.writable()) {
+            // "Keep deleted" was final before: the user regretted it and had no way back (2026-12-11).
+            dialog.setPositiveButton(tr("Add again", "Dodaj ponownie"), (d, i) -> undoKeepDeleted(line));
+        } else if (line.asksAboutDeleted() && !line.deferred && store.writable()) {
             dialog.setPositiveButton(tr("Add again", "Dodaj ponownie"), (d, i) -> addDeletedAgain(line));
             dialog.setNeutralButton(tr("Keep deleted", "Zostaw usunięty"), (d, i) -> keepDeleted(line));
         } else if (!line.deferred && action != BankImportCore.Action.ALREADY && action != BankImportCore.Action.UNSUPPORTED
@@ -2332,10 +2391,39 @@ public final class EnableBankingActivity extends Activity {
     private void addDeletedAgain(Line l) {
         BankImportCore.Existing gone = l.deletedEntry;
         l.restoreDeleted = true;
-        if (gone.payee != null && !gone.payee.trim().isEmpty()) l.payee = gone.payee.trim();
-        if (gone.categoryId > 0 && l.categoryId <= 0) l.categoryId = gone.categoryId;
+        // The deleted entry was a transfer ("Transfer : <account>"): add the transfer again, not a payee of
+        // that name waiting for a category (the user's Revolut top-up could not be saved, 2026-12-11).
+        String transferTo = PayeeRules.transferAccount(gone.payee);
+        BankImportStore.Account peer = null;
+        if (transferTo != null) {
+            try {
+                peer = BankImportStore.open(this).accountNamed(transferTo);
+            } catch (Exception closed) {
+                peer = null;
+            }
+        }
+        if (peer != null && peer.id != l.accountId) {
+            l.transferAccount = peer;
+            l.confirmedNew = true;
+            l.categoryId = 0;
+        } else {
+            if (gone.payee != null && !gone.payee.trim().isEmpty() && transferTo == null) l.payee = gone.payee.trim();
+            if (gone.categoryId > 0 && l.categoryId <= 0) l.categoryId = gone.categoryId;
+        }
         l.selected = l.canSelect();
         render();
+    }
+
+    /** Undo "Keep deleted": the line becomes the "add again" question's yes. */
+    private void undoKeepDeleted(Line l) {
+        BankImportCore.Existing gone = l.keptDeletedEntry;
+        EnableBankingStore.setDeferred(this, keptDeletedKey(l.lastKey), l.decision.marker, false);
+        l.keptDeletedEntry = null;
+        l.deletedEntry = gone;
+        l.decision.action = BankImportCore.Action.NEW;
+        l.decision.candidates.clear();
+        l.matchId = 0;
+        addDeletedAgain(l);
     }
 
     /** "Keep it deleted": remembered per bank account, so the same bank line does not ask again. */
@@ -2345,6 +2433,7 @@ public final class EnableBankingActivity extends Activity {
         l.decision.action = BankImportCore.Action.ALREADY;
         l.decision.candidates.add(gone);
         l.matchId = gone.id;
+        l.keptDeletedEntry = gone;
         l.deletedEntry = null;
         l.selected = false;
         render();
@@ -2688,6 +2777,8 @@ public final class EnableBankingActivity extends Activity {
         BankRow row = line.decision.row;
         String suggested = TransferRules.suggest(row.payee, row.memo);
         if (own == null || line.transferAccount == null || suggested.isEmpty()) return;
+        // A payee rule "Transfer : <account>" already makes this line a transfer next time: no second rule.
+        if (line.ruleTransfer != null && line.ruleTransfer.trim().equalsIgnoreCase(line.transferAccount.name.trim())) return;
         List<TransferRules.Rule> rules = TransferRules.load(this);
         TransferRules.Rule existing = TransferRules.find(rules, own.guid, line.decision.amount, transferText(line));
         if (existing != null && existing.peer.equals(line.transferAccount.guid)) return;
@@ -2956,6 +3047,7 @@ public final class EnableBankingActivity extends Activity {
     private void work(final String label, final Work work) {
         if (busy) return;
         busy = true;
+        busyLabel = label;
         if (label != null) toast(label);
         render();
         new Thread(() -> {
@@ -3050,6 +3142,12 @@ public final class EnableBankingActivity extends Activity {
             when.setTextColor(secondaryColor());
             when.setPadding(0, dp(4), 0, dp(4));
             page.addView(when);
+            // A background download finished after this list: offer it without asking the bank again.
+            long newest = BankSync.lastTime(this);
+            if (newest > fetchedAt + 1000) {
+                button(tr("Show newer data (", "Pokaż nowsze dane (") + new SimpleDateFormat("HH:mm", Locale.ROOT).format(new Date(newest)) + ")", this::showSaved);
+            }
+            button(tr("Refresh from the bank", "Odśwież z banku"), () -> fetchForImport(false, true, false));
         }
         for (final AccountCheck check : checks) {
             if (reviewAccount != 0 && check.accountId != reviewAccount) continue;
