@@ -4,6 +4,20 @@ For the full feature list and the menu paths, see the [user guide](docs/USER_GUI
 
 Releases before v1.0.0 are in the [early history](docs/EARLY_HISTORY.md).
 
+## [1.0.7-dev.4](https://github.com/ysosrsss/classic-budget-plus-patches/releases/tag/v1.0.7-dev.4) (2026-12-12)
+
+A pre-release for clearer payee rules and bank accounts, and bank names limited to one account.
+
+### Features
+
+- **Payee rules** use the same cards as **Payees and accounts**: what the payee is or contains → category · account. Tap a rule to edit it; **Remove** is in that window, and **Removed “…” · Undo** stays at the top of the list (the ✕ that removed a rule at once is gone). Removing a bank name in **Payees and accounts** can be undone the same way.
+- **Bank accounts: one card per bank.** Each row is a bank account number → YNAB account, for example “…2506 → Checking · Notifications and Enable Banking”; the same number from a notification and from Enable Banking is one row. Then **No number in the alert** and **Add account number…**. The banks come from the profiles that are on and the Enable Banking connections.
+- **Applies to** in **Bank name → payee**: payments from every account (the default) or from one account only. For example “Revolut” from your main account is a top-up of Revolut, while the Revolut plan fee paid from Revolut keeps its own payee.
+
+### Bug Fixes
+
+- **Notifications**: a transfer rule to the paying account itself (for example a Revolut fee paid from Revolut) made the payee the text “Transfer : Revolut”; the name from the notification is kept now, as in Enable Banking.
+
 ## [1.0.7-dev.3](https://github.com/ysosrsss/classic-budget-plus-patches/releases/tag/v1.0.7-dev.3) (2026-12-12)
 
 A pre-release for payees from notifications, one place for payees and accounts, a fix for catalog updates turning a profile off, and a consistent look.

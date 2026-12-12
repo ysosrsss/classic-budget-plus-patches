@@ -1314,7 +1314,14 @@ public final class EnableBankingActivity extends Activity {
 
     /** Payee, rule, suggested category and initial choice for freshly planned lines (also driven by the device probe). */
     static void nameLines(List<Line> lines, Map<BankRow,String> named, List<PayeeRules.Rule> rules, BankImportStore store) {
+        Map<Long, String> guids = new java.util.HashMap<>();
+        try {
+            for (BankImportStore.Account a : store.accounts()) guids.put(a.id, a.guid);
+        } catch (Exception unavailable) {
+            // Without the account list only the rules for every account apply.
+        }
         for (Line line : lines) {
+            String own = guids.get(line.accountId);
             BankImportCore.Decision d = line.decision;
             String bankPayee = derivedPayee(d.row);
             String fromNotification = named.get(d.row);
@@ -1324,8 +1331,8 @@ public final class EnableBankingActivity extends Activity {
             // A rule may be written for the notification's shop name or for the bank's own text.
             // A line without any name only carries its type ("BLIK"): an old rule for that word must not rename every payment.
             boolean anonymous = d.row.genericPayee && !line.payeeFromNotification;
-            PayeeRules.Rule rule = anonymous ? null : PayeeRules.find(line.source, rules);
-            if (rule == null && line.payeeFromNotification) rule = PayeeRules.find(bankPayee, rules);
+            PayeeRules.Rule rule = anonymous ? null : PayeeRules.find(line.source, rules, own);
+            if (rule == null && line.payeeFromNotification) rule = PayeeRules.find(bankPayee, rules, own);
             // "Transfer : Revolut" (from the notification's own rule or from a rule for this name): not a payee name
             // but a transfer, made in transferLines like an "Always a transfer" rule (the user's Revolut top-up
             // came as payee "Transfer : <account>" waiting for a category, so it could not be saved).

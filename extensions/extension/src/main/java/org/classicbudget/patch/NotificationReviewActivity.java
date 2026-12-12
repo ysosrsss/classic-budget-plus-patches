@@ -148,6 +148,11 @@ public final class NotificationReviewActivity extends Activity {
         rows.removeAllViews();
         List<MerchantNames.Seen> entries = MerchantStore.list(this);
         payeeRules = RuleDialog.load(this);
+        try {
+            rulesStore = BankImportStore.open(this);
+        } catch (Exception closed) {
+            rulesStore = null; // No open budget: only rules for every account.
+        }
         viewMode.setText(showReviewed ? tr("To review", "Do przejrzenia") : tr("History", "Historia"));
         if (!showReviewed) {
             List<UnknownAlerts.Entry> unknown = UnknownAlerts.list(this);
@@ -163,6 +168,21 @@ public final class NotificationReviewActivity extends Activity {
 
     /** Name → YNAB payee assignments, read once per render; the card shows the payee Add expense will use. */
     private List<PayeeRules.Rule> payeeRules = java.util.Collections.emptyList();
+    private BankImportStore rulesStore;
+
+    /** The rule Add expense will use: limited to the paying account, and never a transfer to that account itself. */
+    private PayeeRules.Rule ruleFor(MerchantNames.Seen entry) {
+        BankImportStore.Account account = null;
+        try {
+            if (rulesStore != null) account = NotificationRules.account(rulesStore, entry);
+        } catch (Exception unavailable) {
+            account = null;
+        }
+        PayeeRules.Rule rule = PayeeRules.find(entry.name, payeeRules, account == null ? null : account.guid);
+        String peer = rule == null ? null : PayeeRules.transferAccount(rule.payee);
+        if (peer != null && account != null && account.name != null && account.name.trim().equalsIgnoreCase(peer)) return null;
+        return rule;
+    }
 
     private void addCard(MerchantNames.Seen entry) {
         boolean dark = AddonTheme.dark(this);
@@ -182,7 +202,7 @@ public final class NotificationReviewActivity extends Activity {
         transaction.setFocusable(true);
         transaction.setOnClickListener(v -> NotificationEntry.show(this, entry));
         card.addView(transaction);
-        PayeeRules.Rule rule = PayeeRules.find(entry.name, payeeRules);
+        PayeeRules.Rule rule = ruleFor(entry);
         TextView title = text(transaction, (rule == null ? entry.name : rule.payee) + "  ·  " + amount(entry));
         title.setTypeface(null, Typeface.BOLD);
         title.setTextColor(dark ? 0xFFF1F3F4 : 0xFF22282C);

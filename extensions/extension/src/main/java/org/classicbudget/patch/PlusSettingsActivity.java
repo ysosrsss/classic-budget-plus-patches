@@ -424,36 +424,42 @@ public class PlusSettingsActivity extends Activity {
 
     String labelOf(List<String[]> list, String guid) { for (String[] o : list) if (o[0].equals(guid)) return o[1]; return "?"; }
 
+    /** The last removed rule and its place, until the screen is left: "Removed · Undo" instead of a question. */
+    private org.json.JSONObject removedRule;
+    private int removedAt;
+
     void showRules() {
         rulesBox.removeAllViews();
         final org.json.JSONArray rules = AccountSuggest.rules();
         List<String[]> accs = options(ACCOUNTS_SQL), cats = categories();
-        if (rules.length() == 0) { note(rulesBox, tr("No rules yet.", "Brak reguł.")); return; }
+        // Cards and rows like Payees and accounts (12.12: a plain list whose ✕ removed a rule at once, without undo).
+        LinearLayout card = PlusUi.card(this);
+        if (removedRule != null) {
+            final org.json.JSONObject back = removedRule;
+            final int at = removedAt;
+            PlusUi.row(card, tr("Removed “", "Usunięto „") + back.optString("text") + "”", tr("Tap to undo", "Dotknij, aby cofnąć"),
+                tr("Undo", "Cofnij"), PlusUi.PILL_OK, "rule-undo", () -> {
+                    org.json.JSONArray current = AccountSuggest.rules(), next = new org.json.JSONArray();
+                    for (int k = 0; k <= current.length(); k++) {
+                        if (k == Math.min(at, current.length())) next.put(back);
+                        if (k < current.length()) next.put(current.opt(k));
+                    }
+                    prefs.edit().putString("rules", next.toString()).apply();
+                    removedRule = null;
+                    showRules();
+                });
+        }
         for (int i = 0; i < rules.length(); i++) {
             final int index = i; org.json.JSONObject r = rules.optJSONObject(i); if (r == null) continue;
-            String what = ("contains".equals(r.optString("match")) ? tr("contains ", "zawiera ") : tr("is ", "to ")) + tr("“", "„") + r.optString("text") + "”";
-            String to = (r.optString("account").length() > 0 ? tr(" → account ", " → konto ") + labelOf(accs, r.optString("account")) : "")
-                + (r.optString("category").length() > 0 ? tr(" → category ", " → kategoria ") + labelOf(cats, r.optString("category")) : "");
-            // Compact two-line row (076): what matches, then where it leads; the whole text opens the editor.
-            float d = getResources().getDisplayMetrics().density;
-            LinearLayout line = new LinearLayout(this); line.setGravity(android.view.Gravity.CENTER_VERTICAL);
-            line.setMinimumHeight((int) (56 * d));
-            TextView tv = new TextView(this);
-            android.text.SpannableStringBuilder text = new android.text.SpannableStringBuilder(tr("Payee ", "Płatnik ") + what);
-            text.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, text.length(), 0);
-            text.append("\n").append(to.replaceFirst("^ → ", "→ ").replace(" → ", " · "));
-            tv.setText(text); tv.setTextSize(15); tv.setTextColor(0xFF212121); tv.setPadding(0, (int) (10 * d), 0, (int) (10 * d));
-            tv.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1)); tv.setContentDescription("rule-" + i);
-            tv.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { editRule(index); } });   // tap = edit
-            Button del = new Button(this, null, android.R.attr.borderlessButtonStyle); del.setText("✕"); del.setTextColor(0xFF6E6E6E);
-            del.setMinWidth((int) (48 * d)); del.setMinimumWidth((int) (48 * d)); del.setContentDescription("rule-delete-" + i);
-            del.setOnClickListener(new View.OnClickListener() { public void onClick(View v) {
-                org.json.JSONArray next = new org.json.JSONArray(); for (int k = 0; k < rules.length(); k++) if (k != index) next.put(rules.opt(k));
-                prefs.edit().putString("rules", next.toString()).apply(); showRules(); } });
-            line.addView(tv); line.addView(del); rulesBox.addView(line);
-            View divider = new View(this); divider.setBackgroundColor(0xFFE0E4E7);
-            rulesBox.addView(divider, new LinearLayout.LayoutParams(-1, Math.max(1, (int) (d / 2))));
+            String what = tr("Payee ", "Płatnik ") + ("contains".equals(r.optString("match")) ? tr("contains ", "zawiera ") : tr("is ", "to ")) + tr("“", "„") + r.optString("text") + "”";
+            List<String> to = new ArrayList<String>();
+            if (r.optString("category").length() > 0) to.add(labelOf(cats, r.optString("category")));
+            if (r.optString("account").length() > 0) to.add(labelOf(accs, r.optString("account")));
+            LinearLayout row = PlusUi.row(card, what, "→ " + android.text.TextUtils.join(" · ", to), null, 0, "rule-" + i, () -> editRule(index));
+            row.setContentDescription("rule-" + i);
         }
+        if (rules.length() == 0 && removedRule == null) PlusUi.row(card, tr("No rules yet.", "Brak reguł."), null, null, 0, null, null);
+        rulesBox.addView(card, PlusUi.cardParams(this));
     }
 
     void addRule() { editRule(-1); }
@@ -504,8 +510,17 @@ public class PlusSettingsActivity extends Activity {
         final RadioButton isButton = is;
         String title = old == null ? tr("New payee rule", "Nowa reguła płatnika") : tr("Edit payee rule", "Edytuj regułę płatnika");
         String confirm = draft != null && old != null ? tr("Replace rule", "Zastąp regułę") : "OK";
-        android.app.AlertDialog dialog = new PlusTheme.Alert(this).setTitle(title).setView(f)
-            .setPositiveButton(confirm, null).setNegativeButton(tr("Cancel", "Anuluj"), null).create();
+        PlusTheme.Alert builder = new PlusTheme.Alert(this);
+        builder.setTitle(title).setView(f).setPositiveButton(confirm, null).setNegativeButton(tr("Cancel", "Anuluj"), null);
+        if (old != null && draft == null) builder.setNeutralButton(tr("Remove", "Usuń"), (d, w) -> {
+            org.json.JSONArray rules = AccountSuggest.rules(), next = new org.json.JSONArray();
+            for (int k = 0; k < rules.length(); k++) if (k != index) next.put(rules.opt(k));
+            prefs.edit().putString("rules", next.toString()).apply();
+            removedRule = old;
+            removedAt = index;
+            if (rulesBox != null) showRules();
+        });
+        android.app.AlertDialog dialog = builder.create();
         if (draft != null) dialog.setOnDismissListener(d -> finish());
         dialog.setOnShowListener(d -> dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> {
                 String s = text.getText().toString().trim(); int a = acc.getSelectedItemPosition(), c = cat.getSelectedItemPosition();

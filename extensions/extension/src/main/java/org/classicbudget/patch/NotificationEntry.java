@@ -244,14 +244,18 @@ public final class NotificationEntry {
                 suggestible.setInt(activity, suggestible.getInt(activity) & ~SUGGEST_DIRECTION_FROM_CATEGORY);
             }
             BankImportStore.date(state, entry.date);
-            PayeeRules.Rule rule = PayeeRules.find(entry.name, RuleDialog.load(activity));
             BankImportStore.Account account = NotificationRules.account(store, entry);
+            PayeeRules.Rule rule = PayeeRules.find(entry.name, RuleDialog.load(activity), account == null ? null : account.guid);
             // "Transfer : Revolut": the native editor makes a transfer of a payee named after an account. Only for an
             // existing account other than the paying one; any other "Transfer : …" text stays a plain payee name.
             BankImportStore.Account peer = rule == null || PayeeRules.transferAccount(rule.payee) == null ? null
                 : store.accountNamed(PayeeRules.transferAccount(rule.payee));
             boolean transfer = peer != null && (account == null || account.id != peer.id);
-            String payee = transfer ? PayeeRules.TRANSFER + peer.name : BankImportCore.safePayee(rule == null ? entry.name : rule.payee);
+            // A transfer rule that does not apply here (the paying account itself, e.g. the Revolut fee paid from Revolut)
+            // keeps the name from the notification; before 12.12 the payee became the text "Transfer : Revolut".
+            boolean transferRule = rule != null && PayeeRules.transferAccount(rule.payee) != null;
+            String payee = transfer ? PayeeRules.TRANSFER + peer.name
+                : BankImportCore.safePayee(rule == null || transferRule ? entry.name : rule.payee);
             BankImportStore.call(state, "b", new Class<?>[] {String.class}, payee);
             // The notification names the payee, as if the person had chosen it: a payee place near the phone must not
             // replace it (check28: a shop saved here earlier took over a notification from another shop).

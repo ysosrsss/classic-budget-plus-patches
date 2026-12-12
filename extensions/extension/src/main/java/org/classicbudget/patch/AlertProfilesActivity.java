@@ -77,6 +77,7 @@ public final class AlertProfilesActivity extends Activity {
         state.putBoolean("direct",direct);
     }
     @Override public void onBackPressed() {
+        if (mapping) AlertMappings.forgetUndo();
         if (mapping && direct) finish();
         else if (mapping || !selected.isEmpty()) home();
         else super.onBackPressed();
