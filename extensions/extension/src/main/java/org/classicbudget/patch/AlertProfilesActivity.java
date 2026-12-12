@@ -29,7 +29,7 @@ public final class AlertProfilesActivity extends Activity {
     private SharedPreferences store;
     LinearLayout list;
     private String selected = "", pendingExport;
-    private boolean mapping;
+    private boolean mapping, direct;
 
     @Override public void onCreate(Bundle state) {
         // The same light/dark Material theme as "To review" and Enable Banking: before it, this screen and its
@@ -42,6 +42,11 @@ public final class AlertProfilesActivity extends Activity {
             selected = state.getString("selected","");
             pendingExport = state.getString("export");
             mapping = state.getBoolean("mapping");
+            direct = state.getBoolean("direct");
+        } else if (getIntent().getBooleanExtra(EXTRA_MAPPINGS,false)) {
+            // "Payees and accounts" opened from the settings or Enable Banking: Back returns there.
+            mapping = true;
+            direct = true;
         } else if (getIntent().getStringExtra("profile") != null) {
             // Opened from "Do przejrzenia" after a wrong first reading: show that profile's rules.
             selected = getIntent().getStringExtra("profile");
@@ -59,6 +64,7 @@ public final class AlertProfilesActivity extends Activity {
         }
     }
     static final String EXTRA_UNKNOWN = "unknown";
+    static final String EXTRA_MAPPINGS = "mappings";
     @Override protected void onResume() {
         super.onResume();
         if (selected.isEmpty() && !mapping) home();
@@ -68,9 +74,11 @@ public final class AlertProfilesActivity extends Activity {
         state.putString("selected",selected);
         state.putString("export",pendingExport);
         state.putBoolean("mapping",mapping);
+        state.putBoolean("direct",direct);
     }
     @Override public void onBackPressed() {
-        if (mapping || !selected.isEmpty()) home();
+        if (mapping && direct) finish();
+        else if (mapping || !selected.isEmpty()) home();
         else super.onBackPressed();
     }
     private void refresh() {
@@ -110,7 +118,7 @@ public final class AlertProfilesActivity extends Activity {
             "Importuj profil banku albo utwórz własny na podstawie przykładu powiadomienia.")));
         list.addView(PlusUi.groupLabel(this, tr("Settings","Ustawienia")));
         LinearLayout settings = PlusUi.card(this);
-        PlusUi.row(settings, tr("Accounts and payees","Konta i płatnicy"), tr("Account and name assignments","Przypisania kont i nazw"), null, 0, null,
+        PlusUi.row(settings, tr("Payees and accounts","Płatnicy i konta"), tr("Payee rules, bank names, transfers, bank accounts","Reguły płatników, nazwy z banku, transfery, rachunki"), null, 0, null,
             () -> { mapping = true; AlertMappings.show(this); });
         list.addView(settings, PlusUi.cardParams(this));
         androidAccess();
@@ -353,8 +361,11 @@ public final class AlertProfilesActivity extends Activity {
         confirm(store.contains("profile/" + p.source) ? tr("Replace this profile?","Zastąpić ten profil?") : tr("Import profile?","Zaimportować profil?"),
             p.name + "\n" + p.source + "\n" + tr("Rules","Reguły") + " · " + p.rules.length()
             + "\n" + statusText(p) + "\n\n"
-            + tr("Enable the profile after checking its rules. The first recognized transaction will ask you to confirm it.",
-                "Po sprawdzeniu reguł włącz profil. Przy pierwszej rozpoznanej operacji zapytamy, czy odczyt się zgadza."),() -> {
+            + (enabled(p.source) && store.getBoolean("inbox/" + p.source,false)
+                ? tr("The profile stays on. The first recognized transaction will ask you to confirm it.",
+                    "Profil pozostanie włączony. Przy pierwszej rozpoznanej operacji zapytamy, czy odczyt się zgadza.")
+                : tr("Enable the profile after checking its rules. The first recognized transaction will ask you to confirm it.",
+                    "Po sprawdzeniu reguł włącz profil. Przy pierwszej rozpoznanej operacji zapytamy, czy odczyt się zgadza.")),() -> {
                 try { save(p.data,true); } catch (Exception e) { problem(e); }
             });
     }
@@ -528,8 +539,15 @@ public final class AlertProfilesActivity extends Activity {
         AlertProfile p = new AlertProfile(data.toString());
         SharedPreferences.Editor change = store.edit().putString("profile/" + p.source,p.data.toString());
         // Someone else's profile (catalog, file, pasted) starts off and waits for the user to confirm its first reading.
-        if (imported) change.putBoolean("on/" + p.source,false).putBoolean("inbox/" + p.source,false).putBoolean(CONFIRM + p.source,true);
+        // A newer version of a profile that is already on stays on (it is an update, not a new bank); only its first
+        // reading is confirmed again. Turning it off silently made the bank's notifications vanish without a word.
+        boolean wasOn = enabled(p.source) && store.getBoolean("inbox/" + p.source,false);
+        if (imported && !wasOn) change.putBoolean("on/" + p.source,false).putBoolean("inbox/" + p.source,false).putBoolean(CONFIRM + p.source,true);
+        else if (imported) change.putBoolean(CONFIRM + p.source,true);
         change.apply();
+        if (imported) Toast.makeText(this, wasOn
+            ? tr("Profile updated. It stays on.","Profil zaktualizowany. Pozostaje włączony.")
+            : tr("Profile added. It is off: check it and turn it on.","Profil dodany. Jest wyłączony: sprawdź go i włącz."), Toast.LENGTH_LONG).show();
         AlertProfileListener.clear(p.source);
         details(p.source);
     }
@@ -727,7 +745,7 @@ public final class AlertProfilesActivity extends Activity {
             tr("Selected = account","Zaznaczone = konto")};
         for (int i = 0; i < 3; i++) {
             final int which = i;
-            Button b = new Button(this);
+            Button b = PlusUi.style(new Button(this), false);
             b.setAllCaps(false);
             b.setText(names[i]);
             b.setOnClickListener(v -> {
@@ -745,7 +763,7 @@ public final class AlertProfilesActivity extends Activity {
             });
             form.addView(b);
         }
-        Button byTitle = new Button(this);
+        Button byTitle = PlusUi.style(new Button(this), false);
         byTitle.setAllCaps(false);
         byTitle.setText(tr("Payee = notification title","Płatnik = tytuł powiadomienia"));
         byTitle.setOnClickListener(v -> {
@@ -856,7 +874,7 @@ public final class AlertProfilesActivity extends Activity {
         LinearLayout form = column();
         EditText name = field(form,tr("Profile name","Nazwa profilu"),"");
         EditText pkg = field(form,tr("Android package","Pakiet Androida"),"");
-        Button pick = new Button(this);
+        Button pick = PlusUi.style(new Button(this), false);
         pick.setAllCaps(false);
         pick.setText(tr("Choose installed application","Wybierz zainstalowaną aplikację"));
         form.addView(pick);
@@ -902,7 +920,7 @@ public final class AlertProfilesActivity extends Activity {
                     AutoCompleteTextView input = (AutoCompleteTextView)field(form,title,value);
                     input.setThreshold(1);
                     input.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_dropdown_item_1line,AlertMoney.codes()));
-                    Button browse = new Button(this);
+                    Button browse = PlusUi.style(new Button(this), false);
                     browse.setAllCaps(false);
                     browse.setText(tr("Choose currency…","Wybierz walutę…"));
                     form.addView(browse);
@@ -931,7 +949,7 @@ public final class AlertProfilesActivity extends Activity {
                 inputs[i] = labels == null ? field(form,title,value) : choices(form,title,options[i],labels,value);
             }
             if (index >= 0 && p.rules.length() > 1) {
-                Button remove = new Button(this);
+                Button remove = PlusUi.style(new Button(this), false);
                 remove.setAllCaps(false);
                 remove.setText(tr("Remove this rule","Usuń tę regułę"));
                 form.addView(remove);
@@ -1064,7 +1082,7 @@ public final class AlertProfilesActivity extends Activity {
         return input;
     }
     void action(String text, Runnable run) {
-        Button b = new Button(this);
+        Button b = PlusUi.style(new Button(this), false);
         b.setAllCaps(false);
         b.setText(text);
         b.setOnClickListener(v -> run.run());

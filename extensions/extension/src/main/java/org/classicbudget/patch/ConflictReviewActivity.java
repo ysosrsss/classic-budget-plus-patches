@@ -491,7 +491,7 @@ public final class ConflictReviewActivity extends Activity {
     }
 
     private void button(String label, String description, Runnable action) {
-        Button view = new Button(this);
+        Button view = PlusUi.style(new Button(this), false);
         view.setAllCaps(false);
         view.setText(label);
         view.setContentDescription(description);

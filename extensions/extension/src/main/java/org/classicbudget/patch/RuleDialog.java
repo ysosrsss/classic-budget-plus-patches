@@ -80,7 +80,7 @@ final class RuleDialog {
 
     /** Create or change the rule for one shop/bank name; after() runs when a rule was saved. */
     static void edit(final Activity activity, final String source, String payee, final Runnable after) {
-        dialog(activity, source, source, payee, tr("Payee rule", "Reguła płatnika"), after, null);
+        dialog(activity, source, source, payee, tr("Bank name → payee", "Nazwa z banku → płatnik"), after, null);
     }
 
     /**
@@ -91,6 +91,11 @@ final class RuleDialog {
         dialog(activity, source, PayeeRules.suggest(source), "", tr("Payee in YNAB for this name?", "Płatnik w YNAB dla tej nazwy?"), next, next);
     }
 
+    /** After an entry from a notification was saved with another payee than Plus filled in: remember it? */
+    static void rememberChosen(final Activity activity, final String source, String pattern, String payee) {
+        dialog(activity, source, pattern, payee, tr("Remember the payee?", "Zapamiętać płatnika?"), null, () -> { });
+    }
+
     private static void dialog(final Activity activity, final String source, String suggested, String payee, String title,
                                final Runnable after, final Runnable skip) {
         LinearLayout box = new LinearLayout(activity);
@@ -98,27 +103,40 @@ final class RuleDialog {
         int pad = (int) (16 * activity.getResources().getDisplayMetrics().density);
         box.setPadding(pad, pad / 2, pad, 0);
         TextView info = new TextView(activity);
-        info.setText(tr("Name in the notification or bank:\n", "Nazwa z powiadomienia/banku:\n") + source + tr("\n\nText the name must contain (you can shorten it, e.g. drop the store number):", "\n\nTekst, który ma zawierać nazwa (możesz skrócić, np. bez numeru sklepu):"));
+        info.setText(tr("Name from the bank or notification:\n", "Nazwa z banku lub powiadomienia:\n") + source + tr("\n\nRemember for every name containing (you can shorten it, e.g. drop the store number):", "\n\nZapamiętaj dla każdej nazwy zawierającej (możesz skrócić, np. bez numeru sklepu):"));
         box.addView(info);
         final EditText pattern = new EditText(activity);
         pattern.setText(suggested);
         pattern.setSingleLine(true);
         box.addView(pattern);
         final EditText target = new EditText(activity);
-        target.setHint(tr("My payee", "Mój płatnik"));
+        target.setHint(tr("YNAB payee", "Płatnik YNAB"));
         target.setText(payee == null ? "" : payee);
         target.setSingleLine(true);
         box.addView(target);
-        Button pick = new Button(activity);
+        Button pick = PlusUi.style(new Button(activity), false);
         pick.setAllCaps(false);
         pick.setText(tr("Choose from the budget payees…", "Wybierz z płatników w budżecie…"));
         pick.setOnClickListener(v -> pickPayee(activity, target::setText));
         box.addView(pick);
-        Button transfer = new Button(activity);
+        Button transfer = PlusUi.style(new Button(activity), false);
         transfer.setAllCaps(false);
         transfer.setText(tr("Transfer to an account…", "Transfer na konto…"));
         transfer.setOnClickListener(v -> pickAccount(activity, name -> target.setText(PayeeRules.TRANSFER + name)));
         box.addView(transfer);
+        final TextView next = chain(activity, box);
+        chain(activity, next, target.getText().toString());
+        target.addTextChangedListener(new TextWatcher() {
+            public void beforeTextChanged(CharSequence s, int a, int b, int c) {
+            }
+
+            public void onTextChanged(CharSequence s, int a, int b, int c) {
+            }
+
+            public void afterTextChanged(Editable s) {
+                chain(activity, next, s.toString());
+            }
+        });
         AlertDialog.Builder builder = new AlertDialog.Builder(activity).setTitle(title).setView(box)
             .setPositiveButton(tr("Save", "Zapisz"), (d, w) -> {
                 String text = pattern.getText().toString().trim();
@@ -140,6 +158,44 @@ final class RuleDialog {
         }
         builder.setNegativeButton(tr("Skip", "Pomiń"), (d, w) -> skip.run())
             .setOnCancelListener(d -> skip.run()).show();
+    }
+
+    /**
+     * The line under a bank-name rule that shows the next step: the payee's own rule (category, account) from the
+     * transaction form, so the two kinds of rules are seen working together. Hidden while no payee is chosen.
+     */
+    static TextView chain(Activity activity, LinearLayout box) {
+        TextView view = new TextView(activity);
+        view.setContentDescription("rule-chain");
+        int space = (int) (6 * activity.getResources().getDisplayMetrics().density);
+        view.setPadding(0, space, 0, space);
+        view.setVisibility(android.view.View.GONE);
+        box.addView(view);
+        return view;
+    }
+
+    static void chain(Activity activity, TextView view, String payee) {
+        String text = chainText(activity, payee);
+        view.setText(text == null ? "" : text);
+        view.setVisibility(text == null ? android.view.View.GONE : android.view.View.VISIBLE);
+    }
+
+    private static String chainText(Activity activity, String payee) {
+        if (payee == null || payee.trim().isEmpty()) return null;
+        String account = PayeeRules.transferAccount(payee);
+        if (account != null) return tr("Saved as a transfer to “", "Zapis jako transfer na konto „") + account + "”.";
+        String[] rule;
+        try {
+            rule = BankImportStore.open(activity).payeeRule(payee.trim());
+        } catch (Exception closed) {
+            return null;
+        }
+        if (rule == null) return tr("“", "„") + payee.trim() + tr("” has no payee rule: the category comes from the last transaction with this payee.",
+            "” nie ma reguły płatnika: kategoria z ostatniej transakcji z tym płatnikiem.");
+        StringBuilder out = new StringBuilder(tr("Then the payee rule fills in: ", "Dalej reguła płatnika wpisze: "));
+        if (rule[0] != null) out.append(tr("category ", "kategoria ")).append(rule[0]);
+        if (rule[1] != null) out.append(rule[0] != null ? " · " : "").append(tr("account ", "konto ")).append(rule[1]);
+        return out.toString();
     }
 
     /** Accounts of the open budget: a rule "Transfer : <account>" turns the entry into a transfer to it. */
@@ -198,7 +254,7 @@ final class RuleDialog {
         }
         String[] items = new String[rules.size()];
         for (int i = 0; i < rules.size(); i++) items[i] = AlertMappings.describe(rules.get(i));
-        new AlertDialog.Builder(activity).setTitle(tr("Payee rules (tap to change or remove)", "Reguły płatników (dotknij, aby zmienić lub usunąć)"))
+        new AlertDialog.Builder(activity).setTitle(tr("Bank names (tap to change or remove)", "Nazwy z banku (dotknij, aby zmienić lub usunąć)"))
             .setItems(items, (d, which) -> actions(activity, rules.get(which), after))
             .setNegativeButton(tr("Close", "Zamknij"), null).show();
     }

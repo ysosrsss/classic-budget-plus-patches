@@ -73,10 +73,13 @@ public final class PayeeRules {
             String shop = suggest(whole.substring(owner.end()));
             if (normalize(shop).length() >= MIN_PATTERN) return shop;
         }
+        // A store number glued to the name ("Biedronka11" → "Biedronka"): the chain name is what stays the same.
+        java.util.regex.Matcher glued = java.util.regex.Pattern.compile("(?u)^(\\p{L}{3,})\\d+(\\s|$)").matcher(whole);
         String cut = whole;
         java.util.regex.Matcher end = java.util.regex.Pattern.compile(
             "(?iu)(\\s+|,|^)(sp\\.?\\s*z\\s*o\\.?\\s*o\\.?|sp\\.\\s*k\\.?|sp\\.\\s*j\\.?|s\\.\\s*a\\.?(\\s|$)|spółka|sklep nr|ul\\.|al\\.|\\S*\\d)").matcher(whole);
-        if (end.find() && end.start() > 0) cut = whole.substring(0, end.start());
+        if (glued.find()) cut = glued.group(1);
+        else if (end.find() && end.start() > 0) cut = whole.substring(0, end.start());
         cut = cut.replaceAll("[\\s,.;:/*-]+$", "").trim();
         if (cut.length() > 40) cut = cut.substring(0, 40).trim();
         return normalize(cut).length() >= MIN_PATTERN ? cut : whole;

@@ -4,6 +4,27 @@ For the full feature list and the menu paths, see the [user guide](docs/USER_GUI
 
 Releases before v1.0.0 are in the [early history](docs/EARLY_HISTORY.md).
 
+## [1.0.7-dev.3](https://github.com/ysosrsss/classic-budget-plus-patches/releases/tag/v1.0.7-dev.3) (2026-12-12)
+
+A pre-release for payees from notifications, one place for payees and accounts, a fix for catalog updates turning a profile off, and a consistent look.
+
+### Features
+
+- **Remember the payee from a notification.** When you change the payee in Add Transaction opened from **To review** and save, Plus asks **Remember the payee?**, as the Enable Banking import does. The rule matches every name containing a text, suggested without the store number (“Biedronka11” → “Biedronka”), so later shops of the chain get your payee at once.
+- **Account and payee…** on a **To review** card has the same “containing” text instead of the exact name from the notification.
+- **Notification diagnostics** starts with a checklist for each bank: access, notifications Android hides, the profile, the bank app, the last payment read and the account link, each with where to tap. Two or more unread notifications since the last payment warn that the bank may have changed its notifications.
+- Receipt notes (**no rule for this title · kept in To review** and others) are shown in Polish with Polish screens.
+- **Payees and accounts** (was **Accounts and payees**) is one place for everything that turns a bank name into a YNAB entry: **Payee rules**, **Bank names** (a name from the bank or a notification → payee or transfer), **Transfer rules** (tap to remove) and **Bank accounts** (notification and Enable Banking). Open it from **Notification profiles**, **Plus settings → Account suggestions → Payees and accounts…** or one button in the Enable Banking settings. Payee rules still work on their own.
+- **See what happens next.** The **Bank name → payee** window (was **Payee in YNAB for this name?**) shows what the payee rule then fills in, for example “Then the payee rule fills in: category Groceries · account Checking”, or that the entry becomes a transfer.
+- The remaining plain Android buttons (sync choice, WebDAV, Folder, payee rules, dialogs) use the Plus look; **Payees and accounts** explains an empty notification section.
+
+### Bug Fixes
+
+- **Notification profiles**: updating a profile from the catalog turned it off, so bank notifications stopped being caught until it was turned on again. A profile that was on now stays on (only the first transaction asks to confirm it); a new profile still starts off.
+- **Account and payee…** on a **To review** card offers **Transfer to an account…** again.
+- **Always a transfer?** suggests the bank's name, never a generic description such as “Card purchase”, “Transfer” or “Top-up”.
+
+
 ## [1.0.7-dev.2](https://github.com/ysosrsss/classic-budget-plus-patches/releases/tag/v1.0.7-dev.2) (2026-12-11)
 
 A pre-release for bank notifications Android hides from Plus, top-ups of your own accounts and a faster **From bank**.

@@ -55,10 +55,35 @@ final class AlertMappings {
     }
 
     private void render() throws Exception {
-        a.page(tr("Accounts and payees","Konta i płatnicy"));
-        // Cards and rows like the other Plus menus (was: a column of grey buttons).
-        a.list.addView(PlusUi.groupLabel(a, tr("Notification account → YNAB","Rachunek z powiadomienia → konto YNAB")));
+        // One place for every rule about payees and accounts (12.12: five windows and two menu paths before).
+        // Order: what works without a bank first, then what the notifications and Enable Banking add.
+        a.page(tr("Payees and accounts","Płatnicy i konta"));
+        payeeRules();
+        a.list.addView(PlusUi.groupLabel(a, tr("Bank names → YNAB payee or transfer","Nazwy z banku → płatnik YNAB lub transfer")));
         LinearLayout card = PlusUi.card(a);
+        JSONArray list = new JSONArray(bank.getString("payee_rules","[]"));
+        for (int i = 0; i < list.length(); i++) {
+            JSONObject rule = list.getJSONObject(i);
+            String src = rule.getString("pattern"), dest = rule.getString("payee");
+            boolean transfer = PayeeRules.transferAccount(dest) != null;
+            PlusUi.row(card, src, "→ " + (transfer ? PayeeRules.transferAccount(dest) : dest),
+                transfer ? tr("Transfer","Transfer") : null, PlusUi.PILL_OK, "mapping-rule " + src, () -> edit(src,dest,true));
+        }
+        PlusUi.row(card, tr("Add a bank name…","Dodaj nazwę z banku…"), null, null, 0, "mapping-add-rule", () -> edit("","",false));
+        for (String pkg : a.packages()) {
+            AlertProfileListener.Sample s = AlertProfileListener.sample(pkg);
+            if (s != null && s.hit != null) PlusUi.row(card, s.hit.payee, tr("Last notification · ","Ostatnie powiadomienie · ") + profileName(pkg),
+                null, 0, "mapping-from-sample " + pkg, () -> edit(s.hit.payee,"",false));
+        }
+        a.list.addView(card, PlusUi.cardParams(a));
+        a.list.addView(PlusUi.small(a, tr("The longest matching name fragment wins. Two different names can point to the same payee. "
+            + "“Transfer to an account…” turns a notification into a transfer (e.g. a top-up of another account).",
+            "Wygrywa najdłuższy pasujący fragment nazwy. Dwie różne nazwy mogą wskazywać tego samego płatnika. "
+            + "„Transfer na konto…” zamienia powiadomienie w transfer (np. doładowanie innego konta).")));
+        transferRules();
+        // Cards and rows like the other Plus menus (was: a column of grey buttons).
+        a.list.addView(PlusUi.groupLabel(a, tr("Bank accounts · notification → YNAB","Rachunki banku · powiadomienie → konto YNAB")));
+        card = PlusUi.card(a);
         if (budget.isEmpty()) PlusUi.row(card, tr("Open a budget to assign accounts.","Otwórz budżet, aby przypisać konta."), null, null, 0, null, null);
         else {
             for (String pkg : a.packages()) {
@@ -81,11 +106,16 @@ final class AlertMappings {
                         }).setNegativeButton(tr("Cancel", "Anuluj"),null).show();
                 });
             }
+            // Without a profile the section was a bare heading over nothing; say what fills it.
+            if (a.packages().isEmpty()) PlusUi.row(card, tr("No notification profile is on yet.","Żaden profil powiadomień nie jest jeszcze włączony."),
+                tr("Accounts appear here once a bank's profile is on.","Rachunki pojawią się tu po włączeniu profilu banku."), null, 0, null, null);
         }
         a.list.addView(card, PlusUi.cardParams(a));
-        a.list.addView(PlusUi.groupLabel(a, "Enable Banking → YNAB"));
-        card = PlusUi.card(a);
         JSONObject connections = new JSONObject(bank.getString("connections","{}"));
+        // Without Enable Banking the section was an empty card: those who do not use it do not see it.
+        if (connections.length() == 0) return;
+        a.list.addView(PlusUi.groupLabel(a, tr("Bank accounts · Enable Banking → YNAB","Rachunki banku · Enable Banking → konto YNAB")));
+        card = PlusUi.card(a);
         boolean any = false;
         for (Iterator<String> it = connections.keys(); it.hasNext();) {
             String name = it.next();
@@ -104,27 +134,39 @@ final class AlertMappings {
         }
         if (!any) PlusUi.row(card, tr("No connected accounts for this view.","Brak połączonych rachunków do wyświetlenia."), null, null, 0, null, null);
         a.list.addView(card, PlusUi.cardParams(a));
-        a.list.addView(PlusUi.groupLabel(a, tr("Name → YNAB payee or transfer","Nazwa → płatnik YNAB lub transfer")));
-        card = PlusUi.card(a);
-        JSONArray list = new JSONArray(bank.getString("payee_rules","[]"));
-        for (int i = 0; i < list.length(); i++) {
-            JSONObject rule = list.getJSONObject(i);
-            String src = rule.getString("pattern"), dest = rule.getString("payee");
-            boolean transfer = PayeeRules.transferAccount(dest) != null;
-            PlusUi.row(card, src, "→ " + (transfer ? PayeeRules.transferAccount(dest) : dest),
-                transfer ? tr("Transfer","Transfer") : null, PlusUi.PILL_OK, "mapping-rule " + src, () -> edit(src,dest,true));
-        }
-        PlusUi.row(card, tr("Add a payee name…","Dodaj nazwę płatnika…"), null, null, 0, "mapping-add-rule", () -> edit("","",false));
-        for (String pkg : a.packages()) {
-            AlertProfileListener.Sample s = AlertProfileListener.sample(pkg);
-            if (s != null && s.hit != null) PlusUi.row(card, s.hit.payee, tr("Last notification · ","Ostatnie powiadomienie · ") + profileName(pkg),
-                null, 0, "mapping-from-sample " + pkg, () -> edit(s.hit.payee,"",false));
+    }
+
+    /** The form's own rules (payee → category and account): independent of banks, managed in their own screen. */
+    private void payeeRules() {
+        a.list.addView(PlusUi.groupLabel(a, tr("Payee rules","Reguły płatników")));
+        LinearLayout card = PlusUi.card(a);
+        PlusUi.row(card, tr("Payee rules…","Reguły płatników…"),
+            tr("Payee → category and account in the transaction form. Works without a bank.","Płatnik → kategoria i konto w formularzu transakcji. Działa bez banku."),
+            null, 0, "mapping-payee-rules", () -> a.startActivity(new android.content.Intent(a, PayeeRulesActivity.class)));
+        a.list.addView(card, PlusUi.cardParams(a));
+    }
+
+    /** "Always a transfer" rules from Enable Banking: shown here too, tap one to remove it. */
+    private void transferRules() {
+        final List<TransferRules.Rule> rules = TransferRules.load(a);
+        if (rules.isEmpty()) return;
+        a.list.addView(PlusUi.groupLabel(a, tr("Transfer rules","Reguły transferów")));
+        LinearLayout card = PlusUi.card(a);
+        for (final TransferRules.Rule r : rules) {
+            int own = guids.indexOf(r.account), peer = guids.indexOf(r.peer);
+            String ownName = own < 0 ? "?" : names.get(own), peerName = peer < 0 ? "?" : names.get(peer);
+            final String direction = r.sign > 0 ? peerName + " → " + ownName : ownName + " → " + peerName;
+            PlusUi.row(card, "„" + r.pattern + "”", tr("Transfer ","Transfer ") + direction, null, 0, "mapping-transfer-rule " + r.pattern, () ->
+                new AlertDialog.Builder(a).setMessage(tr("Remove the rule “","Usunąć regułę „") + r.pattern + "” · " + direction + "?")
+                    .setNegativeButton(tr("Cancel","Anuluj"),null)
+                    .setPositiveButton(tr("Remove","Usuń"),(d,w) -> {
+                        TransferRules.save(a, TransferRules.remove(rules, r));
+                        show(a);
+                    }).show());
         }
         a.list.addView(card, PlusUi.cardParams(a));
-        a.list.addView(PlusUi.small(a, tr("The longest matching name fragment wins. Two different names can point to the same payee. "
-            + "“Transfer to an account…” turns a notification into a transfer (e.g. a top-up of another account).",
-            "Wygrywa najdłuższy pasujący fragment nazwy. Dwie różne nazwy mogą wskazywać tego samego płatnika. "
-            + "„Transfer na konto…” zamienia powiadomienie w transfer (np. doładowanie innego konta).")));
+        a.list.addView(PlusUi.small(a, tr("A bank line on the first account containing this text becomes a transfer (Enable Banking).",
+            "Linia z banku na koncie zawierająca ten tekst staje się transferem (Enable Banking).")));
     }
 
     private String profileName(String pkg) {
@@ -186,19 +228,31 @@ final class AlertMappings {
 
     private void edit(String source, String target, boolean existing) {
         LinearLayout form = a.column();
-        EditText src = a.field(form,tr("Name fragment, at least 3 characters","Fragment nazwy, co najmniej 3 znaki"),source);
-        EditText dest = a.field(form,tr("Payee in YNAB","Płatnik w YNAB"),target);
+        EditText src = a.field(form,tr("Name contains (at least 3 characters)","Nazwa zawiera (co najmniej 3 znaki)"),source);
+        EditText dest = a.field(form,tr("YNAB payee","Płatnik YNAB"),target);
         android.widget.AutoCompleteTextView suggested = (android.widget.AutoCompleteTextView) dest;
         suggested.setAdapter(new android.widget.ArrayAdapter<String>(a,android.R.layout.simple_dropdown_item_1line,payees));
         // Budget payees appear from the first letter; the hint says so (with the default 2 letters the list went unnoticed).
         suggested.setThreshold(1);
         suggested.setHint(tr("Start typing: payees from the budget","Zacznij pisać: płatnicy z budżetu"));
-        android.widget.Button transfer = new android.widget.Button(a);
+        android.widget.Button pick = PlusUi.style(new android.widget.Button(a), false);
+        pick.setAllCaps(false);
+        pick.setText(tr("Choose from the budget payees…","Wybierz z płatników w budżecie…"));
+        pick.setOnClickListener(v -> RuleDialog.pickPayee(a, dest::setText));
+        form.addView(pick);
+        android.widget.Button transfer = PlusUi.style(new android.widget.Button(a), false);
         transfer.setAllCaps(false);
         transfer.setText(tr("Transfer to an account…","Transfer na konto…"));
         transfer.setOnClickListener(v -> RuleDialog.pickAccount(a,name -> dest.setText(PayeeRules.TRANSFER + name)));
         form.addView(transfer);
-        AlertDialog.Builder box = new AlertDialog.Builder(a).setTitle(tr("Payee rule","Reguła płatnika")).setView(form)
+        final android.widget.TextView next = RuleDialog.chain(a, form);
+        RuleDialog.chain(a, next, target);
+        dest.addTextChangedListener(new android.text.TextWatcher() {
+            public void beforeTextChanged(CharSequence t, int x, int y, int z) { }
+            public void onTextChanged(CharSequence t, int x, int y, int z) { }
+            public void afterTextChanged(android.text.Editable t) { RuleDialog.chain(a, next, t.toString()); }
+        });
+        AlertDialog.Builder box = new AlertDialog.Builder(a).setTitle(tr("Bank name → payee","Nazwa z banku → płatnik")).setView(form)
             .setNegativeButton(tr("Cancel", "Anuluj"),null).setPositiveButton("OK",null);
         if (existing) box.setNeutralButton(tr("Remove","Usuń"),(d,n) -> save(source,"",""));
         AlertDialog dialog = box.create();

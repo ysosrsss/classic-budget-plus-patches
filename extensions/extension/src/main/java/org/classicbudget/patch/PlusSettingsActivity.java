@@ -166,6 +166,10 @@ public class PlusSettingsActivity extends Activity {
         // Payee rules left the overflow menu in 076 (destinations moved to the drawer); this is their entry now.
         link(layout, tr("Payee rules…", "Reguły płatników…"), null, "settings-payee-rules",
             () -> startActivity(new android.content.Intent(this, PayeeRulesActivity.class)));
+        // Notifications and Enable Banking add their own rules (bank names, transfers, bank accounts): one place for them.
+        if (BackendSelector.hasActivity(this, AlertProfilesActivity.class)) link(layout, tr("Payees and accounts…", "Płatnicy i konta…"),
+            tr("Bank names, transfer rules and bank accounts (notifications, Enable Banking)", "Nazwy z banku, reguły transferów i rachunki banku (powiadomienia, Enable Banking)"),
+            "settings-payees-accounts", () -> startActivity(new android.content.Intent(this, AlertProfilesActivity.class).putExtra(AlertProfilesActivity.EXTRA_MAPPINGS, true)));
         layout=section(page,"accounts",tr("My accounts","Moje konta"),tr("Accounts this phone may suggest","Konta podpowiadane na tym telefonie"));
         note(layout, tr("Untick accounts this phone should not suggest (e.g. your partner's). You can still pick them by hand.", "Odznacz konta, których ten telefon ma nie podpowiadać (np. konta partnera). Nadal można je wybrać ręcznie."));
         accounts(layout);
@@ -264,7 +268,7 @@ public class PlusSettingsActivity extends Activity {
         rulesBox.setOrientation(LinearLayout.VERTICAL);
         layout.addView(rulesBox);
         showRules();
-        Button add = new Button(this);
+        Button add = PlusUi.style(new Button(this), true);
         add.setText(tr("Add rule", "Dodaj regułę"));
         add.setContentDescription("rule-add");
         add.setOnClickListener(view -> addRule());
@@ -656,7 +660,7 @@ public class PlusSettingsActivity extends Activity {
         if (self != null && DeviceTakeover.available(budget)) {
             Set<String> candidates = new LinkedHashSet<>();
             for (String[] row : rows) candidates.add(row[1]);
-            Button takeOver = new Button(this);
+            Button takeOver = PlusUi.style(new Button(this), false);
             takeOver.setAllCaps(false);
             takeOver.setText(tr("Take over a device's place…", "Przejmij miejsce urządzenia…"));
             takeOver.setContentDescription("device-takeover");
@@ -765,7 +769,7 @@ public class PlusSettingsActivity extends Activity {
     }
 
     void deviceName(LinearLayout layout,final String device){
-        final Button name=new Button(this);name.setAllCaps(false);final String label=DeviceNames.all(this).get(device);
+        final Button name=PlusUi.style(new Button(this), false);name.setAllCaps(false);final String label=DeviceNames.all(this).get(device);
         name.setText((label==null?tr("Name device","Nazwij urządzenie"):label)+" ("+device+")");name.setContentDescription("device-name:"+device);layout.addView(name);
         name.setOnClickListener(new View.OnClickListener(){public void onClick(View v){
             final EditText input=new EditText(PlusSettingsActivity.this);input.setSingleLine(true);input.setHint(tr("Device name","Nazwa urządzenia"));input.setText(DeviceNames.all(PlusSettingsActivity.this).get(device));input.setContentDescription("device-name-input");

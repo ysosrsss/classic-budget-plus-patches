@@ -341,10 +341,36 @@ public final class NotificationEntry {
         if (id == null) return;
         saving.remove(saveKey(activity, id));
         try {
-            if (alreadySaved(selectedBudget(activity), id)) MerchantStore.markReviewed(activity, id);
+            BankImportStore store = selectedBudget(activity);
+            if (alreadySaved(store, id)) {
+                MerchantStore.markReviewed(activity, id);
+                noteChangedPayee(activity, store, id);
+            }
         } catch (Exception ignored) {
             // Opening the same notification again checks the persistent marker before it offers a draft.
         }
+    }
+
+    /** Bank name and the payee the person chose instead, asked about once "To review" is back in front. */
+    static String[] changedPayee;
+
+    /**
+     * The person replaced the payee Plus filled in (the bank's name or its rule) with another one in the form: offer
+     * to remember it, as the bank import does. Transfers and an unchanged payee ask nothing.
+     */
+    private static void noteChangedPayee(Activity activity, BankImportStore store, String id) throws Exception {
+        MerchantNames.Seen entry = receipt(activity, id);
+        if (entry == null || entry.name == null || entry.name.trim().isEmpty()) return;
+        String saved = null;
+        try (Cursor rows = store.db.rawQuery("SELECT p.name FROM txnTable t LEFT JOIN payeeTable p ON p._id=t.payeeId"
+            + " WHERE instr(t.memo, ?) > 0 AND t.deleted=0 LIMIT 1", new String[] {marker(id)})) {
+            if (rows.moveToFirst()) saved = rows.getString(0);
+        }
+        if (saved == null || saved.trim().isEmpty() || saved.startsWith("Transfer")) return;
+        PayeeRules.Rule rule = PayeeRules.find(entry.name, RuleDialog.load(activity));
+        String filled = rule == null ? BankImportCore.safePayee(entry.name) : rule.payee;
+        if (saved.trim().equalsIgnoreCase(filled == null ? "" : filled.trim())) return;
+        changedPayee = new String[] {entry.name, rule == null ? PayeeRules.suggest(entry.name) : rule.pattern, saved.trim()};
     }
 
     private static final String CONFIRMED = "org.classicbudget.patch.RECEIPT_CONFIRMED";

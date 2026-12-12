@@ -898,9 +898,10 @@ public final class EnableBankingActivity extends Activity {
             });
         }
         final List<PayeeRules.Rule> rules = RuleDialog.load(this);
-        if (!rules.isEmpty()) button(tr("Payee rules (", "Reguły płatników (") + rules.size() + ")…", () -> RuleDialog.manage(this, this::render));
+        // Bank names, transfer rules and the account links live together in "Payees and accounts" (one place for all).
         final List<TransferRules.Rule> transfers = TransferRules.load(this);
-        if (!transfers.isEmpty()) button(tr("Transfer rules (", "Reguły transferów (") + transfers.size() + ")…", this::manageTransferRules);
+        button(tr("Payees and accounts (", "Płatnicy i konta (") + rules.size() + tr(" names, ", " nazw, ") + transfers.size() + tr(" transfer rules)…", " reguł transferów)…"),
+            () -> startActivity(new Intent(this, AlertProfilesActivity.class).putExtra(AlertProfilesActivity.EXTRA_MAPPINGS, true)));
     }
 
     /** The "always a transfer" rules: tap one to remove it. */
@@ -2496,7 +2497,7 @@ public final class EnableBankingActivity extends Activity {
         payee.setText(l.payee);
         payee.setSingleLine(true);
         box.addView(payee);
-        Button pick = new Button(this);
+        Button pick = PlusUi.style(new Button(this), false);
         pick.setAllCaps(false);
         pick.setText(tr("Choose from the budget's payees…", "Wybierz z płatników w budżecie…"));
         pick.setOnClickListener(v -> RuleDialog.pickPayee(this, payee::setText));
@@ -2514,7 +2515,7 @@ public final class EnableBankingActivity extends Activity {
             box.addView(pattern);
         }
         final AlertDialog[] dialog = new AlertDialog[1];
-        Button transfer = new Button(this);
+        Button transfer = PlusUi.style(new Button(this), false);
         transfer.setAllCaps(false);
         transfer.setText(l.transferAccount == null ? tr("Transfer between accounts…", "Transfer między kontami…") : tr("Transfer account: ", "Konto transferu: ") + l.transferAccount.name);
         transfer.setOnClickListener(v -> {
@@ -2523,7 +2524,7 @@ public final class EnableBankingActivity extends Activity {
         });
         box.addView(transfer);
         if (l.transferAccount != null) {
-            Button ordinary = new Button(this);
+            Button ordinary = PlusUi.style(new Button(this), false);
             ordinary.setText(tr("Back to a regular entry", "Wróć do zwykłego wpisu"));
             ordinary.setAllCaps(false);
             ordinary.setOnClickListener(v -> {
@@ -2535,7 +2536,7 @@ public final class EnableBankingActivity extends Activity {
             });
             box.addView(ordinary);
         }
-        Button category = new Button(this);
+        Button category = PlusUi.style(new Button(this), false);
         category.setAllCaps(false);
         category.setText(tr("Category: ", "Kategoria: ") + (l.categoryId > 0 ? store.categoryName(l.categoryId) : tr("choose…", "wybierz…")));
         category.setOnClickListener(v -> pickCategory(store, id -> {
@@ -2554,7 +2555,7 @@ public final class EnableBankingActivity extends Activity {
                 + (gone.payee == null || gone.payee.trim().isEmpty() ? "" : " · " + gone.payee.trim()));
             why.setPadding(0, dp(10), 0, dp(4));
             box.addView(why);
-            Button again = new Button(this);
+            Button again = PlusUi.style(new Button(this), false);
             again.setAllCaps(false);
             again.setText(tr("Add it again", "Dodaj ponownie"));
             again.setOnClickListener(v -> {
@@ -2562,7 +2563,7 @@ public final class EnableBankingActivity extends Activity {
                 addDeletedAgain(l);
             });
             box.addView(again);
-            Button keep = new Button(this);
+            Button keep = PlusUi.style(new Button(this), false);
             keep.setAllCaps(false);
             keep.setText(tr("Keep it deleted (do not ask again)", "Zostaw usunięty (nie pytaj więcej)"));
             keep.setOnClickListener(v -> {
@@ -2572,7 +2573,7 @@ public final class EnableBankingActivity extends Activity {
             box.addView(keep);
         }
         for (final BankImportCore.Existing e : l.decision.candidates) {
-            Button match = new Button(this);
+            Button match = PlusUi.style(new Button(this), false);
             match.setAllCaps(false);
             match.setText(tr("Match the entry: ", "Połącz z wpisem: ") + e.date + " · " + money(e.amount, l.decision.scale)
                 + " · " + (e.payee == null ? "" : e.payee) + (e.memo == null || e.memo.isEmpty() ? "" : " · " + e.memo));
@@ -2587,7 +2588,7 @@ public final class EnableBankingActivity extends Activity {
             box.addView(match);
         }
         for (final BankImportCore.Scheduled s : l.decision.schedules) {
-            Button enter = new Button(this);
+            Button enter = PlusUi.style(new Button(this), false);
             enter.setAllCaps(false);
             boolean sameAmount = s.amount == l.decision.amount;
             enter.setText(tr("Enter the schedule and match: ", "Wprowadź zlecenie i połącz: ") + scheduleLabel(s,l.decision.scale) + (sameAmount ? "" : tr(" (saves the bank amount)", " (zapisze kwotę z banku)")));
@@ -2604,7 +2605,7 @@ public final class EnableBankingActivity extends Activity {
             box.addView(enter);
         }
         for (final BankImportCore.Existing e : l.mistakes) {
-            Button mistake = new Button(this);
+            Button mistake = PlusUi.style(new Button(this), false);
             mistake.setAllCaps(false);
             String what = e.date + " · " + money(e.amount, l.decision.scale) + " · " + (e.payee == null ? "" : e.payee);
             if (e.accountId > 0) {
@@ -2638,7 +2639,7 @@ public final class EnableBankingActivity extends Activity {
             box.addView(mistake);
         }
         if (l.asksAboutMistake()) {
-            Button other = new Button(this);
+            Button other = PlusUi.style(new Button(this), false);
             other.setAllCaps(false);
             other.setText(tr("A different expense (add as new)", "To inny wydatek (dodaj jako nową)"));
             other.setOnClickListener(v -> {
@@ -2650,7 +2651,7 @@ public final class EnableBankingActivity extends Activity {
             box.addView(other);
         }
         if (l.moveFrom != null) {
-            Button keep = new Button(this);
+            Button keep = PlusUi.style(new Button(this), false);
             keep.setAllCaps(false);
             keep.setText(tr("Do not move from “", "Nie przenoś z „") + l.moveFrom.accountName + "”");
             keep.setOnClickListener(v -> {
@@ -2662,7 +2663,7 @@ public final class EnableBankingActivity extends Activity {
             box.addView(keep);
         }
         if (!l.decision.candidates.isEmpty() || !l.decision.schedules.isEmpty()) {
-            Button asNew = new Button(this);
+            Button asNew = PlusUi.style(new Button(this), false);
             asNew.setAllCaps(false);
             asNew.setText(tr("Add as a new transaction", "Dodaj jako nową operację"));
             asNew.setOnClickListener(v -> {
@@ -3343,7 +3344,7 @@ public final class EnableBankingActivity extends Activity {
         for (final Line line : choices) {
             long diff = line.decision.amount - entry.amount;
             boolean allowed = diff == 0 || correctable;
-            Button pick = new Button(this);
+            Button pick = PlusUi.style(new Button(this), false);
             pick.setAllCaps(false);
             pick.setText(dayMonth(line.decision.row.date) + " · " + reviewName(line) + " · " + plMoney(line.decision.amount, check.scale)
                 + (diff == 0 ? "" : tr(" (difference ", " (różnica ") + (diff > 0 ? "+" : "") + plMoney(diff, check.scale) + ")"));
@@ -3358,7 +3359,7 @@ public final class EnableBankingActivity extends Activity {
         actions.setText(correctable ? tr("\nOr fix the entry itself:", "\nAlbo popraw sam wpis:") : tr("\nThis is a transfer or a split: delete or fix it in YNAB.", "\nTo transfer lub podział: usuń lub popraw go w YNAB."));
         box.addView(actions);
         if (correctable) {
-            Button remove = new Button(this);
+            Button remove = PlusUi.style(new Button(this), false);
             remove.setAllCaps(false);
             remove.setText(tr("Delete the entry from YNAB", "Usuń wpis z YNAB"));
             remove.setEnabled(!busy);
@@ -3367,7 +3368,7 @@ public final class EnableBankingActivity extends Activity {
                 confirmRemoveUnconfirmed(check, entry, store);
             });
             box.addView(remove);
-            Button amount = new Button(this);
+            Button amount = PlusUi.style(new Button(this), false);
             amount.setAllCaps(false);
             amount.setText(duplicate == null ? tr("Fix the amount…", "Popraw kwotę…") : tr("Fix the amount… (for example when it is not a duplicate)", "Popraw kwotę… (np. gdy to nie duplikat)"));
             amount.setEnabled(!busy);

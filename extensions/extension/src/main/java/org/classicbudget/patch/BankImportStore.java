@@ -211,6 +211,35 @@ final class BankImportStore {
         }
     }
 
+    /**
+     * What a payee rule ("Remember the rule" in the form) fills in for this payee: {category, account}, each null when
+     * the rule does not set it; null when no rule matches. Shown under the bank-name rule so the chain is visible.
+     */
+    String[] payeeRule(String payee) {
+        if (payee == null || payee.trim().isEmpty()) return null;
+        String category = null, account = null;
+        try (Cursor c = db.rawQuery(categoryQuery(), new String[] {payee})) {
+            int rule = c.getColumnIndex("cb_remember");
+            if (rule >= 0 && c.moveToFirst() && c.getInt(rule) == 1) category = categoryName(c.getLong(0));
+        } catch (RuntimeException ignored) {
+            // No rule support in this build: nothing to show.
+        }
+        try {
+            String sql = (String) Class.forName("org.classicbudget.patch.AccountSuggest").getMethod("payeeSql").invoke(null);
+            try (Cursor c = db.rawQuery(sql, new String[] {payee})) {
+                int rule = c.getColumnIndex("cb_remember");
+                if (rule >= 0 && c.moveToFirst() && c.getInt(rule) == 1) {
+                    try (Cursor a = db.rawQuery("SELECT name FROM accountTable WHERE _id = ?", new String[] {Long.toString(c.getLong(0))})) {
+                        if (a.moveToFirst()) account = a.getString(0);
+                    }
+                }
+            }
+        } catch (ReflectiveOperationException | LinkageError | RuntimeException ignored) {
+            // Account part is optional.
+        }
+        return category == null && account == null ? null : new String[] {category, account};
+    }
+
     /** Payee rule first, then the category last used with this payee (the Plus/original suggestion). */
     long suggestCategory(String payee, boolean inflow) {
         if (inflow) {

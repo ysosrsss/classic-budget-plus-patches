@@ -103,6 +103,9 @@ public final class NotificationReviewActivity extends Activity {
         refreshHiddenBanner();
         renderRows();
         handler.post(pulse);
+        String[] changed = NotificationEntry.changedPayee;
+        NotificationEntry.changedPayee = null;
+        if (changed != null) RuleDialog.rememberChosen(this, changed[0], changed[1], changed[2]);
     }
 
     @Override protected void onPause() {
@@ -398,7 +401,10 @@ public final class NotificationReviewActivity extends Activity {
 
     private void showDiagnostics() {
         SharedPreferences store = MerchantStore.prefs(this);
-        String report = "Classic Budget Plus · Android " + android.os.Build.VERSION.RELEASE
+        // The checklist first (what to tap), the raw counters below for a bug report.
+        String report = ReceiptCheck.report(this, accessGranted(this), AlertProfileListener.connected)
+            + tr("\n\nDetails\n", "\n\nSzczegóły\n")
+            + "Classic Budget Plus · Android " + android.os.Build.VERSION.RELEASE
             + "\n" + status(this)
             + tr("\nTo review · ", "\nDo przejrzenia · ") + MerchantStore.unread(this)
             + tr("\nReceived automatically since switched on", "\nAutomatyczny odbiór od włączenia")
@@ -425,7 +431,7 @@ public final class NotificationReviewActivity extends Activity {
             } catch (NumberFormatException malformed) {
                 continue;
             }
-            out.append("\n").append(formatTime(time)).append(" · ").append(skip[1]);
+            out.append("\n").append(formatTime(time)).append(" · ").append(ReceiptCheck.shown(skip[1]));
         }
         return out.toString();
     }
@@ -456,7 +462,7 @@ public final class NotificationReviewActivity extends Activity {
         long received = prefs.getLong("last_received", 0);
         if (received == 0) return connection + tr("\nNo result for the last notification yet.", "\nBrak wyniku ostatniego powiadomienia.");
         return connection + tr("\nLast received · ", "\nOstatni automatyczny odbiór · ") + formatTime(received)
-            + "\n" + prefs.getString("last_result", "");
+            + "\n" + ReceiptCheck.shown(prefs.getString("last_result", ""));
     }
 
     private static String formatTime(long millis) {
