@@ -23,8 +23,13 @@ final class BankSync {
     static final int SYNC_DAYS_BACK = 89;
     /** After a clean check, the next download starts this many days before it: late bookings still arrive. */
     static final int CHECKPOINT_OVERLAP = 7;
-    /** Background choices in minutes; 0 = off. Default: on every start, at most every 15 minutes. */
+    /** Background choices in minutes; 0 = off. */
     static final int[] INTERVALS = {15, 360, 720, 1440, 0};
+    /**
+     * Default: once a day. A background download has no PSU headers, and many banks allow about four of those a day
+     * (two accounts = two downloads each); the person's own downloads carry them and are not limited that way.
+     */
+    static final int DEFAULT_INTERVAL = 1440;
     static String[] intervalLabels() { return new String[] {tr("On every open (at most every 15 min)", "Przy każdym otwarciu (najwyżej co 15 min)"), tr("Every 6 hours", "Co 6 godzin"), tr("Every 12 hours", "Co 12 godzin"),
         tr("Once a day", "Raz na dobę"),
         // Nothing in the background; "From bank" in the menu or "Download" on the bank screen still downloads.
@@ -57,7 +62,7 @@ final class BankSync {
     }
 
     static int interval(Context context) {
-        return prefs(context).getInt("sync_interval", INTERVALS[0]);
+        return prefs(context).getInt("sync_interval", DEFAULT_INTERVAL);
     }
 
     static String intervalLabel(Context context) {
@@ -96,14 +101,14 @@ final class BankSync {
                 && System.currentTimeMillis() - last.time < FRESH_MS) {
                 return last;
             } else {
-                running = start(app, wide);
+                running = start(app, wide, true);
             }
         }
         Snapshot result = await(running);
         // The joined download was for another budget or did not read the whole window: ask once more.
         if (joined && (!key.equals(result.budgetKey) || (wide && !result.wide))) {
             synchronized (BankSync.class) {
-                running = start(app, wide);
+                running = start(app, wide, true);
             }
             result = await(running);
         }
@@ -122,7 +127,7 @@ final class BankSync {
             if (since >= 0 && since < minutes * 60_000L) return;
             synchronized (BankSync.class) {
                 if (task != null && !task.isDone()) return;
-                final FutureTask<Snapshot> running = start(app, false);
+                final FutureTask<Snapshot> running = start(app, false, false);
                 new Thread(() -> {
                     try {
                         Snapshot snapshot = running.get();
@@ -138,8 +143,9 @@ final class BankSync {
         }
     }
 
-    private static FutureTask<Snapshot> start(final Context app, final boolean wide) {
-        FutureTask<Snapshot> created = new FutureTask<>(() -> fetch(app, wide));
+    /** {@code present}: the person asked for this download now (PSU headers); false in the background. */
+    private static FutureTask<Snapshot> start(final Context app, final boolean wide, final boolean present) {
+        FutureTask<Snapshot> created = new FutureTask<>(() -> fetch(app, wide, present));
         task = created;
         new Thread(created).start();
         return created;
@@ -155,7 +161,7 @@ final class BankSync {
         }
     }
 
-    private static Snapshot fetch(Context context, boolean wide) throws Exception {
+    private static Snapshot fetch(Context context, boolean wide, boolean present) throws Exception {
         BankImportStore store = BankImportStore.open(context);
         EnableBankingClient client = EnableBankingStore.client(context);
         SharedPreferences prefs = prefs(context);
@@ -164,6 +170,8 @@ final class BankSync {
         snapshot.wide = wide;
         String to = BankImportStore.today(0);
         for (Map.Entry<String, Object> connection : EnableBankingStore.connections(context).entrySet()) {
+            Map<String, String> psu = null;
+            boolean psuAsked = false;
             for (Map<String, Object> account : EnableBankingStore.accounts(connection.getValue())) {
                 String guid = prefs.getString(EnableBankingActivity.mapKey(store.key, account), "");
                 BankImportStore.Account target = guid.isEmpty() ? null : store.account(guid);
@@ -181,8 +189,22 @@ final class BankSync {
                 raw.guid = guid;
                 raw.to = to;
                 raw.from = window(store, prefs, target.id, raw, wide);
+                if (present && !psuAsked) {
+                    psuAsked = true;
+                    psu = PsuHeaders.forBank(context, client, raw.bank, connection.getValue());
+                }
                 try {
-                    raw.transactions = client.transactions(raw.uid, raw.from, to);
+                    try {
+                        raw.transactions = client.transactions(raw.uid, raw.from, to, psu);
+                    } catch (EnableBankingCore.BankException rejected) {
+                        // The bank or Enable Banking did not accept our PSU headers (HTTP 400/422): remember it for
+                        // this bank and ask once more as before, without them. Never after 429 or 401.
+                        String text = String.valueOf(rejected.getMessage());
+                        if (psu == null || !(text.contains("HTTP 422") || text.contains("HTTP 400"))) throw rejected;
+                        prefs.edit().putBoolean(PsuHeaders.offKey(raw.bank), true).apply();
+                        psu = null;
+                        raw.transactions = client.transactions(raw.uid, raw.from, to, null);
+                    }
                 } catch (EnableBankingCore.BankException refused) {
                     if (String.valueOf(refused.getMessage()).contains("HTTP 429")) {
                         prefs.edit().putBoolean(limitedKey(raw.bank), true).apply();
@@ -190,7 +212,7 @@ final class BankSync {
                     throw refused;
                 }
                 try {
-                    raw.balances = client.balances(raw.uid);
+                    raw.balances = client.balances(raw.uid, psu);
                 } catch (Exception unavailable) {
                     // The balance is a check only: the transactions are still reviewed without it.
                     raw.balanceError = unavailable.getMessage() == null ? unavailable.getClass().getSimpleName() : unavailable.getMessage();

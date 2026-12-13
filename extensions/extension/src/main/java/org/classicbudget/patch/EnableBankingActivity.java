@@ -551,6 +551,7 @@ public final class EnableBankingActivity extends Activity {
         work(tr("Saving consent…", "Zapisywanie zgody…"), () -> {
             Map<String, Object> session = EnableBankingStore.client(this).createSession(code);
             EnableBankingStore.saveConnection(this, bank, session);
+            EnableBankingStore.prefs(this).edit().remove(PsuHeaders.requiredKey(bank)).remove(PsuHeaders.offKey(bank)).commit();
             if (!country.isEmpty()) EnableBankingStore.prefs(this).edit().putString("country|" + bank, country).commit();
             int count = EnableBankingStore.accounts(session).size();
             return tr("Connected ", "Połączono ") + bank + (country.isEmpty() ? "" : " (" + country + ")") + tr(". Accounts: ", ". Rachunki: ") + count

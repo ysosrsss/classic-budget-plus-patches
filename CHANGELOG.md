@@ -4,6 +4,15 @@ For the full feature list and the menu paths, see the [user guide](docs/USER_GUI
 
 Releases before v1.0.0 are in the [early history](docs/EARLY_HISTORY.md).
 
+## [1.0.7-dev.6](https://github.com/ysosrsss/classic-budget-plus-patches/releases/tag/v1.0.7-dev.6) (2026-12-13)
+
+A pre-release for banks that refuse downloads with HTTP 429.
+
+### Bug Fixes
+
+- **Enable Banking: HTTP 429 after a few downloads a day.** Many banks allow only about four downloads a day without the customer present, and every download from Plus counted as one. **Download** and **Refresh from the bank** now tell the bank that you started them (the headers Enable Banking asks for: the app and the phone's network address, plus any the bank requires), so your own downloads are not limited that way. Background downloads stay without them, as Enable Banking requires. If a bank rejects the headers, Plus remembers it and asks that bank as before.
+- **Background download is once a day by default** instead of on every open (at most every 15 minutes), leaving the bank's daily limit for your own downloads. A setting you chose stays. The HTTP 429 message now says to try again in a few hours.
+
 ## [1.0.7-dev.5](https://github.com/ysosrsss/classic-budget-plus-patches/releases/tag/v1.0.7-dev.5) (2026-12-13)
 
 A pre-release for several bank accounts in one YNAB account, a start date for the bank comparison, one entry typed for several bank transactions, and category search in the bank review.

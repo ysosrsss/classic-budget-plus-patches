@@ -111,7 +111,7 @@ public final class EnableBankingCore {
         else if (status == 403 && path.startsWith("/aspsps")) hint = tr(" The application in the panel is inactive: link accounts via “Activate by linking accounts”.", " Aplikacja w panelu jest nieaktywna: połącz rachunki przez „Activate by linking accounts”.");
         else if (status == 403) hint = tr(" No access: the application is inactive or the account is not linked in the panel.", " Brak dostępu: aplikacja nieaktywna albo rachunek nie jest połączony w panelu.");
         else if (status == 422 && path.equals("/auth")) hint = tr(" The redirect URL is not added in the panel, or the bank rejected the consent parameters.", " Adres powrotu nie jest dodany w panelu albo bank odrzucił parametry zgody.");
-        else if (status == 429) hint = tr(" The bank or Enable Banking limited downloads. Try again later.", " Bank lub Enable Banking ograniczył liczbę pobrań. Spróbuj później.");
+        else if (status == 429) hint = tr(" The bank limited downloads (often about 4 background downloads a day). Try again in a few hours; background download once a day or only on demand leaves the limit for your own downloads.", " Bank ograniczył liczbę pobrań (często ok. 4 pobrania w tle na dobę). Spróbuj za kilka godzin; pobieranie w tle raz na dobę albo tylko na żądanie zostawia limit na Twoje pobrania.");
         return "Enable Banking: HTTP " + status + "." + hint + tr(" Not retried automatically.", " Nie ponawiano automatycznie.");
     }
 
