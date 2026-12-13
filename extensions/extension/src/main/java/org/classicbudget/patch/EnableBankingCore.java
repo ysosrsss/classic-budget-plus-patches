@@ -324,6 +324,28 @@ public final class EnableBankingCore {
         return out;
     }
 
+    /**
+     * Two bank accounts that feed one YNAB account: their balances added up kind by kind. Only kinds both accounts
+     * give are kept (booked + available of one and booked only of the other gives booked); empty when nothing is common.
+     */
+    public static List<Balance> sumBalances(List<Balance> first, List<Balance> second) {
+        List<Balance> out = new ArrayList<>();
+        for (Balance a : first) {
+            for (Balance b : second) {
+                if (!a.label.equals(b.label)) continue;
+                Balance sum = new Balance();
+                sum.type = a.type;
+                sum.label = a.label;
+                sum.amount = new BigDecimal(a.amount).add(new BigDecimal(b.amount)).toPlainString();
+                // The older date: the sum is only as fresh as its older part.
+                sum.date = a.date.compareTo(b.date) <= 0 ? a.date : b.date;
+                out.add(sum);
+                break;
+            }
+        }
+        return out;
+    }
+
     private static int rank(Object type) {
         for (int i = 0; i < BALANCE_ORDER.length; i++) if (BALANCE_ORDER[i].equals(type)) return i;
         return BALANCE_ORDER.length;

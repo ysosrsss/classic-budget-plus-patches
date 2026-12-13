@@ -112,6 +112,8 @@ In the review, tap a transaction to see the bank and YNAB side by side (date, am
 
 For a payment between two of your own accounts, open the transaction, tap **Complete…** (or **Change the choice…**), then **Transfer between accounts…**, and choose the other account. Plus then asks **Always a transfer?** with a text from the bank line (for example “Top-Up by *0312”): **Always** keeps a rule, so the next bank line on that account containing the text is prepared as the same transfer, in the same direction; **Only this time** keeps no rule. When the other side of the transfer is waiting on the other account, the review asks you to save that one first instead of making a second transfer. **Transfer rules** in the bank review lists the rules; tap one to remove it.
 
+When you assign a bank account, Plus asks from when to compare it with YNAB: **From today** if the account is already up to date in YNAB, a date, or the last 90 days. Earlier bank transactions and YNAB entries stay out of the review; change it in **⋯ → Compare from**. Several bank accounts can feed one YNAB account (for example a main and a card account): the balance is then compared with their sum, and moves between them are skipped. An entry typed as the sum of two or three bank transactions is offered under **To decide** as **One entry for 2 transactions?**; **Match together** links them all to it.
+
 If a bank transaction was imported before and its entry was later deleted in YNAB, it goes to **To decide** with **Add again** or **Keep deleted**; **Keep deleted** is remembered.
 
 ## Appearance and widgets

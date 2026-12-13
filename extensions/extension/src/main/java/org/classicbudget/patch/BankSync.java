@@ -313,6 +313,26 @@ final class BankSync {
         file(context).delete();
     }
 
+    /**
+     * "Compare from": the person's chosen first day for one YNAB account (guid), "" = the whole 90 days. Bank lines
+     * and unconfirmed YNAB entries before it are left out, so an account kept by hand until now starts clean.
+     */
+    static String startKey(String budgetKey, String guid) {
+        return "start|" + budgetKey + "|" + guid;
+    }
+
+    static String start(Context context, String budgetKey, String guid) {
+        return prefs(context).getString(startKey(budgetKey, guid), "");
+    }
+
+    static void setStart(Context context, String budgetKey, String guid, String date) {
+        SharedPreferences.Editor edit = prefs(context).edit();
+        if (date == null || date.isEmpty()) edit.remove(startKey(budgetKey, guid));
+        else edit.putString(startKey(budgetKey, guid), date);
+        // A new start makes the old checkpoint meaningless: read the (shorter) window again.
+        edit.putBoolean(mismatchKey(budgetKey, guid), true).commit();
+    }
+
     static String cleanKey(String budgetKey, String hash) {
         return "clean|" + budgetKey + "|" + hash;
     }
@@ -330,6 +350,9 @@ final class BankSync {
         String from = BankImportStore.today(SYNC_DAYS_BACK);
         String oldest = store.oldestEntry(accountId);
         if (oldest != null && oldest.compareTo(from) > 0) from = oldest;
+        // "Compare from" chosen by the person: also "Download the last 90 days" (wide) does not reach before it.
+        String chosen = prefs.getString(startKey(store.key, raw.guid), "");
+        if (chosen.compareTo(from) > 0) from = chosen;
         String clean = prefs.getString(cleanKey(store.key, raw.hash), "");
         boolean mismatch = prefs.getBoolean(mismatchKey(store.key, raw.guid), false);
         if (wide || mismatch || clean.isEmpty()) return from;

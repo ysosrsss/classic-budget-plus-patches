@@ -4,6 +4,17 @@ For the full feature list and the menu paths, see the [user guide](docs/USER_GUI
 
 Releases before v1.0.0 are in the [early history](docs/EARLY_HISTORY.md).
 
+## [1.0.7-dev.5](https://github.com/ysosrsss/classic-budget-plus-patches/releases/tag/v1.0.7-dev.5) (2026-12-13)
+
+A pre-release for several bank accounts in one YNAB account, a start date for the bank comparison, one entry typed for several bank transactions, and category search in the bank review.
+
+### Features
+
+- **Several bank accounts in one YNAB account** (for example a main account and a card account both kept as “Checking”): the account card compares YNAB with the **sum** of the bank balances (“Bank · booked · sum of 2 accounts”) instead of showing no balance. A move between those bank accounts (−500 on one, +500 on the other within 2 days) is skipped with “a move between your bank accounts … nothing to enter” instead of two lines to do.
+- **Compare from**: when you assign a bank account, Plus asks from when to compare it with YNAB: **From today** (earlier transactions are already in YNAB), **From a date…**, or **The last 90 days**. Bank transactions and YNAB entries before that date stay out of the review and of **In YNAB but not at the bank**; the balance is still compared in full. Change it later in **⋯ → Compare from**.
+- **One entry for several bank transactions**: when a YNAB entry was typed as the sum of 2 or 3 bank transactions (two 4.40 tickets as 8.80), they go to **To decide** as “One entry for 2 transactions?”. **Match together** links them all to that entry (amount, payee and category stay, the entry is marked cleared); **Separate transactions** keeps them apart. Plus never guesses when two different sets fit.
+- **+ category** on a bank review card opens the category window with **Search categories**, with the payee's previous category starred at the top.
+
 ## [1.0.7-dev.4](https://github.com/ysosrsss/classic-budget-plus-patches/releases/tag/v1.0.7-dev.4) (2026-12-12)
 
 A pre-release for clearer payee rules and bank accounts, and bank names limited to one account.
