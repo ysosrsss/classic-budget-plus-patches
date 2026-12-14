@@ -469,7 +469,8 @@ public final class EnableBankingActivity extends Activity {
                 String who = row.payee.isEmpty() ? row.memo : row.payee;
                 button(row.date + " · " + row.amount.replace('.', sep()) + " " + row.currency + "\n" + who, () -> new AlertDialog.Builder(this)
                     .setTitle(row.payee.isEmpty() ? tr("(the bank gave no counterparty)", "(bank nie podał kontrahenta)") : row.payee)
-                    .setMessage(tr("Booking date: ", "Data księgowania: ") + row.date + tr("\nValue date: ", "\nData waluty: ") + row.valueDate + tr("\nAmount: ", "\nKwota: ") + row.amount.replace('.', sep())
+                    .setMessage((row.writeDate().equals(row.date) ? "" : tr("Purchase date: ", "Data zakupu: ") + row.writeDate() + "\n")
+                        + tr("Booking date: ", "Data księgowania: ") + row.date + tr("\nValue date: ", "\nData waluty: ") + row.valueDate + tr("\nAmount: ", "\nKwota: ") + row.amount.replace('.', sep())
                         + " " + row.currency + tr("\nDescription: ", "\nOpis: ") + row.memo + tr("\n\nNot saved in the budget.", "\n\nNie zapisano w budżecie."))
                     .setPositiveButton(tr("Close", "Zamknij"), null).show());
             }
@@ -1375,6 +1376,12 @@ public final class EnableBankingActivity extends Activity {
         int later;
         long laterAmount;
         String balanceDate = "";
+        /** Of those: entered by a schedule on the balance's own day, not shown by the bank yet (Spotify, 14.12). */
+        int scheduledToday;
+        /** Their payees, for the card ("Spotify"). */
+        final List<String> scheduledPayees = new ArrayList<>();
+        /** The bank gave no date for its balance (PKO): the day of the download stands in. */
+        boolean dateFromDownload;
     }
 
     static BalanceCheck compare(AccountCheck check, long ynab) {
@@ -1459,16 +1466,34 @@ public final class EnableBankingActivity extends Activity {
      * The bank's balance is as of its reference date (Revolut 14.12: "13.12" while Spotify, entered by its schedule on
      * 14.12, was not charged yet): YNAB entries dated after that day cannot be in it. They are left out only when that
      * brings YNAB nearer to the bank, and only when nothing else was left out already, so no entry counts twice.
+     * A schedule entered on the balance's own day is left out too while the bank has not confirmed it (no bank marker,
+     * uncleared): YNAB enters it in the morning, the bank charges it during the day and Enable Banking shows it later
+     * still (Revolut 14.12 evening: "dostępne (14.12)" without Spotify). Other entries of that day are not: a purchase
+     * from a notification is entered when the money moves. Without the bank's date (PKO) the download day stands in.
      */
     static void afterBalanceDay(BalanceCheck out, AccountCheck check, EnableBankingCore.Balance base) {
-        if (out.diff == 0 || out.pending > 0 || out.waiting > 0 || base.date == null || base.date.length() < 10) return;
-        String day = base.date.substring(0, 10);
+        afterBalanceDay(out, check, base, BankImportStore.today(0));
+    }
+
+    static void afterBalanceDay(BalanceCheck out, AccountCheck check, EnableBankingCore.Balance base, String downloadDay) {
+        if (out.diff == 0 || out.pending > 0 || out.waiting > 0) return;
+        boolean dated = base.date != null && base.date.length() >= 10;
+        String day = dated ? base.date.substring(0, 10) : downloadDay;
         long laterAmount = 0;
         int later = 0;
+        int scheduledToday = 0;
+        List<String> payees = new ArrayList<>();
         for (BankImportCore.Existing e : check.existing) {
-            if (e.deleted || e.adjustment || e.date == null || e.date.length() < 10 || e.date.substring(0, 10).compareTo(day) <= 0) continue;
+            if (e.deleted || e.adjustment || e.date == null || e.date.length() < 10) continue;
+            int order = e.date.substring(0, 10).compareTo(day);
+            boolean sameDaySchedule = order == 0 && e.scheduled && e.cleared == 0 && BankImportCore.markers(e.memo).isEmpty();
+            if (order <= 0 && !sameDaySchedule) continue;
             laterAmount += e.amount;
             later++;
+            if (sameDaySchedule) {
+                scheduledToday++;
+                if (e.payee != null && !e.payee.isEmpty() && !payees.contains(e.payee)) payees.add(e.payee);
+            }
         }
         if (later == 0 || Math.abs(out.diff - laterAmount) >= Math.abs(out.diff)) return;
         out.diff -= laterAmount;
@@ -1476,6 +1501,9 @@ public final class EnableBankingActivity extends Activity {
         out.later = later;
         out.laterAmount = laterAmount;
         out.balanceDate = day;
+        out.scheduledToday = scheduledToday;
+        out.scheduledPayees.addAll(payees);
+        out.dateFromDownload = !dated;
     }
 
     private void fetchForImport(boolean autoSave) {
@@ -2290,7 +2318,7 @@ public final class EnableBankingActivity extends Activity {
             yStatus = tr("schedule", "zlecenie");
             yMemo = userMemo(line.schedule.memo, row);
         } else {
-            yDate = row.date;
+            yDate = row.writeDate();
             yUnits = line.decision.amount;
             yName = line.transferAccount != null ? tr("Transfer: ", "Transfer: ") + line.transferAccount.name
                 : line.payee.trim().isEmpty() ? tr("no payee", "bez płatnika") : line.payee;
@@ -2501,7 +2529,7 @@ public final class EnableBankingActivity extends Activity {
             status = saved != null && saved.deleted ? tr("The imported entry was deleted from the register.", "Wpis po imporcie usunięto z rejestru.") : tr("This transaction was imported before.", "Ta operacja została wcześniej zaimportowana.");
         }
         else if (a == BankImportCore.Action.UNSUPPORTED) status = tr("skipped: ", "pominięta: ") + l.decision.reason;
-        else if (l.decision.updatesHold(l.matchId)) status = tr("Will settle the hold · set the amount ", "Rozliczy blokadę · ustawi kwotę ") + l.decision.row.amount.replace('.', sep()) + " " + l.decision.row.currency + tr(" and the date ", " i datę ") + l.decision.row.date;
+        else if (l.decision.updatesHold(l.matchId)) status = tr("Will settle the hold · set the amount ", "Rozliczy blokadę · ustawi kwotę ") + l.decision.row.amount.replace('.', sep()) + " " + l.decision.row.currency + tr(" (the date stays)", " (data bez zmian)");
         else if (a == BankImportCore.Action.STALE) status = tr("gone from the bank (hold released?) — select to DELETE the entry", "zniknęła z banku (blokada zwolniona?) — zaznacz, aby USUNĄĆ wpis");
         else if (l.schedule != null) status = tr("Will enter the occurrence of ", "Wprowadzi termin z ") + l.schedule.date
             + (l.schedule.transfer ? tr(" · creates both transfer entries", " · utworzy oba wpisy transferu") : tr(" · creates the entry", " · utworzy wpis"))
@@ -3628,10 +3656,17 @@ public final class EnableBankingActivity extends Activity {
                     why.append(tr("\n• without ", "\n• bez ")).append(balance.waiting).append(balance.waiting == 1 ? tr(" entry", " wpisu") : tr(" entries", " wpisów"))
                         .append(tr(" from recent days waiting to be booked (", " z ostatnich dni czekających na zaksięgowanie (")).append(plMoney(balance.waitingAmount, check.scale)).append(")");
                 }
-                if (balance.later > 0) {
+                if (balance.later > 0 && balance.scheduledToday == 0) {
                     why.append(tr("\n• without ", "\n• bez ")).append(balance.later).append(balance.later == 1 ? tr(" entry", " wpisu") : tr(" entries", " wpisów"))
                         .append(tr(" dated after the bank balance of ", " z datą po saldzie banku z ")).append(dayMonth(balance.balanceDate))
                         .append(" (").append(plMoney(balance.laterAmount, check.scale)).append(tr(")", " zł)"));
+                } else if (balance.later > 0) {
+                    // Named, so a mistake in YNAB can still be told from a schedule the bank simply hasn't shown yet.
+                    String names = android.text.TextUtils.join(", ", balance.scheduledPayees);
+                    why.append(tr("\n• without the scheduled ", "\n• bez zlecenia stałego ")).append(names.isEmpty() ? "" : names + " ")
+                        .append(tr("of ", "z ")).append(dayMonth(balance.balanceDate))
+                        .append(tr(", not shown by the bank yet (", ", którego bank jeszcze nie pokazał (")).append(plMoney(balance.laterAmount, check.scale)).append(tr(")", " zł)"));
+                    if (balance.later > balance.scheduledToday) why.append(tr(", together with later-dated entries", ", razem z wpisami z późniejszą datą"));
                 }
                 if (balance.holds > 0 && balance.label.equals("dostępne")) {
                     why.append(tr("\n• holds at the bank ", "\n• blokady w banku ")).append(plMoney(balance.holds, check.scale)).append(balance.diff == 0 ? tr(" are already entered in YNAB", " zł są już wpisane w YNAB")

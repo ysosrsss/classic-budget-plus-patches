@@ -243,6 +243,12 @@ public final class EnableBankingCore {
             BankRow row = new BankRow();
             row.date = booked;
             row.valueDate = tx.get("value_date") instanceof String ? (String) tx.get("value_date") : booked;
+            // The purchase day (card payments are booked a day or more later). Never after the booking day: a date
+            // after it would be a bank's error, and the booking day is then the safer choice.
+            Object made = tx.get("transaction_date");
+            if (made instanceof String && ((String) made).matches("\\d{4}-\\d{2}-\\d{2}") && ((String) made).compareTo(booked) <= 0) {
+                row.purchaseDate = (String) made;
+            }
             row.kind = "Enable Banking";
             row.pending = "PDNG".equals(status);
             row.reverted = !"BOOK".equals(status) && !"PDNG".equals(status);

@@ -67,6 +67,8 @@ public final class BankImportCore {
         /** Set only for entries of other accounts (a purchase typed into the wrong account). */
         public long accountId;
         public String accountName = "";
+        /** Entered by a schedule (dateEnteredFromSchedule set): YNAB enters it in the morning, the bank charges later. */
+        public boolean scheduled;
     }
 
     /**

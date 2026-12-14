@@ -4,6 +4,15 @@ For the full feature list and the menu paths, see the [user guide](docs/USER_GUI
 
 Releases before v1.0.0 are in the [early history](docs/EARLY_HISTORY.md).
 
+## [1.0.7-dev.10](https://github.com/ysosrsss/classic-budget-plus-patches/releases/tag/v1.0.7-dev.10) (2026-12-14)
+
+A pre-release that keeps the purchase date of bank transactions and stops a false balance difference on the day a schedule is due.
+
+### Bug Fixes
+
+- **No false difference on a schedule's day**: YNAB 4 enters a due schedule in the morning, while the bank charges it later in the day and the bank data shows it later still. Until then the bank review showed a difference and offered **Adjust to the bank**, which would have counted the payment twice. A scheduled entry of the balance's day that the bank has not shown yet (not cleared, not matched) is now left out of the comparison and named on the card, for example “without the scheduled Spotify of 14.12, not shown by the bank yet”. For banks that give no date with their balance, the download day is used. Other entries of that day still count, and a schedule from an earlier day the bank still lacks is a real difference.
+- **Purchase date for bank transactions**: a new transaction from the bank is entered with the day of the purchase when the bank gives it, not the later booking day. A pending transaction keeps its date when the bank books it. Entries you made yourself or from a notification keep their date as before. The transaction details show both dates when they differ.
+
 ## [1.0.7-dev.9](https://github.com/ysosrsss/classic-budget-plus-patches/releases/tag/v1.0.7-dev.9) (2026-12-14)
 
 A pre-release that lets you resolve sync conflicts in your budget and stops warning about a schedule entered on two devices.

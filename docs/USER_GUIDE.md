@@ -115,6 +115,8 @@ For a payment between two of your own accounts, open the transaction, tap **Comp
 
 When you assign a bank account, Plus asks from when to compare it with YNAB: **From today** if the account is already up to date in YNAB, a date, or the last 90 days. Earlier bank transactions and YNAB entries stay out of the review; change it in **⋯ → Compare from**. Several bank accounts can feed one YNAB account (for example a main and a card account): the balance is then compared with their sum, and moves between them are skipped. An entry typed as the sum of two or three bank transactions is offered under **To decide** as **One entry for 2 transactions?**; **Match together** links them all to it.
 
+New entries from the bank get the day of the purchase when the bank gives it, not the booking day; a pending transaction keeps its date once booked. On the day a schedule is due, YNAB enters it in the morning and the bank shows it later: until then the balance card leaves that scheduled entry out and names it, without offering **Adjust to the bank**.
+
 If a bank transaction was imported before and its entry was later deleted in YNAB, it goes to **To decide** with **Add again** or **Keep deleted**; **Keep deleted** is remembered.
 
 ## Appearance and widgets

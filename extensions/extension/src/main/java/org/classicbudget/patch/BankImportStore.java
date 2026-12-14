@@ -415,7 +415,8 @@ final class BankImportStore {
     private void readExisting(List<BankImportCore.Existing> out, String filter, String[] args) {
         String sql = "SELECT t._id, t.date, t.amount, t.memo, t.deleted, t.cleared, p.name,"
             + " (t.targAccountId>0 OR COALESCE(t.transferGuid,'')!=''),"
-            + " EXISTS (SELECT 1 FROM txnTable ch WHERE ch.parentId=t._id AND ch.deleted=0), a.name, t.categoryId"
+            + " EXISTS (SELECT 1 FROM txnTable ch WHERE ch.parentId=t._id AND ch.deleted=0), a.name, t.categoryId,"
+            + " t.dateEnteredFromSchedule IS NOT NULL"
             + " FROM txnTable t LEFT JOIN payeeTable p ON p._id=t.payeeId"
             + " LEFT JOIN accountTable a ON a._id=t.targAccountId"
             + " WHERE t.accountId=? AND t.parentId IS NULL" + filter;
@@ -433,6 +434,7 @@ final class BankImportStore {
                 if (e.transfer && !c.isNull(9)) e.payee = "Transfer : " + c.getString(9);
                 e.split = c.getInt(8) != 0;
                 e.categoryId = c.getLong(10);
+                e.scheduled = c.getInt(11) != 0;
                 e.adjustment = BankImportCore.isAdjustmentPayee(e.payee);
                 // The original stores signed amounts; dates are YYYY-MM-DD.
                 if (e.date != null && e.date.length() >= 10) {
@@ -749,7 +751,8 @@ final class BankImportStore {
             if (((Integer) no(state, "d")) != 0) throw new EnableBankingCore.BankException(tr("The entry is already reconciled; not deleting it.", "Wpis jest już uzgodniony; nie usuwam."));
             mode = DELETE;
         } else if (w.decision.updatesHold(w.matchId)) {
-            // The pending line is booked now: bank amount and date, cleared; exactly one current marker.
+            // The pending line is booked now: bank amount, cleared; exactly one current marker. The date stays: it is
+            // the purchase day the user wants to see, not the later booking day (decision 14.12).
             state = load(w.matchId > 0 ? w.matchId : w.decision.candidates.get(0).id);
             String currentMemo = (String) no(state, "A");
             BankImportCore.Existing target = w.decision.existing(w.matchId);
@@ -763,7 +766,6 @@ final class BankImportStore {
             }
             call(state, "d", new Class<?>[] {String.class}, memo);
             call(state, "e", new Class<?>[] {long.class}, w.decision.amount);
-            date(state, row.date);
             call(state, "a", new Class<?>[] {int.class}, 1);
         } else if (w.matchId > 0) {
             state = load(w.matchId);
@@ -798,7 +800,7 @@ final class BankImportStore {
             call(state, "e", new Class<?>[] {long.class}, w.decision.amount);
             call(state, "d", new Class<?>[] {String.class}, BankImportCore.memo("", row, BankImportCore.writtenMarker(row, w.decision.marker)));
             // "accepted" stays as the phone form leaves it (false): YNAB 4 on Windows then shows it for acceptance.
-            date(state, row.date);
+            date(state, row.writeDate());
             // Pending lines stay uncleared until the bank books them.
             call(state, "a", new Class<?>[] {int.class}, row.pending ? 0 : 1);
         }
@@ -822,7 +824,7 @@ final class BankImportStore {
     private Set<?> enterScheduled(Write w) throws Exception {
         BankRow row = w.decision.row;
         String marker = BankImportCore.writtenMarker(row, w.decision.marker);
-        return enterOccurrence(w.schedule, w.accountId, row.date, w.decision.amount, row.pending || w.schedule.reverse ? 0 : 1,
+        return enterOccurrence(w.schedule, w.accountId, row.writeDate(), w.decision.amount, row.pending || w.schedule.reverse ? 0 : 1,
             memo -> BankImportCore.memo(memo, row, marker), !row.pending);
     }
 
