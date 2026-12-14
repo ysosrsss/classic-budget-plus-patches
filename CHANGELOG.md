@@ -4,6 +4,18 @@ For the full feature list and the menu paths, see the [user guide](docs/USER_GUI
 
 Releases before v1.0.0 are in the [early history](docs/EARLY_HISTORY.md).
 
+## [1.0.7-dev.9](https://github.com/ysosrsss/classic-budget-plus-patches/releases/tag/v1.0.7-dev.9) (2026-12-14)
+
+A pre-release that lets you resolve sync conflicts in your budget and stops warning about a schedule entered on two devices.
+
+### Features
+
+- **Choose the version in Sync conflicts in every budget**: choosing a version, the values or the note to keep was limited to test budgets. It now works in your own budget for supported plain transactions (not cleared, not split or a transfer). Plus checks both versions again before it saves one new version, which syncs to your other devices and YNAB 4 desktop like any edit.
+
+### Bug Fixes
+
+- **Same scheduled transaction on two devices**: when two phones enter the same due schedule before they sync, YNAB 4 gives both the same transaction and the identical versions raised a conflict warning. Such a conflict now settles by itself and is listed under “Settled: the same scheduled transaction”. Only identical, uncleared and unapproved entries of the same schedule date count; any other difference still asks you.
+
 ## [1.0.7-dev.8](https://github.com/ysosrsss/classic-budget-plus-patches/releases/tag/v1.0.7-dev.8) (2026-12-14)
 
 A pre-release that reads waiting notifications again after a profile update and lets you undo “Always ignore”.
