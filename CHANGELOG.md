@@ -4,6 +4,20 @@ For the full feature list and the menu paths, see the [user guide](docs/USER_GUI
 
 Releases before v1.0.0 are in the [early history](docs/EARLY_HISTORY.md).
 
+## [1.0.7-dev.7](https://github.com/ysosrsss/classic-budget-plus-patches/releases/tag/v1.0.7-dev.7) (2026-12-14)
+
+A pre-release that opens a bank transaction in the YNAB form, shows your own memo in the bank review, and explains a balance that is a day behind.
+
+### Features
+
+- **Save and open in the form…** in a bank transaction's details (new and matched ones): saves that one transaction, then opens its entry in the original YNAB form for a memo, a split, another payee or category, or the form's payee rule. It is saved first, so the bank link is in place and nothing is entered twice; closing the form without changes keeps the entry as saved.
+- **Memo** in the Bank/YNAB table: the memo you typed on the YNAB entry (or on its schedule), without Plus markers or the bank's own text. The row is shown only when there is one.
+
+### Bug Fixes
+
+- **Balance a day behind the bank**: when the bank's balance is dated earlier than YNAB entries (Revolut's balance of yesterday, a subscription entered today by its schedule and not charged yet), those entries are left out of the comparison and the card says so (“without 1 entry dated after the bank balance of 13.12”) instead of showing a difference. They are left out only when that brings YNAB nearer to the bank.
+- **Payee rule dialog** (**Plus settings → Account suggestions → Payee rules**) has the Plus look: account and category are rows with search instead of Android drop-downs, and the title and buttons are no longer in the old style.
+
 ## [1.0.7-dev.6](https://github.com/ysosrsss/classic-budget-plus-patches/releases/tag/v1.0.7-dev.6) (2026-12-13)
 
 A pre-release for banks that refuse downloads with HTTP 429.

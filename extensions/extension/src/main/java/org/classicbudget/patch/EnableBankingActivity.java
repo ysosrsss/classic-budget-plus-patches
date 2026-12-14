@@ -1371,6 +1371,10 @@ public final class EnableBankingActivity extends Activity {
         int waiting;
         /** The bank wrote more decimals than the budget keeps. */
         boolean precision;
+        /** YNAB entries dated after the day of the bank's balance (e.g. a schedule entered today, balance from yesterday). */
+        int later;
+        long laterAmount;
+        String balanceDate = "";
     }
 
     static BalanceCheck compare(AccountCheck check, long ynab) {
@@ -1443,11 +1447,35 @@ public final class EnableBankingActivity extends Activity {
                     out.waitingAmount = 0;
                 }
             }
+            afterBalanceDay(out, check, base);
         } catch (ArithmeticException tooPrecise) {
             out.precision = true;
             return null;
         }
         return out;
+    }
+
+    /**
+     * The bank's balance is as of its reference date (Revolut 14.12: "13.12" while Spotify, entered by its schedule on
+     * 14.12, was not charged yet): YNAB entries dated after that day cannot be in it. They are left out only when that
+     * brings YNAB nearer to the bank, and only when nothing else was left out already, so no entry counts twice.
+     */
+    static void afterBalanceDay(BalanceCheck out, AccountCheck check, EnableBankingCore.Balance base) {
+        if (out.diff == 0 || out.pending > 0 || out.waiting > 0 || base.date == null || base.date.length() < 10) return;
+        String day = base.date.substring(0, 10);
+        long laterAmount = 0;
+        int later = 0;
+        for (BankImportCore.Existing e : check.existing) {
+            if (e.deleted || e.adjustment || e.date == null || e.date.length() < 10 || e.date.substring(0, 10).compareTo(day) <= 0) continue;
+            laterAmount += e.amount;
+            later++;
+        }
+        if (later == 0 || Math.abs(out.diff - laterAmount) >= Math.abs(out.diff)) return;
+        out.diff -= laterAmount;
+        out.ynab -= laterAmount;
+        out.later = later;
+        out.laterAmount = laterAmount;
+        out.balanceDate = day;
     }
 
     private void fetchForImport(boolean autoSave) {
@@ -2169,6 +2197,21 @@ public final class EnableBankingActivity extends Activity {
             defer.setText(line.deferred ? tr("Back to the review", "Przywróć do przeglądu") : tr("Defer the transaction", "Odłóż operację"));
             content.addView(defer);
         }
+        // Save this one, then open its YNAB entry in the original form (asked 14.12): a memo, a split, another payee or
+        // category, and the form's own payee rule. Saved first, so the bank marker is in place and nothing is doubled.
+        Button form = null;
+        if (canOpenInForm(line, store)) {
+            form = new Button(this, null, android.R.attr.borderlessButtonStyle);
+            form.setAllCaps(false);
+            form.setText(tr("Save and open in the form…", "Zapisz i otwórz w formularzu…"));
+            content.addView(form);
+            TextView formHint = new TextView(this);
+            formHint.setText(tr("payee, category, memo, split", "płatnik, kategoria, notatka, podział"));
+            formHint.setTextSize(12);
+            formHint.setTextColor(secondaryColor());
+            formHint.setGravity(android.view.Gravity.CENTER_HORIZONTAL);
+            content.addView(formHint);
+        }
         ScrollView scroll = new ScrollView(this);
         scroll.addView(content);
         AlertDialog.Builder dialog = new AlertDialog.Builder(this).setTitle(reviewName(line)).setView(scroll)
@@ -2191,6 +2234,11 @@ public final class EnableBankingActivity extends Activity {
         AlertDialog shown = dialog.show();
         if (defer != null) defer.setOnClickListener(v -> {
             if (setLineDeferred(line, !line.deferred)) shown.dismiss();
+        });
+        if (form != null) form.setOnClickListener(v -> {
+            shown.dismiss();
+            if (remember != null && remember.isChecked()) rememberAll(java.util.Collections.singletonList(learn), store);
+            saveReview(java.util.Collections.singletonList(line), true);
         });
     }
 
@@ -2220,6 +2268,7 @@ public final class EnableBankingActivity extends Activity {
         String origin = line.payeeFromNotification ? tr("notification: ", "z powiad.: ") + line.source
             : line.payeeFromRule ? tr("rule: ", "reguła: ") + line.source : "";
         String yDate, yAmount, yName, yCategory, yStatus;
+        String yMemo = "";
         long yUnits;
         boolean clears = false;
         boolean deletedShown = e == null && line.asksAboutDeleted();
@@ -2232,12 +2281,14 @@ public final class EnableBankingActivity extends Activity {
             yStatus = deletedShown ? tr("deleted", "usunięty") : e.cleared == 2 ? tr("reconciled", "uzgodniony") : e.cleared == 1 ? tr("cleared", "rozliczony") : tr("uncleared", "nierozliczony");
             clears = deletedShown || e.cleared == 0 && !row.pending;
             origin = "";
+            yMemo = userMemo(e.memo, row);
         } else if (line.schedule != null) {
             yDate = line.schedule.date;
             yUnits = line.schedule.amount;
             yName = line.schedule.payee == null ? "—" : line.schedule.payee;
             yCategory = "—";
             yStatus = tr("schedule", "zlecenie");
+            yMemo = userMemo(line.schedule.memo, row);
         } else {
             yDate = row.date;
             yUnits = line.decision.amount;
@@ -2258,9 +2309,24 @@ public final class EnableBankingActivity extends Activity {
         boolean sameName = PayeeRules.normalize(bankName).equals(PayeeRules.normalize(yName));
         table.addView(tableRow(tr("Name", "Nazwa"), bankCell, twoLines(yName, origin, false), !bankName.isEmpty() && !sameName, false));
         table.addView(tableRow(tr("Category", "Kategoria"), "—", yCategory, false, false));
+        // The user's own note on the YNAB entry (asked 14.12): it tells which purchase this was. Markers and the bank's
+        // own text are left out, and the row is not shown when nothing is left.
+        if (!yMemo.isEmpty()) table.addView(tableRow(tr("Memo", "Notatka"), "—", yMemo, false, false));
         String bankStatus = row.pending ? tr("pending", "oczekująca") : row.reverted ? tr("cancelled", "anulowana") : tr("booked", "zaksięgowana");
         table.addView(tableRow(tr("Status", "Status"), bankStatus, yStatus, clears, false));
         return table;
+    }
+
+    /**
+     * The part of a YNAB memo the user typed: without the bank, notification and schedule-end markers, and empty when
+     * what is left is only the bank's own text for this transaction (saved there by an earlier import).
+     */
+    static String userMemo(String memo, BankRow row) {
+        String m = BankImportCore.withoutMarkers(ScheduleEnd.strip(memo == null ? "" : memo));
+        m = m.replaceAll("\\[(?:alert|iko):[^\\]]*\\]", "").replaceAll("\\s+", " ").trim();
+        String bank = row == null || row.memo == null ? "" : row.memo.replaceAll("\\s+", " ").trim();
+        if (!bank.isEmpty() && (m.equals(bank) || m.startsWith(bank.length() > 20 ? bank.substring(0, 20) : bank) && m.endsWith("…"))) return "";
+        return m.length() > 120 ? m.substring(0, 120) + "…" : m;
     }
 
     private LinearLayout tableRow(String label, CharSequence bank, CharSequence ynab, boolean differs, boolean header) {
@@ -3225,7 +3291,20 @@ public final class EnableBankingActivity extends Activity {
             }).show();
     }
 
+    /** A single line that can be saved now and is one YNAB entry of its own (not a group, a deletion or a deferral). */
+    private boolean canOpenInForm(Line line, BankImportStore store) {
+        BankImportCore.Action action = line.decision.action;
+        return line.canSelect() && store.writable() && !line.deferred && action != BankImportCore.Action.STALE
+            && action != BankImportCore.Action.ALREADY && action != BankImportCore.Action.UNSUPPORTED
+            && withGroups(java.util.Collections.singletonList(line)).size() == 1;
+    }
+
     private void saveReview(List<Line> picked) {
+        saveReview(picked, false);
+    }
+
+    /** [openForm]: one line; after the save its YNAB entry opens in the original form instead of the summary. */
+    private void saveReview(List<Line> picked, boolean openForm) {
         // A group (one YNAB entry for several bank lines) is saved whole, also from "Save only this one".
         final List<Line> chosen = withGroups(picked);
         work(tr("Saving in the budget…", "Zapisywanie w budżecie…"), () -> {
@@ -3246,8 +3325,45 @@ public final class EnableBankingActivity extends Activity {
                 refreshCompetingRows(store, committed);
                 render();
             });
+            if (openForm && committed.size() == 1) {
+                long entry = savedEntry(store, committed.get(0));
+                if (entry > 0) {
+                    runOnUiThread(() -> openInForm(entry));
+                    return null;
+                }
+            }
             return describe(result, tr("Saved in the budget “", "Zapisano w budżecie „") + store.budgetName() + "”");
         });
+    }
+
+    /**
+     * The YNAB entry a saved line wrote or confirmed: the matched entry, else the one carrying its bank marker on the
+     * line's account (both sides of a transfer share the memo, so the account decides).
+     */
+    static long savedEntry(BankImportStore store, Line line) {
+        if (line.matchId > 0) return line.matchId;
+        String marker = BankImportCore.writtenMarker(line.decision.row, line.decision.marker);
+        if (marker == null || marker.isEmpty()) return 0;
+        try (android.database.Cursor rows = store.db.rawQuery("SELECT _id FROM txnTable WHERE instr(memo, ?) > 0 AND deleted = 0"
+            + " AND parentId IS NULL AND accountId = ? ORDER BY _id DESC LIMIT 1", new String[] {marker, Long.toString(line.accountId)})) {
+            return rows.moveToFirst() ? rows.getLong(0) : 0;
+        } catch (RuntimeException unreadable) {
+            return 0;
+        }
+    }
+
+    static final int REQUEST_FORM = 722;
+
+    /** The original editor of an existing entry, opened as its register does (TRANSACTION_ID, as in Reports). */
+    private void openInForm(long entry) {
+        if (isFinishing() || isDestroyed()) return;
+        if (!ReportsActivity.originalBudgetOpen()) {
+            toast(tr("Saved. Open the budget in the app to edit the entry.", "Zapisano. Otwórz budżet w aplikacji, aby edytować wpis."));
+            return;
+        }
+        Intent intent = new Intent().setClassName(getPackageName(), "com.youneedabudget.ynab.app.edit.TxnEntryActivity");
+        intent.putExtra("com.youneedabudget.ynab.intent.extra.TRANSACTION_ID", entry);
+        startActivityForResult(intent, REQUEST_FORM);
     }
 
     /** A later single save must see the peer created by the native transfer saver. */
@@ -3511,6 +3627,11 @@ public final class EnableBankingActivity extends Activity {
                 if (balance.waiting > 0) {
                     why.append(tr("\n• without ", "\n• bez ")).append(balance.waiting).append(balance.waiting == 1 ? tr(" entry", " wpisu") : tr(" entries", " wpisów"))
                         .append(tr(" from recent days waiting to be booked (", " z ostatnich dni czekających na zaksięgowanie (")).append(plMoney(balance.waitingAmount, check.scale)).append(")");
+                }
+                if (balance.later > 0) {
+                    why.append(tr("\n• without ", "\n• bez ")).append(balance.later).append(balance.later == 1 ? tr(" entry", " wpisu") : tr(" entries", " wpisów"))
+                        .append(tr(" dated after the bank balance of ", " z datą po saldzie banku z ")).append(dayMonth(balance.balanceDate))
+                        .append(" (").append(plMoney(balance.laterAmount, check.scale)).append(tr(")", " zł)"));
                 }
                 if (balance.holds > 0 && balance.label.equals("dostępne")) {
                     why.append(tr("\n• holds at the bank ", "\n• blokady w banku ")).append(plMoney(balance.holds, check.scale)).append(balance.diff == 0 ? tr(" are already entered in YNAB", " zł są już wpisane w YNAB")
