@@ -4,6 +4,15 @@ For the full feature list and the menu paths, see the [user guide](docs/USER_GUI
 
 Releases before v1.0.0 are in the [early history](docs/EARLY_HISTORY.md).
 
+## [1.0.7-dev.8](https://github.com/ysosrsss/classic-budget-plus-patches/releases/tag/v1.0.7-dev.8) (2026-12-14)
+
+A pre-release that reads waiting notifications again after a profile update and lets you undo “Always ignore”.
+
+### Features
+
+- **Not recognized read again**: notifications waiting in **To review** as “Not recognized” are read again with the current profiles each time you open **To review**. After you import or update a profile from the catalog, a notification it now recognizes becomes a normal card to enter, without **Create a rule**; a short message says how many.
+- **Always ignored titles** in **To review → Tools**: the titles you chose to ignore always, with their app. Tap one to stop ignoring it; its new notifications show again (ones ignored before are not brought back).
+
 ## [1.0.7-dev.7](https://github.com/ysosrsss/classic-budget-plus-patches/releases/tag/v1.0.7-dev.7) (2026-12-14)
 
 A pre-release that opens a bank transaction in the YNAB form, shows your own memo in the bank review, and explains a balance that is a day behind.

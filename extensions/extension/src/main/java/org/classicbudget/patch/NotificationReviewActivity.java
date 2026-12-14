@@ -88,6 +88,7 @@ public final class NotificationReviewActivity extends Activity {
         PlusUi.row(menu, tr("Bank import · Enable Banking (EU)", "Import z banku · Enable Banking"), null, null, 0, "notification-inbox-import",
             () -> startActivity(new Intent(this, EnableBankingActivity.class)));
         PlusUi.row(menu, tr("Check recent notifications", "Sprawdź ostatnie powiadomienia"), null, null, 0, "notification-inbox-rescan", () -> rescan(menu));
+        PlusUi.row(menu, tr("Always ignored titles", "Zawsze ignorowane tytuły"), null, null, 0, "notification-inbox-muted", this::showMuted);
         PlusUi.row(menu, tr("Notification diagnostics", "Diagnostyka odbioru"), null, null, 0, "notification-inbox-diagnostics", this::showDiagnostics);
         PlusUi.row(menu, tr("Notification fields", "Pola powiadomień"), null, null, 0, "notification-inbox-fields", () -> showFields(menu));
         PlusUi.row(menu, tr("Notification settings", "Ustawienia powiadomień"), null, null, 0, "notification-inbox-settings",
@@ -101,6 +102,9 @@ public final class NotificationReviewActivity extends Activity {
         super.onResume();
         MerchantStore.prefs(this).registerOnSharedPreferenceChangeListener(listener);
         refreshHiddenBanner();
+        // A profile imported or edited since (catalog update) may read the cards in "Not recognized" now.
+        int recognized = UnknownAlerts.reread(this);
+        if (recognized > 0) Toast.makeText(this, tr("Recognized again with the current profile: ", "Rozpoznane ponownie według obecnego profilu: ") + recognized, Toast.LENGTH_LONG).show();
         renderRows();
         handler.post(pulse);
         String[] changed = NotificationEntry.changedPayee;
@@ -273,6 +277,24 @@ public final class NotificationReviewActivity extends Activity {
             }).setNegativeButton(tr("Cancel", "Anuluj"), null).show();
         })
             .setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1));
+    }
+
+    /** "Always ignore" undone: tap a title to receive its notifications in "To review" again. */
+    private void showMuted() {
+        List<UnknownAlerts.Muted> muted = UnknownAlerts.muted(this);
+        if (muted.isEmpty()) {
+            new AlertDialog.Builder(this).setTitle(tr("Always ignored titles", "Zawsze ignorowane tytuły"))
+                .setMessage(tr("Nothing is ignored.", "Nic nie jest ignorowane.")).setPositiveButton("OK", null).show();
+            return;
+        }
+        String[] labels = new String[muted.size()];
+        for (int i = 0; i < labels.length; i++) labels[i] = muted.get(i).title + " · " + appName(muted.get(i).source);
+        new AlertDialog.Builder(this).setTitle(tr("Tap to stop ignoring", "Dotknij, aby przestać ignorować"))
+            .setItems(labels, (d, n) -> {
+                UnknownAlerts.unmute(this, muted.get(n));
+                Toast.makeText(this, tr("New notifications with this title will show again.", "Nowe powiadomienia z tym tytułem znów się pojawią."), Toast.LENGTH_LONG).show();
+            })
+            .setNegativeButton(tr("Close", "Zamknij"), null).show();
     }
 
     private LinearLayout card() {

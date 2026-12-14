@@ -83,7 +83,7 @@ If the payment is already in the budget (an entry on the notification's account 
 
 One notification can carry several payments, for example the interest and the capital of a loan payment on separate lines. Give each line its own rule; each payment then gets its own card.
 
-A notification from a profiled app that no rule reads, such as a refund, also waits in **To review** when it shows an amount next to a currency. **Create a rule** opens the wizard on it, and once the rule is saved the notification becomes a normal card to enter; **Ignore** dismisses it once or always for that title. Plus keeps at most 20 of these for 7 days, on the phone only.
+A notification from a profiled app that no rule reads, such as a refund, also waits in **To review** when it shows an amount next to a currency. **Create a rule** opens the wizard on it, and once the rule is saved the notification becomes a normal card to enter; **Ignore** dismisses it once or always for that title; **To review → Tools → Always ignored titles** lists the titles ignored always, and a tap on one shows its new notifications again. A profile imported or updated later (for example from the catalog) reads these notifications again each time you open **To review**, so one that the new profile recognizes becomes a normal card without **Create a rule**. Plus keeps at most 20 of these for 7 days, on the phone only.
 
 When a notification that looks like a payment does not reach **To review**, Plus keeps why: no matching rule, a muted title, or no amount found. **To review → Tools → Notification diagnostics** shows the last twelve under **Recently skipped**, and **Check recent notifications** reports new, already known and skipped notifications with the reason.
 

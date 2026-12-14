@@ -171,6 +171,62 @@ final class UnknownAlerts {
         MerchantStore.prefs(context).edit().putString(MUTED, muted).putString(KEY, encode(keep)).apply();
     }
 
+    /** One "Always ignore" choice: the app and the title as the user saw it. */
+    static final class Muted {
+        final String source, title;
+
+        Muted(String source, String title) {
+            this.source = source;
+            this.title = title;
+        }
+    }
+
+    /** Every always-ignored title, app by app, in the order they were added. */
+    static List<Muted> mutedList(String muted) {
+        List<Muted> out = new ArrayList<>();
+        try {
+            JSONObject all = new JSONObject(muted == null || muted.isEmpty() ? "{}" : muted);
+            java.util.Iterator<String> apps = all.keys();
+            while (apps.hasNext()) {
+                String source = apps.next();
+                JSONArray titles = all.optJSONArray(source);
+                if (titles == null) continue;
+                for (int i = 0; i < titles.length(); i++) out.add(new Muted(source, titles.optString(i)));
+            }
+        } catch (Exception malformed) {
+            return new ArrayList<>();
+        }
+        return out;
+    }
+
+    /** The muted storage without this title of this app (compared without case); an app left with no title is dropped. */
+    static String removeMuted(String muted, String source, String title) {
+        try {
+            JSONObject all = new JSONObject(muted == null || muted.isEmpty() ? "{}" : muted);
+            JSONArray titles = all.optJSONArray(source);
+            if (titles == null) return all.toString();
+            JSONArray keep = new JSONArray();
+            for (int i = 0; i < titles.length(); i++) {
+                if (!titles.optString(i).equalsIgnoreCase(title)) keep.put(titles.optString(i));
+            }
+            if (keep.length() == 0) all.remove(source);
+            else all.put(source, keep);
+            return all.toString();
+        } catch (Exception malformed) {
+            return muted;
+        }
+    }
+
+    static synchronized List<Muted> muted(Context context) {
+        return mutedList(MerchantStore.prefs(context).getString(MUTED, ""));
+    }
+
+    /** Undoes "Always ignore": new notifications with this title are kept again (the ones ignored before are gone). */
+    static synchronized void unmute(Context context, Muted muted) {
+        String left = removeMuted(MerchantStore.prefs(context).getString(MUTED, ""), muted.source, muted.title);
+        MerchantStore.prefs(context).edit().putString(MUTED, left).apply();
+    }
+
     static synchronized boolean record(Context context, Entry entry) {
         if (entry == null || isMuted(MerchantStore.prefs(context).getString(MUTED, ""), entry.source, entry.title)) return false;
         List<Entry> all = add(decode(MerchantStore.prefs(context).getString(KEY, "")), entry, System.currentTimeMillis());
@@ -284,6 +340,30 @@ final class UnknownAlerts {
             moved++;
         }
         if (changed) MerchantStore.prefs(context).edit().putString(READ, encode(read)).apply();
+        return moved;
+    }
+
+    /**
+     * Reads the kept notifications again with the current profiles: a profile imported or edited after the notification
+     * came (a new catalog rule) recognizes it without "Create a rule". Only apps whose profile is on and feeds "To review",
+     * as for a new notification. Returns how many payments moved to the expense list.
+     */
+    static int reread(Context context) {
+        android.content.SharedPreferences profiles = AlertProfileListener.prefs(context);
+        Set<String> sources = new HashSet<>();
+        for (Entry e : list(context)) sources.add(e.source);
+        for (Entry e : readList(context)) sources.add(e.source);
+        int moved = 0;
+        for (String source : sources) {
+            if (!profiles.getBoolean("on/" + source, false) || !profiles.getBoolean("inbox/" + source, false)) continue;
+            String text = profiles.getString("profile/" + source, "");
+            if (text.isEmpty()) continue;
+            try {
+                moved += prune(context, new AlertProfile(text));
+            } catch (Exception malformed) {
+                // A profile that no longer parses reads nothing; its notifications stay in "Not recognized".
+            }
+        }
         return moved;
     }
 
