@@ -4,6 +4,14 @@ For the full feature list and the menu paths, see the [user guide](docs/USER_GUI
 
 Releases before v1.0.0 are in the [early history](docs/EARLY_HISTORY.md).
 
+## [1.0.7-dev.11](https://github.com/ysosrsss/classic-budget-plus-patches/releases/tag/v1.0.7-dev.11) (2026-12-15)
+
+A pre-release that keeps schedule changes when another device enters the due payment at the same time.
+
+### Bug Fixes
+
+- **Schedule changes are no longer lost between two devices**: if you set an end date, changed the amount or deleted a schedule while another phone, not yet synced, entered its due payment, each phone silently kept its own version, and the next payment could bring the old schedule back. Plus now combines the two: your change stays and the schedule moves to its next date; a deleted schedule stays deleted. If both devices changed the same thing differently, for example two different amounts, Plus does not guess: **Scheduled transactions** shows both versions, and the one you save on one phone goes to all devices. Splits and linked transfers work as before. It is enough for one of the phones to have this version, but update both so that either can show the notice.
+
 ## [1.0.7-dev.10](https://github.com/ysosrsss/classic-budget-plus-patches/releases/tag/v1.0.7-dev.10) (2026-12-14)
 
 A pre-release that keeps the purchase date of bank transactions and stops a false balance difference on the day a schedule is due.

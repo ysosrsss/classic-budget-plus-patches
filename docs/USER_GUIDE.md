@@ -47,6 +47,7 @@ Open **Plus → Budgeting** and pick a month. The table shows budgeted, spent an
 
 - Open **Plus → Scheduled transactions**. Search the list or tap an entry to edit it. Use **+ Schedule** for a regular transaction and **+ Transfer** for a simple scheduled transfer. Set the amount, account, first date, frequency and memo as needed.
 - Use **Upcoming** to preview recurring payments and balances over 30, 60 or 90 days. You can also enter the next occurrence in the register manually. With WebDAV or a local folder, let YNAB 4 for Windows handle automatic posting.
+- Two devices can change the same schedule before they sync. Plus combines different changes, for example an end date set on one phone and a payment entered on the other. If both changed the same thing differently, this screen shows both versions: open the schedule on one phone, check it and save it.
 
 ## Reports
 
