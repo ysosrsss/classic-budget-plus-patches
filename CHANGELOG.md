@@ -4,6 +4,17 @@ For the full feature list and the menu paths, see the [user guide](docs/USER_GUI
 
 Releases before v1.0.0 are in the [early history](docs/EARLY_HISTORY.md).
 
+## [1.0.7-dev.12](https://github.com/ysosrsss/classic-budget-plus-patches/releases/tag/v1.0.7-dev.12) (2026-12-16)
+
+A pre-release that stops false balance differences in **Bank transactions** when a schedule or a hold is still on its way.
+
+### Bug Fixes
+
+- **No false difference when a schedule and a hold meet**: on the day a schedule was due, a card payment still held by the bank and not yet in YNAB showed as a balance difference, with **Adjust to the bank** offered. Plus now leaves the schedule out first and then compares, so the account matches, and the card says how much of the holds is not in YNAB yet. The same applies next to a pending transaction imported from the bank.
+- **Schedules due on a weekend or a holiday**: a scheduled entry the bank has not shown yet is now left out of the comparison for 4 days, not only on its own day, and the card names it with its date. After that it is listed under **In YNAB but not at the bank**, like any other entry.
+- **An older download no longer raises an alarm**: when the bank gives no date for its balance, Plus now uses the day of the download. A purchase you enter today is not held against yesterday's balance.
+- **Adjust to the bank is not offered for a hold**: when YNAB only lacks a payment the bank still holds, the difference stays visible, but the button is gone. The payment arrives from the bank once booked, and with an adjustment it would count twice.
+
 ## [1.0.7-dev.11](https://github.com/ysosrsss/classic-budget-plus-patches/releases/tag/v1.0.7-dev.11) (2026-12-15)
 
 A pre-release that keeps schedule changes when another device enters the due payment at the same time.
