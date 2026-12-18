@@ -30,12 +30,20 @@ public final class NotificationEntry {
         try {
             BankImportStore store = BankImportStore.open(activity);
             store.units(entry.amount,entry.currency);
+            // Linked with "That's it" or closed by a bank import: never a new expense from here (before 18.12 a tap
+            // in History opened the editor, as the linked entry is left out of the lookup below).
+            String linked = MerchantStore.claimOf(activity, entry.id);
+            if (linked != null) {
+                showLinked(activity, store, entry, linked);
+                return;
+            }
             if (alreadySaved(store, entry.id)) {
                 MerchantStore.markReviewed(activity, entry.id);
                 message(activity, tr("This transaction is already in this budget.", "Ta operacja została już dodana do tego budżetu."));
                 return;
             }
-            InBudget found = inBudget(store, entry, MerchantStore.claimed(activity, MerchantStore.list(activity)));
+            InBudget found = inBudget(store, entry, MerchantStore.claimed(activity, MerchantStore.list(activity)),
+                MerchantStore.refusedOf(activity, entry.id));
             if (found != null) {
                 offerFound(activity, store, entry, found);
                 return;
@@ -94,7 +102,7 @@ public final class NotificationEntry {
         Set<String> taken = MerchantStore.claimed(context, entries);
         for (MerchantNames.Seen entry : entries) {
             if (entry.reviewed) continue;
-            InBudget found = inBudget(store, entry, taken);
+            InBudget found = inBudget(store, entry, taken, MerchantStore.refusedOf(context, entry.id));
             if (found == null) continue;
             taken.add(found.guid);
             if (found.fromBank) MerchantStore.claim(context, entry.id, found.guid);
@@ -121,7 +129,8 @@ public final class NotificationEntry {
         }
     }
 
-    static InBudget inBudget(BankImportStore store, MerchantNames.Seen entry, Set<String> taken) {
+    /** [refused]: the entry the person unlinked from this notification, never offered for it again. */
+    static InBudget inBudget(BankImportStore store, MerchantNames.Seen entry, Set<String> taken, String refused) {
         try {
             if (entry.date == null || !entry.date.matches("\\d{4}-\\d{2}-\\d{2}")) return null;
             BankImportStore.Account account = NotificationRules.account(store, entry);
@@ -137,7 +146,7 @@ public final class NotificationEntry {
             try (Cursor rows = store.db.rawQuery(sql, params)) {
                 while (rows.moveToNext()) {
                     String guid = rows.getString(0);
-                    if (guid == null || taken.contains(guid)) continue;
+                    if (guid == null || taken.contains(guid) || guid.equals(refused)) continue;
                     InBudget found = new InBudget();
                     found.guid = guid;
                     found.date = rows.getString(1);
@@ -157,10 +166,78 @@ public final class NotificationEntry {
             .setTitle(entry.inflow ? tr("This inflow may already be in the budget", "Ten wpływ może już być w budżecie")
                 : tr("This expense may already be in the budget", "Ten wydatek może już być w budżecie"))
             .setMessage(tr("Same account and amount: ", "To samo konto i kwota: ") + found.describe())
-            .setPositiveButton(tr("That's it", "To ten wpis"), (d, w) -> MerchantStore.claim(activity, entry.id, found.guid))
+            .setPositiveButton(tr("That's it", "To ten wpis"), (d, w) -> link(activity, entry, found))
             .setNeutralButton(tr("Add anyway", "Dodaj mimo to"), (d, w) -> continueEntry(activity, store, entry, true))
             .setNegativeButton(tr("Cancel", "Anuluj"), null)
             .show();
+    }
+
+    /**
+     * "That's it": the notification marker goes into the entry's memo (seen by the other phone and on Windows), then the
+     * card closes. Without the marker the link would stay on this phone only (dev.7 to dev.12).
+     */
+    static void link(Activity activity, MerchantNames.Seen entry, InBudget found) {
+        try {
+            BankImportStore store = BankImportStore.open(activity);
+            if (!store.alertMarker(found.guid, marker(entry.id), true)) {
+                throw new EnableBankingCore.BankException(tr("That entry is no longer in the open budget.", "Tego wpisu nie ma już w otwartym budżecie."));
+            }
+            MerchantStore.claim(activity, entry.id, found.guid);
+        } catch (Exception failure) {
+            android.util.Log.w("ClassicBudgetPlus", "link a notification", failure);
+            message(activity, error(failure));
+        }
+    }
+
+    /**
+     * "Unlink": the card is open again and the entry is not offered for it any more; a marker "That's it" put in the
+     * memo is taken out. An entry deleted meanwhile only loses the link.
+     */
+    static void unlink(Activity activity, MerchantNames.Seen entry) {
+        String guid = MerchantStore.claimOf(activity, entry.id);
+        if (guid == null) return;
+        try {
+            BankImportStore.open(activity).alertMarker(guid, marker(entry.id), false);
+            MerchantStore.unclaim(activity, entry.id, guid);
+        } catch (Exception failure) {
+            android.util.Log.w("ClassicBudgetPlus", "unlink a notification", failure);
+            message(activity, error(failure));
+        }
+    }
+
+    private static void showLinked(Activity activity, BankImportStore store, MerchantNames.Seen entry, String guid) {
+        String text;
+        try (Cursor c = store.db.rawQuery("SELECT substr(t.date,1,10), p.name, t.deleted FROM txnTable t"
+            + " LEFT JOIN payeeTable p ON p._id=t.payeeId WHERE t.guid=?", new String[] {guid})) {
+            if (!c.moveToFirst()) text = tr("The linked entry is not in this budget.", "Powiązanego wpisu nie ma w tym budżecie.");
+            else if (c.getInt(2) != 0) text = tr("The linked entry was deleted in YNAB.", "Powiązany wpis usunięto w YNAB.");
+            else {
+                InBudget found = new InBudget();
+                found.date = c.getString(0);
+                found.payee = c.getString(1);
+                text = tr("Linked to: ", "Powiązana z: ") + found.describe();
+            }
+        }
+        new AlertDialog.Builder(activity)
+            .setTitle(tr("This transaction is already in the budget", "Ta operacja jest już w budżecie"))
+            .setMessage(text)
+            .setPositiveButton("OK", null)
+            .setNeutralButton(tr("Unlink", "Odłącz"), (d, w) -> unlink(activity, entry))
+            .show();
+    }
+
+    /** Notifications with an entry in the budget saved from them (memo marker), by notification id; deleted ones not. */
+    static Set<String> saved(BankImportStore store) {
+        Set<String> ids = new HashSet<>();
+        java.util.regex.Pattern marker = java.util.regex.Pattern.compile("\\[(?:alert|iko):([0-9a-f]{16})\\]");
+        try (Cursor rows = store.db.rawQuery("SELECT memo FROM txnTable WHERE deleted=0"
+            + " AND (instr(memo,'[alert:')>0 OR instr(memo,'[iko:')>0)", null)) {
+            while (rows.moveToNext()) {
+                java.util.regex.Matcher found = marker.matcher(rows.getString(0));
+                while (found.find()) ids.add(found.group(1));
+            }
+        }
+        return ids;
     }
 
     /**

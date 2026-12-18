@@ -862,6 +862,61 @@ final class BankImportStore {
         return touched;
     }
 
+    /**
+     * "That's it" in To review: puts the notification marker into the memo of the entry the notification turned out to
+     * be ([add]), or takes it out again ("Unlink"). Saved through the original saver like any edit, so the other phone and
+     * YNAB on Windows see the link too; before 18.12 the link lived only in this phone's preferences, and the same
+     * notification opened as a new expense elsewhere. Returns false when the entry is no longer in the budget.
+     */
+    boolean alertMarker(String guid, String marker, boolean add) throws Exception {
+        long id;
+        try (Cursor c = db.rawQuery("SELECT _id FROM txnTable WHERE guid=? AND deleted=0", new String[] {guid})) {
+            if (!c.moveToFirst()) return false;
+            id = c.getLong(0);
+        }
+        Set<?> touched;
+        db.beginTransaction();
+        try {
+            Object state = load(id);
+            String memo = (String) no(state, "A");
+            String changed = add ? withMarker(memo, marker) : withoutMarker(memo, marker);
+            if (changed.equals(memo == null ? "" : memo)) return true;
+            call(state, "d", new Class<?>[] {String.class}, changed);
+            List<Object> one = new ArrayList<>();
+            one.add(state);
+            Object saver = Class.forName(C + "backend.r").getConstructor(Context.class, List.class, int.class,
+                android.location.Location.class, Class.forName(C + "backend.j")).newInstance(context, one, SAVE, null, budget);
+            touched = (Set<?>) no(saver, "a");
+            if (touched == null) throw new EnableBankingCore.BankException(tr("The original save returned no result.", "Oryginalny zapis nie zwrócił wyniku."));
+            db.setTransactionSuccessful();
+        } finally {
+            db.endTransaction();
+        }
+        // Same follow-up as enterScheduledFromAlert: budget months, observers, sync.
+        Object months = Class.forName(C + "c.m").getMethod("d").invoke(null);
+        call(months, "a", new Class<?>[] {Class.forName(C + "c.f"), Iterable.class}, adapter, touched);
+        no(adapter, "d");
+        queueSync();
+        return true;
+    }
+
+    static String withMarker(String memo, String marker) {
+        String base = memo == null ? "" : memo.trim();
+        if (base.contains(marker)) return base;
+        return base.isEmpty() ? marker : base + " " + marker;
+    }
+
+    static String withoutMarker(String memo, String marker) {
+        String base = memo == null ? "" : memo;
+        int at = base.indexOf(marker);
+        if (at < 0) return base;
+        String before = base.substring(0, at).trim();
+        String after = base.substring(at + marker.length()).trim();
+        if (before.isEmpty()) return after;
+        if (after.isEmpty()) return before;
+        return before + " " + after;
+    }
+
     private Set<?> enterOccurrence(BankImportCore.Scheduled s, long accountId, String entryDate, long amount, int cleared,
                                    MemoChange memoChange, boolean clearPeer) throws Exception {
         String frequency;

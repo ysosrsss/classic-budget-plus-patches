@@ -121,6 +121,8 @@ public final class NotificationReviewActivity extends Activity {
     private boolean rendering;
     /** Budget entries the open notifications may already be, by notification id; refreshed with every render. */
     private final java.util.Map<String, NotificationEntry.InBudget> inBudget = new java.util.HashMap<>();
+    /** Notifications saved into the budget (memo marker), by id: History says "In YNAB" for them, not "Reviewed". */
+    private final java.util.Set<String> saved = new java.util.HashSet<>();
 
     private void renderRows() {
         if (rows == null || rendering) return;
@@ -139,6 +141,7 @@ public final class NotificationReviewActivity extends Activity {
      */
     private void matchBudget() {
         inBudget.clear();
+        saved.clear();
         BankImportStore store;
         try {
             store = BankImportStore.open(this);
@@ -146,6 +149,11 @@ public final class NotificationReviewActivity extends Activity {
             return; // No open budget: the cards stay as they were.
         }
         inBudget.putAll(NotificationEntry.match(this, store));
+        try {
+            saved.addAll(NotificationEntry.saved(store));
+        } catch (RuntimeException unreadable) {
+            // Only the label: such a card says "Reviewed" as before.
+        }
     }
 
     private void renderRowsNow() {
@@ -217,26 +225,38 @@ public final class NotificationReviewActivity extends Activity {
             source.setEllipsize(android.text.TextUtils.TruncateAt.END);
         }
         text(transaction, detail).setTextSize(13);
-        TextView action = text(transaction, entry.inflow ? tr("Add inflow", "Dodaj wpływ") : tr("Add expense", "Dodaj wydatek"));
-        action.setTextSize(14);
-        action.setTypeface(null, Typeface.BOLD);
-        action.setTextColor(dark ? 0xFFA8E2DF : 0xFF075C56);
+        boolean linked = MerchantStore.claimOf(this, entry.id) != null;
+        // Already in the budget: no "Add expense" (a tap only says where it is, NotificationEntry.show).
+        boolean inYnab = entry.reviewed && (linked || saved.contains(entry.id));
+        if (!inYnab) {
+            TextView action = text(transaction, entry.inflow ? tr("Add inflow", "Dodaj wpływ") : tr("Add expense", "Dodaj wydatek"));
+            action.setTextSize(14);
+            action.setTypeface(null, Typeface.BOLD);
+            action.setTextColor(dark ? 0xFFA8E2DF : 0xFF075C56);
+        }
         NotificationEntry.InBudget found = inBudget.get(entry.id);
         if (found != null && !entry.reviewed) {
             TextView hint = text(transaction, tr("Already in YNAB? ", "Już w YNAB? ") + found.describe());
             hint.setTextSize(13);
             hint.setTextColor(dark ? 0xFFFFD27A : 0xFF8A5A00);
         }
-        if (entry.reviewed) text(transaction, MerchantStore.claimOf(this, entry.id) != null
-            ? tr("In YNAB", "W YNAB") : tr("Reviewed", "Przejrzano")).setTextSize(13);
-        else if (!entry.source.isEmpty() && AlertProfileListener.prefs(this).getBoolean(AlertProfilesActivity.CONFIRM + entry.source, false)) {
+        if (entry.reviewed) {
+            text(transaction, inYnab ? tr("In YNAB", "W YNAB") : tr("Reviewed", "Przejrzano")).setTextSize(13);
+            if (linked) {
+                // A wrong "That's it" or a wrong automatic match can be undone; the card comes back to review.
+                LinearLayout actions = new LinearLayout(this);
+                card.addView(actions);
+                textButton(actions, tr("Unlink", "Odłącz"), "notification-inbox-unlink", v -> NotificationEntry.unlink(this, entry))
+                    .setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1));
+            }
+        } else if (!entry.source.isEmpty() && AlertProfileListener.prefs(this).getBoolean(AlertProfilesActivity.CONFIRM + entry.source, false)) {
             confirmFirst(card, entry);
         } else {
             LinearLayout actions = new LinearLayout(this);
             card.addView(actions);
             textButton(actions, tr("Account and payee…", "Konto i płatnik…"), "notification-inbox-rules", v -> NotificationRules.editReceipt(this, entry))
                 .setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1));
-            if (found != null) textButton(actions, tr("That's it", "To ten wpis"), "notification-inbox-in-budget", v -> MerchantStore.claim(this, entry.id, found.guid))
+            if (found != null) textButton(actions, tr("That's it", "To ten wpis"), "notification-inbox-in-budget", v -> NotificationEntry.link(this, entry, found))
                 .setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1));
             else textButton(actions, tr("Mark as reviewed", "Oznacz jako przejrzane"), "notification-inbox-mark", v -> MerchantStore.markReviewed(this, entry.id))
                 .setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1));
