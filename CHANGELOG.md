@@ -4,6 +4,14 @@ For the full feature list and the menu paths, see the [user guide](docs/USER_GUI
 
 Releases before v1.0.0 are in the [early history](docs/EARLY_HISTORY.md).
 
+## [1.0.8-dev.1](https://github.com/ysosrsss/classic-budget-plus-patches/releases/tag/v1.0.8-dev.1) (2026-12-19)
+
+A pre-release that reads account numbers masked with a single star, as in Erste Bank Polska notifications.
+
+### Bug Fixes
+
+- **Accounts masked with one star**: a notification that names the account as `*1234` (one `*` or `•` before the last four digits) showed the account as **?**, so it could not be assigned to a YNAB account. Plus now reads it as `..1234`. The **Erste** profile in the catalog includes the account for this version (BLIK, account payments and incoming transfers); older versions keep importing the profile without it.
+
 ## [1.0.7](https://github.com/ysosrsss/classic-budget-plus-patches/releases/tag/v1.0.7) (2026-12-18)
 
 Stable release of everything in the v1.0.7 pre-releases (dev.1 to dev.12), plus one fix found in final testing. **Update recommended** if you use **To review** with **That's it**: a notification linked to an entry could be added a second time, and if you use two phones with schedules: a changed or ended schedule could lose the change.
