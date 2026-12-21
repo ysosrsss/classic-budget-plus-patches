@@ -97,6 +97,26 @@ internal object PlusResources {
         }
     }
 
+    /**
+     * Android backup keeps the budget as in the original app, but not the Enable Banking connections: they hold bank
+     * account details and are useless on another phone, because the key never leaves the Android Keystore.
+     */
+    fun ResourcePatchContext.excludeBankFromBackup() {
+        get("res/xml/cb_backup.xml", false).also { it.parentFile.mkdirs() }.writeText(
+            """
+            <?xml version="1.0" encoding="utf-8"?>
+            <full-backup-content>
+                <exclude domain="sharedpref" path="cb-enable-banking.xml" />
+                <exclude domain="sharedpref" path="cb-bank-review.xml" />
+            </full-backup-content>
+            """.trimIndent(),
+        )
+        document("AndroidManifest.xml").use { doc ->
+            val app = doc.getElementsByTagName("application").item(0) as Element
+            app.setAttribute("android:fullBackupContent", "@xml/cb_backup")
+        }
+    }
+
     /** After a package rename: the Shizuku provider follows the new package; any other provider is unexpected. */
     fun retargetProviders(doc: Document, newPackage: String) {
         val providers = doc.getElementsByTagName("provider")

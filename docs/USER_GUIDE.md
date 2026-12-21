@@ -68,6 +68,7 @@ Open **Plus → Reports**. Use the filters at the top to choose dates and, where
 - **Sync status** shows pending changes and conflicts. Open **Diagnostics** to capture a short recording or export the app log. Review logs before sharing them.
 - **Sync status → Check conflicts** shows transactions edited on two devices at once. For a supported plain transaction (not cleared, not split or a transfer) choose a version, the values or the note to keep; Plus saves one new version that syncs like any edit. When both devices entered the same scheduled transaction before syncing, the two versions are identical: it is listed as settled and needs nothing.
 - **Devices** shows letters in use and the remaining slots. The optional **Recover a device letter (advanced)** patch lets you reuse a previous letter during registration. If the same-model registration changed in the last 60 days or has an unknown date, Plus asks for an extra confirmation. Choose the new letter if the previous installation may still sync this budget.
+- **Restoring from an Android backup**: the restored app keeps the device letter of the old phone. Use it only to replace that phone. Do not keep syncing the same budget from both phones: two devices with one letter can overwrite each other's changes. On an additional phone, install the app fresh and open the budget from the cloud.
 
 [Example of a typed Dropbox path](screenshots/dropbox-folder.png)
 

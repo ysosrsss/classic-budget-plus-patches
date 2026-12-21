@@ -9,6 +9,7 @@ import app.classicbudget.patches.shared.PlusResources.addString
 import app.classicbudget.patches.shared.PlusResources.currentPackage
 import app.classicbudget.patches.shared.PlusResources.hasComponent
 import app.classicbudget.patches.shared.PlusResources.addShizukuProvider
+import app.classicbudget.patches.shared.PlusResources.excludeBankFromBackup
 import app.morphe.patcher.Fingerprint
 import app.morphe.patcher.extensions.InstructionExtensions.addInstruction
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
@@ -258,6 +259,7 @@ private val alertProfileResources = resourcePatch {
             app.appendChild(service)
         }
         addShizukuProvider()
+        excludeBankFromBackup()
     }
 }
 

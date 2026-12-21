@@ -115,8 +115,9 @@ public final class NotificationEntry {
     static void closeImported(android.content.Context context, BankImportStore store) {
         try {
             if (MerchantStore.unread(context) > 0) match(context, store);
-        } catch (Exception ignored) {
+        } catch (Exception failure) {
             // Matching is a convenience: "To review" repeats it when opened.
+            BankImportStore.skipped("match with the bank", failure);
         }
     }
 
@@ -349,7 +350,7 @@ public final class NotificationEntry {
             Method chooseAccount = activity.getClass().getDeclaredMethod("a", long.class);
             chooseAccount.setAccessible(true);
             chooseAccount.invoke(activity, account == null ? -1L : account.id);
-            long category = transfer ? 0 : store.notificationCategory(payee, account, entry.inflow);
+            long category = transfer ? 0 : store.notificationCategory(payee, account, entry.inflow, units, entry.date);
             if (category > 0) BankImportStore.call(state, "c", new Class<?>[] {long.class}, category);
             return false; // The amount is ready. Tapping the amount still opens the native keypad.
         } catch (Exception failure) {
@@ -427,8 +428,9 @@ public final class NotificationEntry {
                 MerchantStore.markReviewed(activity, id);
                 noteChangedPayee(activity, store, id);
             }
-        } catch (Exception ignored) {
+        } catch (Exception failure) {
             // Opening the same notification again checks the persistent marker before it offers a draft.
+            BankImportStore.skipped("after save", failure);
         }
     }
 

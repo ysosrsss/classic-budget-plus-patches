@@ -378,7 +378,7 @@ final class BankSync {
         String clean = prefs.getString(cleanKey(store.key, raw.hash), "");
         boolean mismatch = prefs.getBoolean(mismatchKey(store.key, raw.guid), false);
         if (wide || mismatch || clean.isEmpty()) return from;
-        String start = EnableBankingActivity.shift(clean, -CHECKPOINT_OVERLAP);
+        String start = BankImportStore.shift(clean, -CHECKPOINT_OVERLAP);
         if (start.compareTo(from) <= 0) return from;
         String open = store.earliestUnconfirmed(accountId, from);
         if (open != null && open.compareTo(start) < 0) start = open;

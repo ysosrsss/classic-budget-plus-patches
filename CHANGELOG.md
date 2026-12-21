@@ -4,6 +4,16 @@ For the full feature list and the menu paths, see the [user guide](docs/USER_GUI
 
 Releases before v1.0.0 are in the [early history](docs/EARLY_HISTORY.md).
 
+## [1.0.8-dev.2](https://github.com/ysosrsss/classic-budget-plus-patches/releases/tag/v1.0.8-dev.2) (2026-12-22)
+
+### Features
+
+- **Refunds suggest the category of the purchase**: when a notification brings back exactly the amount you spent at the same payee in the last 180 days, **Add inflow** fills in the category of that purchase. Your own payee rule still comes first; without a matching purchase the suggestion works as before.
+
+### Bug Fixes
+
+- **Bank connections stay out of Android's backup**: a phone restored from a Google backup got the Enable Banking connections without the key they need. The budget and the other settings are backed up as before. After a restore, connect the bank and assign its accounts again.
+
 ## [1.0.8-dev.1](https://github.com/ysosrsss/classic-budget-plus-patches/releases/tag/v1.0.8-dev.1) (2026-12-19)
 
 A pre-release that reads account numbers masked with a single star, as in Erste Bank Polska notifications.

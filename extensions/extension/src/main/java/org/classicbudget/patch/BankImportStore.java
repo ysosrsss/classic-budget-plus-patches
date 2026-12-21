@@ -30,6 +30,8 @@ final class BankImportStore {
     /** core.backend.r action: 0 = DELETE, 1 = SAVE (packed-switch in r.a(); the form saves with 1). */
     static final int SAVE = 1;
     static final int DELETE = 0;
+    /** How long after a purchase the same amount coming back is still suggested as its refund. */
+    private static final int REFUND_DAYS = 180;
 
     final Context context;
     final Object budget;   // core.backend.j of the open budget
@@ -255,8 +257,9 @@ final class BankImportStore {
                     if (k.moveToFirst()) return id;
                 }
             }
-        } catch (RuntimeException ignored) {
+        } catch (RuntimeException malformed) {
             // A malformed rule must not stop the import; the user picks the category.
+            skipped("import category", malformed);
         }
         return 0;
     }
@@ -270,8 +273,12 @@ final class BankImportStore {
         }
     }
 
-    /** Reuse the owner's rule, then their previous accepted choice for the same kind of transaction. */
-    long notificationCategory(String payee, Account account, boolean inflow) {
+    /**
+     * Reuse the owner's rule. An inflow of exactly the amount spent at this payee lately is taken for a refund and gets
+     * the category of that purchase. Then the previous accepted choice for the same kind of transaction.
+     * {@code units} is the amount without a sign.
+     */
+    long notificationCategory(String payee, Account account, boolean inflow, long units, String date) {
         if (account == null || !account.onBudget || payee.isEmpty()) return 0;
         try (Cursor c = db.rawQuery(categoryQuery(), new String[] {payee})) {
             int rule = c.getColumnIndex("cb_remember");
@@ -283,8 +290,13 @@ final class BankImportStore {
                     if (category.moveToFirst()) return id;
                 }
             }
-        } catch (RuntimeException ignored) {
+        } catch (RuntimeException malformed) {
             // A malformed payee rule still leaves the ordinary review path available.
+            skipped("category rule", malformed);
+        }
+        if (inflow) {
+            long purchase = refundedCategory(payee, units, date);
+            if (purchase > 0) return purchase;
         }
         String sql = "SELECT c._id FROM txnTable t JOIN payeeTable p ON p._id=t.payeeId"
             + " JOIN categoryTable c ON c._id=t.categoryId LEFT JOIN masterCategoryTable m ON m._id=c.masterCategoryId"
@@ -294,9 +306,34 @@ final class BankImportStore {
             + " ORDER BY t.date DESC,t._id DESC LIMIT 1";
         try (Cursor c = db.rawQuery(sql, new String[] {payee, Long.toString(account.id), inflow ? "1" : "0"})) {
             return c.moveToFirst() ? c.getLong(0) : 0;
-        } catch (RuntimeException ignored) {
+        } catch (RuntimeException unreadable) {
+            skipped("previous category", unreadable);
             return 0;
         }
+    }
+
+    /** Category of the newest purchase from this payee for the same amount, up to REFUND_DAYS before the refund; 0 = none. */
+    private long refundedCategory(String payee, long units, String date) {
+        if (units <= 0 || date == null || date.length() < 10) return 0;
+        String day = date.substring(0, 10);
+        String sql = "SELECT c._id FROM txnTable t JOIN payeeTable p ON p._id=t.payeeId"
+            + " JOIN accountTable a ON a._id=t.accountId"
+            + " JOIN categoryTable c ON c._id=t.categoryId LEFT JOIN masterCategoryTable m ON m._id=c.masterCategoryId"
+            + " WHERE p.name=?1 COLLATE NOCASE AND p.deleted=0 AND a.onBudget=1 AND t.accepted=1 AND t.deleted=0"
+            + " AND t.amount=-CAST(?2 AS INTEGER) AND substr(t.date,1,10) BETWEEN ?3 AND ?4 AND t.parentId IS NULL"
+            + " AND t.targAccountId IS NULL AND COALESCE(t.transferGuid,'')='' AND " + REVIEW_CATEGORY
+            + " ORDER BY t.date DESC,t._id DESC LIMIT 1";
+        try (Cursor c = db.rawQuery(sql, new String[] {payee, Long.toString(units), shift(day, -REFUND_DAYS), day})) {
+            return c.moveToFirst() ? c.getLong(0) : 0;
+        } catch (RuntimeException unreadable) {
+            skipped("refund category", unreadable);
+            return 0;
+        }
+    }
+
+    /** A suggestion left out because of an error. Only the kind of error: its text could hold names or amounts. */
+    static void skipped(String what, Throwable failure) {
+        android.util.Log.w("ClassicBudgetPlus", "skipped: " + what + " " + failure.getClass().getSimpleName());
     }
 
     /** Working balance of the account (all live top-level rows), in budget units. */
@@ -1011,9 +1048,27 @@ final class BankImportStore {
             Class<?> reason = Class.forName(C + "cloud.o$a");
             Class.forName(C + "cloud.o").getMethod("a", Context.class, Class.forName(C + "cloud.g"), reason)
                 .invoke(null, context, budget, reason.getField("a").get(null));
-        } catch (Throwable ignored) {
+        } catch (Throwable failure) {
             // Saved locally; the original overview sends it when the budget screen is opened.
+            skipped("sync request", failure);
         }
+    }
+
+    /** The phone's calendar day of a moment, as BankImportStore.today gives it for now. */
+    static String localDay(long time) {
+        java.util.Calendar c = java.util.Calendar.getInstance();
+        c.setTimeInMillis(time);
+        return String.format(Locale.ROOT, "%04d-%02d-%02d", c.get(java.util.Calendar.YEAR), c.get(java.util.Calendar.MONTH) + 1,
+            c.get(java.util.Calendar.DAY_OF_MONTH));
+    }
+
+    static String shift(String date, int days) {
+        java.util.Calendar c = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC"), Locale.ROOT);
+        c.clear();
+        c.set(Integer.parseInt(date.substring(0, 4)), Integer.parseInt(date.substring(5, 7)) - 1, Integer.parseInt(date.substring(8, 10)));
+        c.add(java.util.Calendar.DAY_OF_YEAR, days);
+        return String.format(Locale.ROOT, "%04d-%02d-%02d", c.get(java.util.Calendar.YEAR), c.get(java.util.Calendar.MONTH) + 1,
+            c.get(java.util.Calendar.DAY_OF_MONTH));
     }
 
     static String today(int minusDays) {
