@@ -26,7 +26,7 @@ import java.util.HashSet;
 import java.util.Set;
 
 /** Experimental: set budgeted amounts of a month from the phone (TEST/COPY budgets only). */
-public final class BudgetActivity extends Activity {
+public final class BudgetActivity extends PlusScreen {
     BudgetStore store; String month; LinearLayout root; List<BudgetStore.Row> rows = new ArrayList<BudgetStore.Row>();
     private BudgetGoals goals;
     private BudgetCellActions cellActions;
@@ -125,8 +125,8 @@ public final class BudgetActivity extends Activity {
                     getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
                 });
                 indexDialog.show();
-                indexDialog.getButton(ProgressDialog.BUTTON_POSITIVE).setContentDescription("budget-index-hide");
-                indexDialog.getButton(ProgressDialog.BUTTON_NEGATIVE).setContentDescription("budget-index-stop");
+                PlusUi.id(indexDialog.getButton(ProgressDialog.BUTTON_POSITIVE), "budget-index-hide");
+                PlusUi.id(indexDialog.getButton(ProgressDialog.BUTTON_NEGATIVE), "budget-index-stop");
                 // A long first read: keep the screen on while this dialog is visible.
                 getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
             }
@@ -165,7 +165,7 @@ public final class BudgetActivity extends Activity {
 
     Button button(String text, String desc, View.OnClickListener click) {
         Button b = new Button(this);
-        b.setText(text); b.setContentDescription(desc); b.setAllCaps(false); b.setOnClickListener(click);
+        b.setText(text); PlusUi.id(b, desc); b.setAllCaps(false); b.setOnClickListener(click);
         return b;
     }
 
@@ -194,7 +194,7 @@ public final class BudgetActivity extends Activity {
                 shape(unsent == 0 ? Color.TRANSPARENT : PENDING_BG, 0, 12), 0, px(4), 0, px(4)));
             // After setBackground: an InsetDrawable replaces the view padding with its insets.
             syncStatus.setPadding(px(12), px(8), px(12), px(8));
-            syncStatus.setContentDescription("budget-unsent:" + unsent);
+            PlusUi.id(syncStatus, "budget-unsent:" + unsent);
         }
     }
 
@@ -240,7 +240,7 @@ public final class BudgetActivity extends Activity {
     /** Small outlined action; keeps a 48dp touch height while drawing a smaller pill. */
     TextView chip(String text, String desc, View.OnClickListener click) {
         TextView c = label(text, 13, Color.rgb(20, 66, 79), false);
-        c.setContentDescription(desc);
+        PlusUi.id(c, desc);
         c.setOnClickListener(click);
         c.setSingleLine(true);
         c.setGravity(Gravity.CENTER);
@@ -251,10 +251,15 @@ public final class BudgetActivity extends Activity {
         return c;
     }
 
+    /** What a screen reader says for a lone amount in the table; a hidden amount stays hidden. */
+    String spoken(String name, String column, long amount) {
+        return name + ", " + column + ": " + (hideAmounts ? tr("amount hidden", "kwota ukryta") : cash(amount));
+    }
+
     /** Borderless arrow for month navigation (no grey legacy button). */
     TextView arrow(String text, String desc, View.OnClickListener click) {
         TextView a = label(text, 22, Color.rgb(20, 66, 79), false);
-        a.setContentDescription(desc);
+        PlusUi.id(a, desc);
         a.setOnClickListener(click);
         a.setGravity(Gravity.CENTER);
         a.setMinWidth(px(48));
@@ -283,7 +288,7 @@ public final class BudgetActivity extends Activity {
         v.setSingleLine(true);
         if (!total) v.setPadding(0, px(1), 0, px(1));
         // Raw value (as computed, sign included) for tests; the screen shows desktop signs.
-        v.setContentDescription(desc + ":" + raw);
+        PlusUi.id(v, desc + ":" + raw);
         l.addView(n, new LinearLayout.LayoutParams(0, -2, 1));
         l.addView(v, new LinearLayout.LayoutParams(-2, -2));
         return l;
@@ -300,11 +305,15 @@ public final class BudgetActivity extends Activity {
         root.removeAllViews();
         LinearLayout nav = new LinearLayout(this);
         nav.setGravity(Gravity.CENTER_VERTICAL);
-        nav.addView(arrow("‹", "budget-prev", v -> { month = BudgetStore.shift(month, -1); render(); }));
+        TextView before = arrow("‹", "budget-prev", v -> { month = BudgetStore.shift(month, -1); render(); });
+        before.setContentDescription(tr("Previous month", "Poprzedni miesiąc"));
+        nav.addView(before);
         TextView title = label(monthLabel(month), 18, TEXT, true);
-        title.setGravity(Gravity.CENTER); title.setContentDescription("budget-month:" + month);
+        title.setGravity(Gravity.CENTER); PlusUi.id(title, "budget-month:" + month);
         nav.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
-        nav.addView(arrow("›", "budget-next", v -> { month = BudgetStore.shift(month, 1); render(); }));
+        TextView after = arrow("›", "budget-next", v -> { month = BudgetStore.shift(month, 1); render(); });
+        after.setContentDescription(tr("Next month", "Następny miesiąc"));
+        nav.addView(after);
         root.addView(nav);
         // Sync state right under the month (076): changes leave only with a sync, so it must be visible.
         syncStatus = label("", 12, MUTED, false);
@@ -374,7 +383,7 @@ public final class BudgetActivity extends Activity {
                 LinearLayout g = line(group, shown(sum[0]), shown(sum[1]), shown(sum[2]), true);
                 g.setBackgroundColor(GROUP_BG);
                 g.setMinimumHeight(px(36));
-                g.setContentDescription("budget-group:" + group);
+                PlusUi.id(g, "budget-group:" + group);
                 final String groupGuid = r.groupGuid, groupName = r.group;
                 g.setOnClickListener(v -> categories.group(groupGuid, groupName));
                 ((TextView) g.getChildAt(3)).setTextColor(sum[2] < 0 ? SPEND : TEXT);
@@ -389,14 +398,17 @@ public final class BudgetActivity extends Activity {
                 if (r.confined) balance.setText(shown(r.balance) + " →");
                 balance.setOnClickListener(v -> cellActions.overspending(r));
             }
-            balance.setContentDescription("budget-balance:" + r.categoryGuid + ":" + r.balance);
-            line.setContentDescription("budget-row:" + r.categoryGuid);
-            line.getChildAt(1).setContentDescription("budget-cell:" + r.categoryGuid);
+            PlusUi.id(balance, "budget-balance:" + r.categoryGuid + ":" + r.balance);
+            PlusUi.id(line, "budget-row:" + r.categoryGuid);
+            PlusUi.id(line.getChildAt(1), "budget-cell:" + r.categoryGuid);
+            line.getChildAt(1).setContentDescription(spoken(r.name, tr("budgeted", "zabudżetowano"), r.budgeted));
             line.getChildAt(1).setOnClickListener(v -> edit(r));
-            line.getChildAt(0).setContentDescription("budget-category-options:" + r.categoryGuid);
+            PlusUi.id(line.getChildAt(0), "budget-category-options:" + r.categoryGuid);
             line.getChildAt(0).setOnClickListener(v -> cellActions.show(r));
-            line.getChildAt(2).setContentDescription("budget-activity:" + r.categoryGuid);
+            PlusUi.id(line.getChildAt(2), "budget-activity:" + r.categoryGuid);
+            line.getChildAt(2).setContentDescription(spoken(r.name, tr("activity", "aktywność"), r.activity));
             line.getChildAt(2).setOnClickListener(v -> cellActions.activity(r));
+            balance.setContentDescription(spoken(r.name, tr("available", "dostępne"), r.balance));
             root.addView(line);
             root.addView(divider());
             budgeted += r.budgeted; activity += r.activity; available += r.balance;
@@ -409,10 +421,10 @@ public final class BudgetActivity extends Activity {
         LinearLayout index = new LinearLayout(this);
         index.setGravity(Gravity.CENTER_VERTICAL);
         index.setMinimumHeight(px(48));
-        index.setContentDescription("budget-index-info");
+        PlusUi.id(index, "budget-index-info");
         index.setOnClickListener(v -> indexInfo());
         indexStatus = label("", 12, MUTED, false);
-        indexStatus.setContentDescription("budget-index-status");
+        PlusUi.id(indexStatus, "budget-index-status");
         index.addView(indexStatus, new LinearLayout.LayoutParams(0, -2, 1));
         index.addView(label("ⓘ", 16, MUTED, false));
         root.addView(index);
@@ -600,7 +612,7 @@ public final class BudgetActivity extends Activity {
                 : tr("Sync could not start; pull down on the accounts screen.", "Nie udało się uruchomić; pociągnij w dół na ekranie kont."), Toast.LENGTH_SHORT).show());
         AlertDialog d = b.show();
         Button now = d.getButton(DialogInterface.BUTTON_NEUTRAL);
-        if (now != null) now.setContentDescription("budget-sync-now");
+        if (now != null) PlusUi.id(now, "budget-sync-now");
     }
 
     /** What the note index is for, and the rarely needed manual refresh. */
@@ -610,7 +622,7 @@ public final class BudgetActivity extends Activity {
                 "Komórka budżetu może mieć notatkę. Gdy telefon wysyła nową kwotę, komputer zastępuje całą komórkę, więc telefon musi znać notatkę, inaczej komputer by ją skasował. Oryginalna aplikacja notatek nie przechowuje, dlatego Plus czyta je z plików budżetu: raz wszystko, potem tylko nowe pliki, samoczynnie przy każdej synchronizacji.\n\nOdświeżaj ręcznie tylko wtedy, gdy aplikacja powie, że nie zna notatki. Pliki już przeczytane są pomijane."))
             .setPositiveButton("OK", null)
             .setNeutralButton(tr("Refresh now", "Odśwież teraz"), (x, w) -> refresh()).show();
-        d.getButton(DialogInterface.BUTTON_NEUTRAL).setContentDescription("budget-refresh");
+        PlusUi.id(d.getButton(DialogInterface.BUTTON_NEUTRAL), "budget-refresh");
     }
 
     void refresh() {

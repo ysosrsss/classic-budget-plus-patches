@@ -27,7 +27,7 @@ import org.json.*;
  * The budget on the server/folder is not touched; the old connection keeps this
  * phone's registration file, as after a reinstall of the original app.
  */
-public final class SyncSwitchActivity extends Activity {
+public final class SyncSwitchActivity extends PlusScreen {
     static final String DROPBOX_FOLDER = "dropbox-folder-change";
     private DropboxFolderChoice folderChoice;
 
@@ -102,7 +102,7 @@ public final class SyncSwitchActivity extends Activity {
                 .setPositiveButton("OK", (d, w) -> finish()).setOnCancelListener(d -> finish()).show();
             return;
         }
-        TextView now = new TextView(this); now.setTextSize(17); now.setContentDescription("switch-current");
+        TextView now = new TextView(this); now.setTextSize(17); PlusUi.id(now, "switch-current");
         String currentFolder = changeFolder ? DropboxProfile.folder() : null;
         now.setText(tr("Current: ", "Obecnie: ") + (changeFolder ? ("/".equals(currentFolder) ? DropboxFolderChoice.defaultLabel() : currentFolder)
             : (chosen == null ? tr("not connected", "brak połączenia") : BackendChooserActivity.label(chosen))));
@@ -124,7 +124,7 @@ public final class SyncSwitchActivity extends Activity {
             l.addView(folderChoice);
         }
         final java.util.List<String> pending = pending(this);
-        TextView status = new TextView(this); status.setTextSize(15); status.setContentDescription("switch-status");
+        TextView status = new TextView(this); status.setTextSize(15); PlusUi.id(status, "switch-status");
         StringBuilder s = new StringBuilder("\n");
         if (pending.isEmpty()) s.append(tr("✓ Nothing is waiting to be sent.", "✓ Nic nie czeka na wysłanie."));
         else { s.append(tr("Not possible yet — first sync (open the budget with a connection):", "Jeszcze niemożliwe — najpierw zsynchronizuj (otwórz budżet przy połączeniu):")); for (String p : pending) s.append("\n• ").append(p); }
@@ -132,7 +132,7 @@ public final class SyncSwitchActivity extends Activity {
         Button go = PlusUi.style(new Button(this), true);
         go.setText(changeFolder ? (staged == null ? tr("Change folder", "Zmień folder") : tr("Resume folder change", "Dokończ zmianę folderu"))
             : tr("Change sync method", "Zmień synchronizację"));
-        go.setContentDescription("switch-go"); go.setEnabled(pending.isEmpty());
+        PlusUi.id(go, "switch-go"); go.setEnabled(pending.isEmpty());
         go.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { confirm(); } });
         l.addView(go);
         l.setFocusableInTouchMode(true);

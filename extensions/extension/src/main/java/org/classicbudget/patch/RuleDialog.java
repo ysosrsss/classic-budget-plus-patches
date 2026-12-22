@@ -36,6 +36,11 @@ final class RuleDialog {
 
     /** Payees of the open budget with a filter; picking an existing name avoids creating a misspelt new payee. */
     static void pickPayee(final Activity activity, final Picked done) {
+        pickPayee(activity, done, false);
+    }
+
+    /** [transfers]: "Transfer to an account…" comes first and answers with "Transfer : <account>". */
+    static void pickPayee(final Activity activity, final Picked done, boolean transfers) {
         final List<String> all;
         try {
             all = BankImportStore.open(activity).payees();
@@ -48,15 +53,32 @@ final class RuleDialog {
         final EditText filter = new EditText(activity);
         filter.setHint(tr("Search payees", "Szukaj płatnika"));
         filter.setSingleLine(true);
-        box.addView(filter);
+        LinearLayout.LayoutParams around = new LinearLayout.LayoutParams(-1, -2);
+        around.leftMargin = PlusUi.dp(activity, 12);
+        around.rightMargin = PlusUi.dp(activity, 12);
+        box.addView(filter, around);
         final List<String> shown = new ArrayList<>(all);
         final ArrayAdapter<String> adapter = new ArrayAdapter<>(activity, android.R.layout.simple_list_item_1, shown);
         ListView list = new ListView(activity);
+        final AlertDialog[] self = new AlertDialog[1];
+        if (transfers) {
+            TextView transfer = new TextView(activity);
+            transfer.setText(tr("Transfer to an account…", "Transfer na konto…"));
+            transfer.setTextSize(16);
+            transfer.setTextColor(AddonTheme.actionColor(activity));
+            transfer.setPadding(PlusUi.dp(activity, 16), PlusUi.dp(activity, 14), PlusUi.dp(activity, 16), PlusUi.dp(activity, 14));
+            transfer.setOnClickListener(v -> {
+                self[0].dismiss();
+                pickAccount(activity, name -> done.name(PayeeRules.TRANSFER + name));
+            });
+            box.addView(transfer);
+        }
         list.setAdapter(adapter);
         box.addView(list, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
             (int) (360 * activity.getResources().getDisplayMetrics().density)));
         final AlertDialog dialog = new AlertDialog.Builder(activity).setTitle(tr("Payee in the budget", "Płatnik w budżecie")).setView(box)
             .setNegativeButton(tr("Cancel", "Anuluj"), null).create();
+        self[0] = dialog;
         filter.addTextChangedListener(new TextWatcher() {
             public void beforeTextChanged(CharSequence s, int a, int b, int c) {
             }
@@ -91,9 +113,42 @@ final class RuleDialog {
         dialog(activity, source, PayeeRules.suggest(source), "", tr("Payee in YNAB for this name?", "Płatnik w YNAB dla tej nazwy?"), next, next);
     }
 
-    /** After an entry from a notification was saved with another payee than Plus filled in: remember it? */
-    static void rememberChosen(final Activity activity, final String source, String pattern, String payee) {
-        dialog(activity, source, pattern, payee, tr("Remember the payee?", "Zapamiętać płatnika?"), null, () -> { });
+    /**
+     * After an entry was saved in the form with another payee than Plus filled in: use it for this name from now on?
+     * The payee was just chosen there, so only the text to look for can be changed here; [saved] gets that text.
+     */
+    static void rememberChosen(final Activity activity, final String source, String suggested, String payee, Picked saved) {
+        LinearLayout body = PlusUi.dialogBody(activity);
+        TextView change = new TextView(activity);
+        change.setText(source + "\n→ " + payee);
+        change.setTextSize(15);
+        change.setTextColor(AddonTheme.titleColor(activity));
+        body.addView(change);
+        final EditText pattern = PlusUi.textField(body, tr("when the bank name contains", "gdy nazwa z banku zawiera"), suggested);
+        LinearLayout buttons = new LinearLayout(activity);
+        body.addView(buttons);
+        final AlertDialog[] self = new AlertDialog[1];
+        LinearLayout.LayoutParams left = new LinearLayout.LayoutParams(0, PlusUi.dp(activity, 48), 1);
+        left.topMargin = PlusUi.dp(activity, 16);
+        left.rightMargin = PlusUi.dp(activity, 8);
+        buttons.addView(PlusUi.button(activity, tr("Not now", "Nie teraz"), false, () -> self[0].dismiss()), left);
+        LinearLayout.LayoutParams right = new LinearLayout.LayoutParams(0, PlusUi.dp(activity, 48), 1);
+        right.topMargin = PlusUi.dp(activity, 16);
+        buttons.addView(PlusUi.button(activity, tr("Always", "Zawsze"), true, () -> {
+            String text = pattern.getText().toString().trim();
+            String problem = problem(source, text, payee);
+            if (problem == null && !save(activity, PayeeRules.put(load(activity), text, payee))) {
+                problem = tr("Could not save the rule.", "Nie udało się zapisać reguły.");
+            }
+            if (problem != null) {
+                Toast.makeText(activity, problem, Toast.LENGTH_LONG).show();
+                return;
+            }
+            self[0].dismiss();
+            Toast.makeText(activity, tr("Saved: ", "Zapamiętano: ") + text + " → " + payee, Toast.LENGTH_SHORT).show();
+            saved.name(text);
+        }), right);
+        self[0] = PlusUi.dialog(activity, tr("Always replace this name?", "Zawsze zamieniać tę nazwę?"), null, body);
     }
 
     private static void dialog(final Activity activity, final String source, String suggested, String payee, String title,
@@ -166,7 +221,7 @@ final class RuleDialog {
      */
     static TextView chain(Activity activity, LinearLayout box) {
         TextView view = new TextView(activity);
-        view.setContentDescription("rule-chain");
+        PlusUi.id(view, "rule-chain");
         int space = (int) (6 * activity.getResources().getDisplayMetrics().density);
         view.setPadding(0, space, 0, space);
         view.setVisibility(android.view.View.GONE);

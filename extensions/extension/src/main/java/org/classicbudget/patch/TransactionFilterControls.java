@@ -88,7 +88,7 @@ final class TransactionFilterControls {
         body.addView(clear);
         CheckBox uncategorized = new CheckBox(activity);
         uncategorized.setText(tr("Needs a category", "Bez kategorii"));
-        uncategorized.setContentDescription("transaction-needs-category");
+        PlusUi.id(uncategorized, "transaction-needs-category");
         uncategorized.setChecked(draft.needsCategory);
         body.addView(uncategorized);
         Spinner approval = spinner(TransactionFilter.approvals(), draft.approval, "transaction-approval");
@@ -100,7 +100,7 @@ final class TransactionFilterControls {
         EditText amount = new EditText(activity);
         amount.setSingleLine(true);
         amount.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
-        amount.setContentDescription("transaction-amount-threshold");
+        PlusUi.id(amount, "transaction-amount-threshold");
         amount.setHint(tr("Amount without sign", "Kwota bez znaku"));
         if (draft.comparison != 0) amount.setText(BigDecimal.valueOf(draft.threshold, 2).toPlainString());
         body.addView(amount);
@@ -140,7 +140,7 @@ final class TransactionFilterControls {
 
     private Spinner spinner(String[] labels, int selected, String description) {
         Spinner spinner = new Spinner(activity, Spinner.MODE_DIALOG);
-        spinner.setContentDescription(description);
+        PlusUi.id(spinner, description);
         ArrayAdapter<String> adapter = new ArrayAdapter<>(activity, android.R.layout.simple_spinner_item, labels);
         adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
         spinner.setAdapter(adapter);
@@ -234,7 +234,7 @@ final class TransactionFilterControls {
         EditText name = new EditText(activity);
         name.setSingleLine(true);
         name.setHint(tr("Filter name", "Nazwa filtra"));
-        name.setContentDescription("transaction-filter-name");
+        PlusUi.id(name, "transaction-filter-name");
         AlertDialog dialog = new PlusTheme.Alert(activity).setTitle(tr("Save filter", "Zapisz filtr"))
             .setView(name).setNegativeButton(tr("Cancel", "Anuluj"), null)
             .setPositiveButton(tr("Save", "Zapisz"), null).create();

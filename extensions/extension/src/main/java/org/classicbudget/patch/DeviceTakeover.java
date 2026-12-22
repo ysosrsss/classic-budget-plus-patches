@@ -56,11 +56,10 @@ public final class DeviceTakeover {
         try {
             JSONArray history = new JSONArray(prefs(context).getString("history:" + data, "[]"));
             StringBuilder text = new StringBuilder();
-            java.text.DateFormat date = java.text.DateFormat.getDateInstance();
             for (int index = history.length() - 1; index >= 0; index--) {
                 JSONObject transfer = history.getJSONObject(index);
                 if (text.length() > 0) text.append('\n');
-                text.append(date.format(new java.util.Date(transfer.getLong("at")))).append(" · ")
+                text.append(PlusUi.day(transfer.getLong("at"))).append(" · ")
                     .append(transfer.getString("id")).append(" · ")
                     .append(transfer.getString("previousName")).append(" → ").append(transfer.getString("newName"));
             }
@@ -510,8 +509,7 @@ public final class DeviceTakeover {
 
     private static String lastChange(long modified) {
         if (modified <= 0) return PlusLang.tr("Last change unknown", "Brak daty ostatniej zmiany");
-        java.text.DateFormat date = java.text.DateFormat.getDateInstance();
-        return PlusLang.tr("last change: ", "ostatnia zmiana: ") + date.format(new java.util.Date(modified));
+        return PlusLang.tr("last change: ", "ostatnia zmiana: ") + PlusUi.day(modified);
     }
 
     private static void confirmNew(Activity activity, JSONObject offer, JSONObject candidate, String label) {

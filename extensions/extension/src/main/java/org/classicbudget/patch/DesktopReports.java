@@ -63,7 +63,7 @@ final class DesktopReports {
         final HorizontalScrollView scroller = new PinnedScroll();
         matrixScroll = scroller;
         final int rememberedScroll = a.incomeScrollX;
-        scroller.setContentDescription("income-matrix-scroll");
+        PlusUi.id(scroller, "income-matrix-scroll");
         final LinearLayout table = new LinearLayout(a);
         table.setOrientation(LinearLayout.VERTICAL);
         scroller.addView(table);
@@ -75,7 +75,7 @@ final class DesktopReports {
         headers[headers.length - 2] = tr("Average", "Średnio");
         headers[headers.length - 1] = tr("Total", "Razem");
         LinearLayout heading = matrixLine(headers, true, null, null, null, 0);
-        heading.setContentDescription("income-header");
+        PlusUi.id(heading, "income-header");
         table.addView(heading);
         a.pinHeader(scroller, heading);
         if (!summary) scroller.post(() -> scroller.scrollTo(rememberedScroll, 0));
@@ -137,7 +137,7 @@ final class DesktopReports {
             final boolean[] populated={false};
             final Runnable populate=new Runnable(){public void run(){if(populated[0])return;for(ReportTable.Row child:r.children)children.addView(matrixLine(values(child,model),false,child,model,f,indent+1));populated[0]=true;}};
             if(expanded)populate.run();
-            final TextView title=(TextView)line.getChildAt(0);title.setContentDescription("income-expand:"+r.key);
+            final TextView title=(TextView)line.getChildAt(0);PlusUi.id(title, "income-expand:"+r.key);
             children.setVisibility(expanded?View.VISIBLE:View.GONE);
             title.setOnClickListener(new View.OnClickListener(){public void onClick(View v){boolean on=children.getVisibility()!=View.VISIBLE;if(on)populate.run();children.setVisibility(on?View.VISIBLE:View.GONE);title.setText((on?"▾ ":"▸ ")+r.name);pref.edit().putBoolean("income.expanded."+r.key,on).apply();}});
             table.addView(children);
@@ -167,7 +167,7 @@ final class DesktopReports {
                 final String month = !summary && i > 0 && i <= lastMonth - firstMonth ? model.months.get(firstMonth + i - 1) : null;
                 final boolean average = i == cells.length - 2;
                 String key = i == 0 ? "name" : month != null ? month : average ? "average" : "total";
-                cell.setContentDescription("income-cell:" + row.key + ":" + key);
+                PlusUi.id(cell, "income-cell:" + row.key + ":" + key);
                 if (i > 0 && !average) cell.setOnClickListener(v -> details(filter, row, month));
                 if (i > 0) cell.setTextColor("income".equals(row.kind) ? ReportsActivity.INCOME
                     : "expense".equals(row.kind) ? ReportsActivity.SPEND : ReportsActivity.TEXT);
@@ -202,7 +202,7 @@ final class DesktopReports {
     /** Pill switch Desktop | Phone instead of a dialog. */
     View styleToggle(boolean classic) {
         LinearLayout pill = new LinearLayout(a);
-        pill.setContentDescription("donut-style");
+        PlusUi.id(pill, "donut-style");
         pill.setPadding(a.px(3), a.px(3), a.px(3), a.px(3));
         android.graphics.drawable.GradientDrawable track = new android.graphics.drawable.GradientDrawable();
         track.setCornerRadius(a.px(20));
@@ -224,7 +224,7 @@ final class DesktopReports {
         t.setCompoundDrawables(icon, null, null, null);
         t.setCompoundDrawablePadding(a.px(6));
         t.setPadding(a.px(12), 0, a.px(8), 0);
-        t.setContentDescription(desc);
+        PlusUi.id(t, desc);
         if (selected) {
             android.graphics.drawable.GradientDrawable knob = new android.graphics.drawable.GradientDrawable();
             knob.setCornerRadius(a.px(18));
@@ -365,7 +365,7 @@ final class DesktopReports {
 
     TextView link(String label, String desc) {
         TextView t = a.text(label, 14, ReportsActivity.LINE);
-        t.setContentDescription(desc);
+        PlusUi.id(t, desc);
         t.setPadding(0, a.px(10), a.px(8), a.px(10));
         return t;
     }
@@ -374,7 +374,7 @@ final class DesktopReports {
         LinearLayout row = new LinearLayout(a);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setMinimumHeight(a.px(44));
-        row.setContentDescription(desc);
+        PlusUi.id(row, desc);
         View swatch = new View(a);
         ReportColors.ownRendering(swatch);
         android.graphics.drawable.GradientDrawable box = new android.graphics.drawable.GradientDrawable();
@@ -431,9 +431,10 @@ final class DesktopReports {
         }
         TextView total = a.text(a.cash(net), 26, ReportsActivity.TEXT);
         total.setTypeface(null, Typeface.BOLD);
-        total.setContentDescription("report-phone-total");
+        PlusUi.id(total, "report-phone-total");
         a.root.addView(total);
-        a.root.addView(a.text(sorted.size() + (categories ? tr(" groups", " grup") : tr(" payees", " płatników")), 13, ReportsActivity.MUTED));
+        a.root.addView(a.text(categories ? PlusLang.count(sorted.size(), "group", "groups", "grupa", "grupy", "grup")
+            : PlusLang.count(sorted.size(), "payee", "payees", "płatnik", "płatników", "płatników"), 13, ReportsActivity.MUTED));
         final java.util.Map<ReportData.Group, Integer> colours = ReportColors.distinct(a, sorted);
         if (positive > 0) a.root.addView(strip(sorted, positive, colours));
         refundNote(sorted);
@@ -483,7 +484,7 @@ final class DesktopReports {
 
     View strip(List<ReportData.Group> sorted, long positive, java.util.Map<ReportData.Group, Integer> colours) {
         LinearLayout strip = new LinearLayout(a);
-        strip.setContentDescription("report-phone-strip");
+        PlusUi.id(strip, "report-phone-strip");
         android.graphics.drawable.GradientDrawable shape = new android.graphics.drawable.GradientDrawable();
         shape.setCornerRadius(a.px(5));
         shape.setColor(Color.rgb(236, 238, 239));
@@ -508,7 +509,7 @@ final class DesktopReports {
         LinearLayout row = new LinearLayout(a);
         row.setOrientation(LinearLayout.VERTICAL);
         row.setPadding(0, a.px(9), 0, a.px(9));
-        row.setContentDescription(desc);
+        PlusUi.id(row, desc);
         row.setBackground(divider());
         LinearLayout top = new LinearLayout(a);
         top.setGravity(Gravity.CENTER_VERTICAL);

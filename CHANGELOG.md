@@ -4,6 +4,26 @@ For the full feature list and the menu paths, see the [user guide](docs/USER_GUI
 
 Releases before v1.0.0 are in the [early history](docs/EARLY_HISTORY.md).
 
+## [1.0.8-dev.3](https://github.com/ysosrsss/classic-budget-plus-patches/releases/tag/v1.0.8-dev.3) (2026-12-22)
+
+A pre-release that makes **To review**, the bank review and **Plus settings** simpler, and stops one shop from becoming two payees.
+
+### Features
+
+- **To review shows what will be saved**: each card has the category and the account the expense will get. **Account and payee…** is one short window, with **Only remember** when you do not want to add the expense yet.
+- **Bank transactions in one window**: a new transaction shows its payee, category and account, and **Save as** replaces the two old menus. **Open in the form…** now opens the YNAB form before anything is saved, so a split, a memo or another payee no longer needs a saved entry first.
+- **Plus settings in four groups**: bank transactions, **To review**, notification profiles and payee rules open with one tap. Nothing was removed.
+- **Settled sync conflicts take one line**: tap one to compare both versions.
+- **Back arrow** in the title bar of Plus screens.
+- **Screen readers** read names, amounts and charts instead of internal labels. With amounts hidden, the amount is not read out.
+
+### Bug Fixes
+
+- **One shop, two payees**: “CORNER MARKET” from a bank and your “Corner Market” were saved as two payees. The payee you already have is now used. Existing duplicates stay as they are.
+- **Wrong currency on the bank balance card**: in Polish the card said “zł” for every budget. It now shows the budget's own currency.
+- **Lost “remember” choice**: in the bank review, the ticked option to remember a payee was forgotten when you then chose a category, a transfer or another entry. It is now kept.
+- Dates look the same on all Plus screens, for example **22 Dec 2026**.
+
 ## [1.0.8-dev.2](https://github.com/ysosrsss/classic-budget-plus-patches/releases/tag/v1.0.8-dev.2) (2026-12-22)
 
 ### Features

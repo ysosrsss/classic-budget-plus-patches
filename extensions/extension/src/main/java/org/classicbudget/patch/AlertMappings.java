@@ -346,7 +346,7 @@ final class AlertMappings {
         final String[] scope = {account == null ? "" : account};
         final android.widget.Button only = PlusUi.style(new android.widget.Button(a), false);
         only.setAllCaps(false);
-        only.setContentDescription("mapping-rule-scope");
+        PlusUi.id(only, "mapping-rule-scope");
         Runnable label = () -> {
             int n = guids.indexOf(scope[0]);
             only.setText(tr("Applies to: ","Dotyczy: ") + (scope[0].isEmpty() ? tr("payments from every account","płatności z każdego konta")

@@ -39,7 +39,7 @@ final class BudgetCategoryActions {
         if (multiLine) input.setMinLines(3);
         input.setSingleLine(!multiLine);
         if (current != null) { input.setText(current); input.setSelection(current.length()); }
-        input.setContentDescription(description);
+        PlusUi.id(input, description);
         new PlusTheme.Alert(activity).setTitle(title).setView(input)
             .setNegativeButton(tr("Cancel", "Anuluj"), null)
             .setPositiveButton(tr("Save", "Zapisz"), (d, w) -> apply(() -> then.accept(input.getText().toString()))).show();

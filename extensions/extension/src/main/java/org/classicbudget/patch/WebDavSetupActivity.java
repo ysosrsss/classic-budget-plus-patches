@@ -13,7 +13,7 @@ import org.json.*;
  * user and app password. TEST builds accept only folders inside YNAB4_PLUS_TEST.
  * The folder must already hold the budget (.ynabSettings.yroot), e.g. synced from the computer.
  */
-public final class WebDavSetupActivity extends Activity {
+public final class WebDavSetupActivity extends PlusScreen {
     static String tr(String en, String pl) { return PlusLang.tr(en, pl); }
     static final String KOOFR = "https://app.koofr.net/dav/Koofr/";
     EditText server, folder, user, password; TextView status, serverLabel; Button connect; boolean koofr;
@@ -72,7 +72,7 @@ public final class WebDavSetupActivity extends Activity {
             folder.setEnabled(false);
             user.setEnabled(false);
         }
-        connect = PlusUi.style(new Button(this), true); connect.setText(tr("Connect", "Połącz")); connect.setContentDescription("webdav-connect"); l.addView(connect);
+        connect = PlusUi.style(new Button(this), true); connect.setText(tr("Connect", "Połącz")); PlusUi.id(connect, "webdav-connect"); l.addView(connect);
         status = new TextView(this); status.setTextIsSelectable(true); l.addView(status);
         ScrollView s = new ScrollView(this); s.addView(l); setContentView(s);
         connect.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { connect(); } });
@@ -83,7 +83,7 @@ public final class WebDavSetupActivity extends Activity {
         float dp = getResources().getDisplayMetrics().density;
         TextView label = new TextView(this); label.setText(title); label.setPadding(0, (int) (14 * dp), 0, (int) (4 * dp)); l.addView(label); lastLabel = label;
         // setSingleLine first: it resets the transformation, which would unmask a password field.
-        EditText e = new EditText(this); e.setSingleLine(true); e.setInputType(type); e.setContentDescription(desc); e.setHint(hint);
+        EditText e = new EditText(this); e.setSingleLine(true); e.setInputType(type); PlusUi.labelled(e, desc, label); e.setHint(hint);
         // A visible box: in the dark theme the default underline is hidden until the field has focus.
         android.graphics.drawable.GradientDrawable box = new android.graphics.drawable.GradientDrawable();
         box.setCornerRadius(6 * dp); box.setStroke((int) Math.max(1, dp), 0xFF7F8C99); box.setColor(0x00000000);

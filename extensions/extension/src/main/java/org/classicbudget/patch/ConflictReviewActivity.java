@@ -24,7 +24,7 @@ import java.util.Locale;
 import org.json.JSONObject;
 
 /** Shows the actual versions from the active budget and permits supported, explicit repairs. */
-public final class ConflictReviewActivity extends Activity {
+public final class ConflictReviewActivity extends PlusScreen {
     private LinearLayout content;
 
     @Override protected void onCreate(Bundle state) {
@@ -193,8 +193,8 @@ public final class ConflictReviewActivity extends Activity {
                 "Oba urządzenia wprowadziły to samo zlecenie stałe, zanim zobaczyły nawzajem swoje zmiany. YNAB 4 "
                 + "tworzy z niego tę samą transakcję, więc wpis jest jeden, a obie wersje są identyczne. Nic nie trzeba robić."), 14);
             for (Card card : sameSchedule) {
-                text(details(card.payload.optJSONObject("local").optJSONObject("row"),
-                    card.payload.optJSONObject("display"), "local", true), 15);
+                JSONObject names = card.payload.optJSONObject("display");
+                folded(card, () -> text(details(card.payload.optJSONObject("local").optJSONObject("row"), names, "local", true), 15));
             }
         }
         if (!changed.isEmpty()) {
@@ -205,10 +205,12 @@ public final class ConflictReviewActivity extends Activity {
                 + "Nic nie trzeba robić; obie dawne wersje są tylko do porównania."), 14);
             for (Card card : changed) {
                 JSONObject names = card.payload.optJSONObject("display");
-                text(tr("Then on this phone", "Wtedy na tym telefonie"), 17);
-                text(details(card.payload.optJSONObject("local").optJSONObject("row"), names, "local", true), 15);
-                text(tr("Then from the other device", "Wtedy z drugiego urządzenia"), 17);
-                text(details(card.payload.optJSONObject("incoming"), names, "incoming", false), 15);
+                folded(card, () -> {
+                    text(tr("Then on this phone", "Wtedy na tym telefonie"), 17);
+                    text(details(card.payload.optJSONObject("local").optJSONObject("row"), names, "local", true), 15);
+                    text(tr("Then from the other device", "Wtedy z drugiego urządzenia"), 17);
+                    text(details(card.payload.optJSONObject("incoming"), names, "incoming", false), 15);
+                });
             }
         }
         if (folder) {
@@ -226,6 +228,49 @@ public final class ConflictReviewActivity extends Activity {
                 }
             }
         }
+    }
+
+    /** A settled conflict as one line, "15 Dec 2026 · Shop · -12.00"; a tap shows or hides both versions. */
+    private void folded(Card card, Runnable fill) {
+        JSONObject row = card.payload.optJSONObject("local").optJSONObject("row");
+        String who = card.payload.optJSONObject("display").optString("localPayee", "");
+        // ConflictStore keeps a placeholder for a missing payee, in the language of that moment.
+        if (who.isEmpty() || row.isNull("payeeId") || who.equals("(no data)") || who.equals("(brak danych)")) who = note(row);
+        String amount;
+        try {
+            amount = formatMoney(new BigDecimal(row.getString("amount")).movePointLeft(2));
+        } catch (Exception absent) {
+            amount = tr("unknown", "brak danych");
+        }
+        String line = PlusUi.day(row.optString("date")) + (who.isEmpty() ? "" : " · " + who) + " · " + amount;
+        LinearLayout page = content;
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(12), 0, 0, dp(8));
+        box.setVisibility(android.view.View.GONE);
+        TextView head = new TextView(this);
+        head.setText("▸ " + line);
+        head.setTextSize(16);
+        head.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        head.setMinHeight(dp(48));
+        PlusUi.id(head, "conflict-settled:" + card.key);
+        head.setContentDescription(line + ", " + tr("tap to compare", "dotknij, aby porównać"));
+        head.setOnClickListener(v -> {
+            boolean open = box.getVisibility() != android.view.View.VISIBLE;
+            if (open && box.getChildCount() == 0) {
+                // text() and button() write to the current box.
+                content = box;
+                try {
+                    fill.run();
+                } finally {
+                    content = page;
+                }
+            }
+            box.setVisibility(open ? android.view.View.VISIBLE : android.view.View.GONE);
+            head.setText((open ? "▾ " : "▸ ") + line);
+        });
+        page.addView(head);
+        page.addView(box);
     }
 
     private static String groupTitle(GroupedConflictResolution.Kind kind) {
@@ -276,7 +321,7 @@ public final class ConflictReviewActivity extends Activity {
         String payee = row.payeeName(remote);
         String category = remote ? row.incomingCategoryName : row.localCategoryName;
         String memo = row.memo(remote);
-        lines.add(row.date(remote) + " · " + row.accountName(remote));
+        lines.add(PlusUi.day(row.date(remote)) + " · " + row.accountName(remote));
         lines.add(formatMoney(BigDecimal.valueOf(row.amount(remote), 2))
             + (payee.isEmpty() ? "" : " · " + payee) + (category.isEmpty() ? "" : " · " + category));
         // Flag, check number and approval are part of the chosen version too: without them two versions that
@@ -409,7 +454,7 @@ public final class ConflictReviewActivity extends Activity {
         RadioButton button = new RadioButton(this);
         button.setId(View.generateViewId());
         button.setText(value);
-        button.setContentDescription("conflict-" + field);
+        PlusUi.id(button, "conflict-" + field);
         button.setMinHeight(dp(48));
         return button;
     }
@@ -476,7 +521,7 @@ public final class ConflictReviewActivity extends Activity {
             + displayField(names, side, "Account", tr("Account", "Konto"))
             + displayField(names, side, "Payee", tr("Payee", "Odbiorca"))
             + displayField(names, side, "Category", tr("Category", "Kategoria"))
-            + tr("Date · ", "Data · ") + row.optString("date")
+            + tr("Date · ", "Data · ") + PlusUi.day(row.optString("date"))
             + ((local ? row.optInt("deleted") != 0 : row.optBoolean("isTombstone")) ? tr("\nDeleted", "\nUsunięta") : "");
     }
 
@@ -489,7 +534,7 @@ public final class ConflictReviewActivity extends Activity {
     }
 
     private static String formatMoney(BigDecimal amount) {
-        NumberFormat format = NumberFormat.getNumberInstance(Locale.getDefault());
+        NumberFormat format = NumberFormat.getNumberInstance(PlusLang.textLocale());
         format.setMinimumFractionDigits(2);
         return format.format(amount);
     }
@@ -515,7 +560,7 @@ public final class ConflictReviewActivity extends Activity {
         Button view = PlusUi.style(new Button(this), false);
         view.setAllCaps(false);
         view.setText(label);
-        view.setContentDescription(description);
+        PlusUi.id(view, description);
         view.setOnClickListener(v -> action.run());
         content.addView(view);
     }

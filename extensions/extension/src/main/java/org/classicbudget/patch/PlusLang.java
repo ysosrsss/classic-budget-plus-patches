@@ -60,6 +60,13 @@ public final class PlusLang {
 
     public static String tr(String en, String pl) { return polish() ? pl : en; }
 
+    /** "1 grupa", "3 grupy", "12 grup" / "1 group", "3 groups". */
+    static String count(int n, String one, String many, String jeden, String kilka, String wiele) {
+        if (!polish()) return n + " " + (n == 1 ? one : many);
+        int tens = n % 100, last = n % 10;
+        return n + " " + (n == 1 ? jeden : last >= 2 && last <= 4 && (tens < 12 || tens > 14) ? kilka : wiele);
+    }
+
     static Locale textLocale() { return polish() ? POLISH : Locale.ENGLISH; }
 
     public static void set(Context c, String lang) { c.getSharedPreferences(PREFS, 0).edit().putString(KEY, EN.equals(lang) || PL.equals(lang) ? lang : SYSTEM).commit(); }

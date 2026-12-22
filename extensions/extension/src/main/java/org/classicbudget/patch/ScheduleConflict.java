@@ -327,7 +327,7 @@ public final class ScheduleConflict {
         if (d.deleted) return PlusLang.tr("deleted", "usunięte");
         String end = ScheduleEnd.parse(d.memo);
         String ending = end == null ? "" : " · " + PlusLang.tr("end ", "koniec ") + end;
-        return d.date + " · " + ScheduledActivity.shown(d.amount) + ending;
+        return PlusUi.day(d.date) + " · " + ScheduledActivity.shown(d.amount) + ending;
     }
 
     /** Schedules changed differently on two devices, for the dialog of the schedule list. */

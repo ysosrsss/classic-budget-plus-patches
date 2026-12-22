@@ -27,7 +27,7 @@ public final class NotificationReviewDrawer {
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(dp(context, 14), dp(context, 8), dp(context, 14), dp(context, 8));
         row.setMinHeight(dp(context, 46));
-        row.setContentDescription("notification-review-drawer");
+        PlusUi.id(row, "notification-review-drawer");
         GradientDrawable fill = new GradientDrawable();
         fill.setColor(0x2AFFFFFF);
         fill.setCornerRadius(dp(context, 8));
@@ -81,7 +81,7 @@ public final class NotificationReviewDrawer {
         bank.setGravity(Gravity.CENTER_VERTICAL);
         bank.setPadding(dp(context, 14), dp(context, 8), dp(context, 14), dp(context, 8));
         bank.setMinHeight(dp(context, 46));
-        bank.setContentDescription("bank-review-drawer");
+        PlusUi.id(bank, "bank-review-drawer");
         GradientDrawable fill = new GradientDrawable();
         fill.setColor(0x2AFFFFFF);
         fill.setCornerRadius(dp(context, 8));

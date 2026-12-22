@@ -41,7 +41,7 @@ final class ScheduleReportView extends LinearLayout {
                     "Prognoza niedostępna: powiązane przelewy w podziałach.");
             }
             TextView forecast = activity.text(label, 13, ReportsActivity.TEXT);
-            forecast.setContentDescription("upcoming-balance");
+            PlusUi.id(forecast, "upcoming-balance");
             addView(forecast);
         }
         TextView note = activity.text(history

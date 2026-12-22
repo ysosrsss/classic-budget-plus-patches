@@ -23,7 +23,7 @@ import java.util.List;
 import java.util.Locale;
 
 /** A local view of the current budget's native payee locations. */
-public final class PayeePlacesActivity extends Activity {
+public final class PayeePlacesActivity extends PlusScreen {
     private List<PayeePlaces.Place> all = Collections.emptyList();
     private final List<PayeePlaces.Place> filtered = new ArrayList<>();
     private EditText search;

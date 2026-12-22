@@ -175,6 +175,11 @@ final class BankImportStore {
         return out;
     }
 
+    /** The payee's name as this budget already has it (a bank's capitals would make a second payee), else the given name. */
+    String knownPayee(String name) {
+        return SamePayee.name(db, name);
+    }
+
     List<Category> categories() {
         List<Category> out = new ArrayList<>();
         String sql = "SELECT c._id, c.name, m.name FROM categoryTable c JOIN masterCategoryTable m ON m._id = c.masterCategoryId"
@@ -440,6 +445,13 @@ final class BankImportStore {
         }
     }
 
+    /** The entry as the register has it now, after it was opened in the form; null when it is gone from the account. */
+    BankImportCore.Existing current(long accountId, long id) {
+        List<BankImportCore.Existing> found = new ArrayList<>();
+        readExisting(found, " AND t.deleted=0 AND t._id=?", new String[] {Long.toString(accountId), Long.toString(id)});
+        return found.isEmpty() ? null : found.get(0);
+    }
+
     /** Explicit lookup also includes transfers beyond the automatic booking window. */
     List<BankImportCore.Existing> transfers(long accountId, long units, String date) {
         List<BankImportCore.Existing> out = new ArrayList<>();
@@ -628,14 +640,14 @@ final class BankImportStore {
                 }
             }
             if (newLine && w.categoryId <= 0 && categoryRequired) {
-                throw new EnableBankingCore.BankException(tr("Choose a category for: ", "Wybierz kategorię dla: ") + w.decision.row.date + " " + w.decision.row.amount);
+                throw new EnableBankingCore.BankException(tr("Choose a category for: ", "Wybierz kategorię dla: ") + PlusUi.day(w.decision.row.date) + " " + w.decision.row.amount);
             }
         }
         Result result = new Result();
         java.util.Set<Object> categories = new java.util.HashSet<>();
         try {
             for (Write w : writes) {
-                String label = w.decision.row.date + " " + w.decision.row.amount + " " + w.payee;
+                String label = PlusUi.day(w.decision.row.date) + " " + w.decision.row.amount + " " + w.payee;
                 try {
                     Set<?> touched = saveOne(w);
                     result.saved.add(w.decision);

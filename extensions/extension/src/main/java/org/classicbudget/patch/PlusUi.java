@@ -14,13 +14,38 @@ import android.widget.TextView;
 /**
  * Shared building blocks of the Plus screens, so they read as one app: the YNAB title bar, cards with rows
  * ("title, subtitle, ›") instead of stacks of grey buttons, small group labels, label … value lines and
- * one filled main button. Only layout: every screen keeps its texts, actions and content descriptions.
+ * one filled main button. Only layout: every screen keeps its texts and actions.
  */
 final class PlusUi {
     /** The title bar colour of the original app's screens. */
     static final int BAR = 0xFF12414F;
 
     private PlusUi() { }
+
+    /**
+     * A stable name of a control for the UI tests, reported as the view id resource name ("plus:id/plus-fab").
+     * Screen readers do not speak it, unlike a content description, which must be human text.
+     */
+    static void id(View view, String id) {
+        labelled(view, id, null);
+    }
+
+    /** The same, with the label above a field: a screen reader says it together with the field. */
+    static void labelled(View view, String id, final View label) {
+        final String name = "plus:id/" + id;
+        view.setAccessibilityDelegate(new View.AccessibilityDelegate() {
+            @Override public void onInitializeAccessibilityNodeInfo(View host, android.view.accessibility.AccessibilityNodeInfo info) {
+                super.onInitializeAccessibilityNodeInfo(host, info);
+                info.setViewIdResourceName(name);
+                if (label != null) info.setLabeledBy(label);
+            }
+        });
+    }
+
+    /** Decoration such as "›" or "▾": a screen reader skips it. */
+    static void silent(View view) {
+        view.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+    }
 
     static int dp(Context context, int value) {
         return Math.round(value * context.getResources().getDisplayMetrics().density);
@@ -120,6 +145,7 @@ final class PlusUi {
         if (action != null) {
             TextView chevron = new TextView(context);
             chevron.setText("›");
+            silent(chevron);
             chevron.setTextSize(20);
             chevron.setTextColor(secondary(context));
             chevron.setPadding(dp(context, 8), 0, dp(context, 2), 0);
@@ -134,7 +160,7 @@ final class PlusUi {
             }
             row.setOnClickListener(v -> action.run());
         }
-        row.setContentDescription(description != null ? description : title);
+        if (description != null) id(row, description);
         card.addView(row, new LinearLayout.LayoutParams(-1, -2));
         return row;
     }
@@ -262,6 +288,195 @@ final class PlusUi {
         b.setStateListAnimator(null);
         b.setPadding(dp(c, 16), dp(c, 12), dp(c, 16), dp(c, 12));
         return b;
+    }
+
+    /** "21 gru 2026" / "21 Dec 2026" from "2026-12-21"; anything else stays as it is. */
+    static String day(String iso) {
+        try {
+            java.text.SimpleDateFormat parse = new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.ROOT);
+            parse.setLenient(false);
+            return new java.text.SimpleDateFormat("d MMM yyyy", PlusLang.textLocale()).format(parse.parse(iso.substring(0, 10)));
+        } catch (java.text.ParseException | RuntimeException other) {
+            return iso;
+        }
+    }
+
+    /** "21 gru" / "21 Dec": the short form for lists, where the year is obvious. */
+    static String shortDay(String iso) {
+        try {
+            java.text.SimpleDateFormat parse = new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.ROOT);
+            parse.setLenient(false);
+            return new java.text.SimpleDateFormat("d MMM", PlusLang.textLocale()).format(parse.parse(iso.substring(0, 10)));
+        } catch (java.text.ParseException | RuntimeException other) {
+            return iso;
+        }
+    }
+
+    /** "21 gru 2026, 22:34" in the language of the Plus texts, not of the phone. */
+    static String time(long millis) {
+        return new java.text.SimpleDateFormat("d MMM yyyy, HH:mm", PlusLang.textLocale()).format(new java.util.Date(millis));
+    }
+
+    static String day(long millis) {
+        return new java.text.SimpleDateFormat("d MMM yyyy", PlusLang.textLocale()).format(new java.util.Date(millis));
+    }
+
+    /** "zł" on a Polish screen, otherwise the currency code. */
+    static String unit(String currency) {
+        return PlusLang.polish() && "PLN".equals(currency) ? "zł" : currency == null ? "" : currency;
+    }
+
+    /** "−45,00 zł", "+$8.00", "−8.00 PLN": a plain decimal amount with its sign and currency. */
+    static String money(String amount, boolean inflow, String currency) {
+        String number = amount.startsWith("-") || amount.startsWith("+") ? amount.substring(1) : amount;
+        String sign = inflow ? "+" : "\u2212";
+        if (PlusLang.polish()) return sign + number.replace('.', ',') + " " + ("PLN".equals(currency) ? "z\u0142" : currency);
+        // Currencies without a one-character symbol keep the code ("63.25 PLN").
+        String symbol = "";
+        try {
+            symbol = java.util.Currency.getInstance(currency).getSymbol(java.util.Locale.US);
+        } catch (RuntimeException unknown) {
+            // Not an ISO code: shown as it came.
+        }
+        return symbol.length() == 1 ? sign + symbol + number : sign + number + " " + currency;
+    }
+
+    /** A button label with a smaller second line; an empty second line leaves the label alone. */
+    static CharSequence twoLines(String main, String sub) {
+        if (sub == null || sub.isEmpty()) return main;
+        android.text.SpannableStringBuilder out = new android.text.SpannableStringBuilder(main);
+        int start = out.length();
+        out.append("\n").append(sub);
+        out.setSpan(new android.text.style.RelativeSizeSpan(0.8f), start, out.length(), 0);
+        return out;
+    }
+
+    /** An outlined box with a small label on top; the caller adds the value below it. */
+    static LinearLayout fieldBox(Context context, String label) {
+        LinearLayout box = new LinearLayout(context);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(context, 12), dp(context, 8), dp(context, 12), dp(context, 8));
+        GradientDrawable outline = new GradientDrawable();
+        outline.setCornerRadius(dp(context, 10));
+        outline.setStroke(dp(context, 1), AddonTheme.dark(context) ? 0xFF4F6B68 : 0xFFC9D6D4);
+        box.setBackground(outline);
+        TextView caption = new TextView(context);
+        caption.setText(label);
+        caption.setTextSize(12.5f);
+        caption.setTextColor(secondary(context));
+        box.addView(caption);
+        return box;
+    }
+
+    static LinearLayout.LayoutParams fieldParams(Context context) {
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.topMargin = dp(context, 8);
+        return params;
+    }
+
+    /** "Label / value ›": a choice made in a list; returns the value view so the caller can change it. */
+    static TextView choiceField(LinearLayout parent, String label, CharSequence value, Runnable action) {
+        Context context = parent.getContext();
+        LinearLayout box = fieldBox(context, label);
+        LinearLayout line = new LinearLayout(context);
+        line.setGravity(Gravity.CENTER_VERTICAL);
+        TextView shown = new TextView(context);
+        shown.setText(value);
+        shown.setTextSize(16);
+        shown.setTextColor(AddonTheme.titleColor(context));
+        line.addView(shown, new LinearLayout.LayoutParams(0, -2, 1));
+        TextView chevron = new TextView(context);
+        chevron.setText("\u203A");
+        chevron.setTextSize(20);
+        chevron.setTextColor(secondary(context));
+        chevron.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        line.addView(chevron);
+        box.addView(line);
+        box.setMinimumHeight(dp(context, 56));
+        box.setClickable(true);
+        box.setFocusable(true);
+        box.setOnClickListener(v -> action.run());
+        parent.addView(box, fieldParams(context));
+        return shown;
+    }
+
+    /** "Label / typed text" in the same outline as {@link #choiceField}. */
+    static android.widget.EditText textField(LinearLayout parent, String label, String value) {
+        Context context = parent.getContext();
+        LinearLayout box = fieldBox(context, label);
+        android.widget.EditText edit = new android.widget.EditText(context);
+        edit.setText(value);
+        edit.setSingleLine(true);
+        edit.setTextSize(16);
+        edit.setBackground(null);
+        edit.setPadding(0, dp(context, 6), 0, dp(context, 6));
+        edit.setId(View.generateViewId());
+        box.getChildAt(0).setLabelFor(edit.getId());
+        box.addView(edit, new LinearLayout.LayoutParams(-1, -2));
+        parent.addView(box, fieldParams(context));
+        return edit;
+    }
+
+    /** A text-only action, centred under the buttons ("Remember only", "Defer"). */
+    static Button textAction(Context context, String label, Runnable action) {
+        Button b = new Button(context, null, android.R.attr.borderlessButtonStyle);
+        b.setAllCaps(false);
+        b.setText(label);
+        b.setTextSize(14.5f);
+        b.setTypeface(Typeface.DEFAULT_BOLD);
+        b.setTextColor(AddonTheme.actionColor(context));
+        b.setOnClickListener(v -> action.run());
+        return b;
+    }
+
+    /** The padded column every Plus window puts its content in. */
+    static LinearLayout dialogBody(Context context) {
+        LinearLayout body = new LinearLayout(context);
+        body.setOrientation(LinearLayout.VERTICAL);
+        body.setPadding(dp(context, 20), 0, dp(context, 20), dp(context, 16));
+        return body;
+    }
+
+    /**
+     * A window with a title, an optional grey line and \u2715; its actions are buttons inside the content, so a refused
+     * save can leave it open (the platform buttons always close it).
+     */
+    static android.app.AlertDialog dialog(Activity activity, String title, String subtitle, LinearLayout body) {
+        LinearLayout header = new LinearLayout(activity);
+        header.setGravity(Gravity.TOP);
+        header.setPadding(dp(activity, 20), dp(activity, 12), dp(activity, 6), dp(activity, 6));
+        LinearLayout texts = new LinearLayout(activity);
+        texts.setOrientation(LinearLayout.VERTICAL);
+        texts.setPadding(0, dp(activity, 8), 0, 0);
+        TextView heading = new TextView(activity);
+        heading.setText(title);
+        heading.setTextSize(20);
+        heading.setTypeface(android.graphics.Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        heading.setTextColor(AddonTheme.titleColor(activity));
+        texts.addView(heading);
+        if (subtitle != null && !subtitle.isEmpty()) {
+            TextView line = new TextView(activity);
+            line.setText(subtitle);
+            line.setTextSize(13);
+            line.setTextColor(secondary(activity));
+            texts.addView(line);
+        }
+        header.addView(texts, new LinearLayout.LayoutParams(0, -2, 1));
+        TextView close = new TextView(activity);
+        close.setText("\u2715");
+        close.setTextSize(18);
+        close.setGravity(Gravity.CENTER);
+        close.setTextColor(secondary(activity));
+        close.setContentDescription(PlusLang.tr("Close", "Zamknij"));
+        close.setClickable(true);
+        close.setFocusable(true);
+        header.addView(close, new LinearLayout.LayoutParams(dp(activity, 48), dp(activity, 48)));
+        android.widget.ScrollView scroll = new android.widget.ScrollView(activity);
+        scroll.addView(body);
+        android.app.AlertDialog shown = new android.app.AlertDialog.Builder(activity).setCustomTitle(header).setView(scroll).create();
+        close.setOnClickListener(v -> shown.cancel());
+        shown.show();
+        return shown;
     }
 
     static LinearLayout.LayoutParams buttonParams(Context context) {

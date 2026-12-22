@@ -26,7 +26,7 @@ import java.util.Date;
 import java.util.List;
 
 /** Inbox for notification hints. Marking one seen leaves it available to bank matching. */
-public final class NotificationReviewActivity extends Activity {
+public final class NotificationReviewActivity extends PlusScreen {
     private static String tr(String en, String pl) { return PlusLang.tr(en, pl); }
     private final Handler handler = new Handler();
     private LinearLayout page;
@@ -75,10 +75,10 @@ public final class NotificationReviewActivity extends Activity {
         page.addView(tools);
         hiddenBanner = new LinearLayout(this);
         hiddenBanner.setOrientation(LinearLayout.VERTICAL);
-        hiddenBanner.setContentDescription("notification-inbox-hidden");
+        PlusUi.id(hiddenBanner, "notification-inbox-hidden");
         page.addView(hiddenBanner);
         status = text(tools, "");
-        status.setContentDescription("notification-inbox-status");
+        PlusUi.id(status, "notification-inbox-status");
         // Same rows as the Plus menus and settings.
         // Shown only while Android hides code-like notifications from Plus: on top, not at the end of a long dialog.
         shizukuMenu = PlusUi.card(this);
@@ -109,7 +109,7 @@ public final class NotificationReviewActivity extends Activity {
         handler.post(pulse);
         String[] changed = NotificationEntry.changedPayee;
         NotificationEntry.changedPayee = null;
-        if (changed != null) RuleDialog.rememberChosen(this, changed[0], changed[1], changed[2]);
+        if (changed != null) RuleDialog.rememberChosen(this, changed[0], changed[1], changed[2], text -> renderRows());
     }
 
     @Override protected void onPause() {
@@ -178,89 +178,142 @@ public final class NotificationReviewActivity extends Activity {
         if (rows.getChildCount() == 0) text(rows, tr("Nothing to review.", "Brak operacji do przejrzenia."));
     }
 
-    /** Name → YNAB payee assignments, read once per render; the card shows the payee Add expense will use. */
+    /** Name → YNAB payee assignments, read once per render; the card shows the payee the form will get. */
     private List<PayeeRules.Rule> payeeRules = java.util.Collections.emptyList();
     private BankImportStore rulesStore;
 
-    /** The rule Add expense will use: limited to the paying account, and never a transfer to that account itself. */
-    private PayeeRules.Rule ruleFor(MerchantNames.Seen entry) {
-        BankImportStore.Account account = null;
+    /** What the form will get, or null without an open budget (or with another currency): the card then has less to show. */
+    private NotificationEntry.Plan planFor(MerchantNames.Seen entry) {
+        if (rulesStore == null) return null;
         try {
-            if (rulesStore != null) account = NotificationRules.account(rulesStore, entry);
+            return NotificationEntry.plan(rulesStore, entry, payeeRules);
         } catch (Exception unavailable) {
-            account = null;
+            return null;
         }
-        PayeeRules.Rule rule = PayeeRules.find(entry.name, payeeRules, account == null ? null : account.guid);
-        String peer = rule == null ? null : PayeeRules.transferAccount(rule.payee);
-        if (peer != null && account != null && account.name != null && account.name.trim().equalsIgnoreCase(peer)) return null;
-        return rule;
     }
 
     private void addCard(MerchantNames.Seen entry) {
         boolean dark = AddonTheme.dark(this);
+        int warning = dark ? 0xFFFFD27A : 0xFF8A5A00;
         LinearLayout card = card();
-
-        String kind = entry.inflow ? tr("Inflow", "Wpływ") : entry.transferTitleHash.isEmpty() ? tr("Payment", "Płatność") : tr("Transfer", "Przelew");
-        String detail = entry.date + " · " + kind + (entry.source.isEmpty() ? "" : " · " + appName(entry.source));
-        if (NotificationRules.validMask(entry.accountMask)) detail += " · " + entry.accountMask;
         LinearLayout transaction = new LinearLayout(this);
         transaction.setOrientation(LinearLayout.VERTICAL);
-        transaction.setPadding(dp(16), dp(12), dp(16), dp(4));
+        transaction.setPadding(dp(16), dp(12), dp(16), 0);
         TypedValue touch = new TypedValue();
         if (getTheme().resolveAttribute(android.R.attr.selectableItemBackground, touch, true)) {
             transaction.setBackgroundResource(touch.resourceId);
         }
-        transaction.setContentDescription("notification-inbox-add");
+        PlusUi.id(transaction, "notification-inbox-add");
         transaction.setFocusable(true);
         transaction.setOnClickListener(v -> NotificationEntry.show(this, entry));
         card.addView(transaction);
-        PayeeRules.Rule rule = ruleFor(entry);
-        TextView title = text(transaction, (rule == null ? entry.name : rule.payee) + "  ·  " + amount(entry));
-        title.setTypeface(null, Typeface.BOLD);
-        title.setTextColor(dark ? 0xFFF1F3F4 : 0xFF22282C);
-        if (rule != null) {
-            TextView source = text(transaction, tr("From the notification: ", "Z powiadomienia: ") + entry.name);
-            source.setTextSize(13);
-            source.setMaxLines(2);
-            source.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        }
-        text(transaction, detail).setTextSize(13);
+
         boolean linked = MerchantStore.claimOf(this, entry.id) != null;
         // Already in the budget: no "Add expense" (a tap only says where it is, NotificationEntry.show).
         boolean inYnab = entry.reviewed && (linked || saved.contains(entry.id));
-        if (!inYnab) {
-            TextView action = text(transaction, entry.inflow ? tr("Add inflow", "Dodaj wpływ") : tr("Add expense", "Dodaj wydatek"));
-            action.setTextSize(14);
-            action.setTypeface(null, Typeface.BOLD);
-            action.setTextColor(dark ? 0xFFA8E2DF : 0xFF075C56);
+        boolean confirm = !entry.reviewed && !entry.source.isEmpty()
+            && AlertProfileListener.prefs(this).getBoolean(AlertProfilesActivity.CONFIRM + entry.source, false);
+        NotificationEntry.InBudget found = entry.reviewed ? null : inBudget.get(entry.id);
+        NotificationEntry.Plan plan = planFor(entry);
+        PayeeRules.Rule rule = plan == null ? PayeeRules.find(entry.name, payeeRules) : null;
+        String name = plan != null && !plan.payee.isEmpty() ? plan.payee : rule != null ? rule.payee : entry.name;
+
+        LinearLayout first = new LinearLayout(this);
+        transaction.addView(first);
+        TextView title = line(first, name, 16, AddonTheme.titleColor(this));
+        title.setTypeface(null, Typeface.BOLD);
+        title.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1));
+        TextView amount = line(first, amount(entry), 16, AddonTheme.titleColor(this));
+        amount.setTypeface(null, Typeface.BOLD);
+        amount.setPadding(dp(12), 0, 0, 0);
+        if (rule != null || plan != null && plan.fromRule) {
+            TextView source = line(transaction, tr("From the notification: ", "Z powiadomienia: ") + entry.name, 13, PlusUi.secondary(this));
+            source.setMaxLines(2);
+            source.setEllipsize(android.text.TextUtils.TruncateAt.END);
         }
-        NotificationEntry.InBudget found = inBudget.get(entry.id);
-        if (found != null && !entry.reviewed) {
-            TextView hint = text(transaction, tr("Already in YNAB? ", "Już w YNAB? ") + found.describe());
-            hint.setTextSize(13);
-            hint.setTextColor(dark ? 0xFFFFD27A : 0xFF8A5A00);
-        }
-        if (entry.reviewed) {
-            text(transaction, inYnab ? tr("In YNAB", "W YNAB") : tr("Reviewed", "Przejrzano")).setTextSize(13);
-            if (linked) {
-                // A wrong "That's it" or a wrong automatic match can be undone; the card comes back to review.
-                LinearLayout actions = new LinearLayout(this);
-                card.addView(actions);
-                textButton(actions, tr("Unlink", "Odłącz"), "notification-inbox-unlink", v -> NotificationEntry.unlink(this, entry))
-                    .setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1));
-            }
-        } else if (!entry.source.isEmpty() && AlertProfileListener.prefs(this).getBoolean(AlertProfilesActivity.CONFIRM + entry.source, false)) {
+        if (found != null) line(transaction, tr("Already in YNAB? ", "Już w YNAB? ") + found.describe(), 14, warning);
+        else if (plan != null && !inYnab) line(transaction, destination(plan, warning), 14, AddonTheme.titleColor(this));
+        if (entry.reviewed) line(transaction, inYnab ? tr("In YNAB", "W YNAB") : tr("Reviewed", "Przejrzano"), 13, PlusUi.secondary(this));
+
+        LinearLayout origin = new LinearLayout(this);
+        origin.setGravity(Gravity.CENTER_VERTICAL);
+        origin.setPadding(dp(16), 0, dp(4), 0);
+        origin.setMinimumHeight(dp(32));
+        card.addView(origin);
+        line(origin, origin(entry), 13, PlusUi.secondary(this)).setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1));
+        if (confirm) {
+            line(transaction, entry.inflow ? tr("Add inflow", "Dodaj wpływ") : tr("Add expense", "Dodaj wydatek"), 14, AddonTheme.actionColor(this))
+                .setTypeface(null, Typeface.BOLD);
             confirmFirst(card, entry);
-        } else {
-            LinearLayout actions = new LinearLayout(this);
-            card.addView(actions);
-            textButton(actions, tr("Account and payee…", "Konto i płatnik…"), "notification-inbox-rules", v -> NotificationRules.editReceipt(this, entry))
-                .setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1));
-            if (found != null) textButton(actions, tr("That's it", "To ten wpis"), "notification-inbox-in-budget", v -> NotificationEntry.link(this, entry, found))
-                .setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1));
-            else textButton(actions, tr("Mark as reviewed", "Oznacz jako przejrzane"), "notification-inbox-mark", v -> MerchantStore.markReviewed(this, entry.id))
-                .setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1));
+            return;
         }
+        if (!entry.reviewed) {
+            Button rules = PlusUi.textAction(this, tr("Account and payee…", "Konto i płatnik…"), () -> NotificationRules.editReceipt(this, entry, this::renderRows));
+            PlusUi.id(rules, "notification-inbox-rules");
+            rules.setTextSize(13);
+            rules.setPadding(dp(12), 0, dp(12), 0);
+            origin.addView(rules, new LinearLayout.LayoutParams(-2, dp(48)));
+        }
+
+        LinearLayout actions = new LinearLayout(this);
+        actions.setPadding(dp(16), dp(4), dp(16), dp(14));
+        card.addView(actions);
+        String add = entry.inflow ? tr("Add inflow…", "Dodaj wpływ…") : tr("Add expense…", "Dodaj wydatek…");
+        if (inYnab) {
+            // A wrong "That's it" or a wrong automatic match can be undone; the card comes back to review.
+            if (linked) action(actions, tr("Unlink", "Odłącz"), "notification-inbox-unlink", false, true, () -> NotificationEntry.unlink(this, entry));
+        } else if (found != null) {
+            action(actions, tr("That's it", "To ten wpis"), "notification-inbox-in-budget", true, true, () -> NotificationEntry.link(this, entry, found));
+            action(actions, tr("Add anyway…", "Dodaj mimo to…"), "notification-inbox-add-anyway", false, false, () -> NotificationEntry.showAnyway(this, entry));
+        } else {
+            action(actions, add, "notification-inbox-add-button", !entry.reviewed, true, () -> NotificationEntry.show(this, entry));
+            if (!entry.reviewed) action(actions, tr("Skip", "Pomiń"), "notification-inbox-mark", false, false, () -> MerchantStore.markReviewed(this, entry.id));
+        }
+    }
+
+    /** "Groceries · Checking" as the form will open; a part to choose there stands out. */
+    private CharSequence destination(NotificationEntry.Plan plan, int warning) {
+        android.text.SpannableStringBuilder out = new android.text.SpannableStringBuilder();
+        boolean needsCategory = plan.peer == null && (plan.account == null || plan.account.onBudget);
+        if (needsCategory) {
+            boolean missing = plan.category <= 0;
+            out.append(missing ? tr("No category", "Brak kategorii") : rulesStore.categoryName(plan.category));
+            if (missing) out.setSpan(new android.text.style.ForegroundColorSpan(warning), 0, out.length(), 0);
+            out.append(" · ");
+        }
+        int start = out.length();
+        out.append(plan.account == null ? tr("Account to choose", "Konto do wyboru") : plan.account.name);
+        if (plan.account == null) out.setSpan(new android.text.style.ForegroundColorSpan(warning), start, out.length(), 0);
+        return out;
+    }
+
+    /** "21 gru 2026 · Demo Bank ..4821" */
+    private String origin(MerchantNames.Seen entry) {
+        String out = PlusUi.day(entry.date);
+        if (!entry.inflow && !entry.transferTitleHash.isEmpty()) out += tr(" · Transfer", " · Przelew");
+        if (!entry.source.isEmpty()) out += " · " + appName(entry.source);
+        if (NotificationRules.validMask(entry.accountMask)) out += " " + entry.accountMask;
+        return out;
+    }
+
+    private TextView line(LinearLayout parent, CharSequence content, float size, int color) {
+        TextView view = new TextView(this);
+        view.setText(content);
+        view.setTextSize(size);
+        view.setTextColor(color);
+        view.setPadding(0, dp(2), 0, dp(2));
+        parent.addView(view);
+        return view;
+    }
+
+    /** [wide]: takes the free width of the row; the other button is as wide as its label. */
+    private void action(LinearLayout parent, String label, String id, boolean main, boolean wide, Runnable action) {
+        Button button = PlusUi.button(this, label, main, action);
+        PlusUi.id(button, id);
+        button.setPadding(dp(14), 0, dp(14), 0);
+        LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(wide ? 0 : -2, dp(48), wide ? 1 : 0);
+        if (parent.getChildCount() > 0) size.leftMargin = dp(8);
+        parent.addView(button, size);
     }
 
     /** A notification of a profiled app that no rule read: learn a rule from it or dismiss it (an advert, a notice). */
@@ -278,7 +331,7 @@ public final class NotificationReviewActivity extends Activity {
         body.setTextSize(13);
         body.setMaxLines(6);
         body.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        text(content, DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(new Date(entry.at))).setTextSize(13);
+        text(content, PlusUi.time(entry.at)).setTextSize(13);
         LinearLayout actions = new LinearLayout(this);
         card.addView(actions);
         textButton(actions, tr("Create a rule", "Utwórz regułę"), "notification-inbox-learn", v ->
@@ -354,13 +407,7 @@ public final class NotificationReviewActivity extends Activity {
     }
 
     static String amount(MerchantNames.Seen entry) {
-        String sign = entry.inflow ? "+" : "";
-        if (PlusLang.polish()) return sign + entry.amount.replace('.', ',') + " " + entry.currency;
-        // English: "$63.25", "€5.00"; currencies without a one-character symbol keep the code ("63.25 PLN").
-        String symbol = "";
-        try { symbol = java.util.Currency.getInstance(entry.currency).getSymbol(java.util.Locale.US); }
-        catch (RuntimeException unknown) { }
-        return symbol.length() == 1 ? sign + symbol + entry.amount : sign + entry.amount + " " + entry.currency;
+        return PlusUi.money(entry.amount, entry.inflow, entry.currency);
     }
 
     /** The app's name ("Demo Bank") instead of its package, when Android still knows the app. */
@@ -444,14 +491,14 @@ public final class NotificationReviewActivity extends Activity {
         actions.setPadding(dp(14), 0, dp(14), dp(14));
         card.addView(actions);
         android.widget.Button allow = PlusUi.button(this, tr("Allow via Shizuku", "Zezwól przez Shizuku"), true, () -> ShizukuGrant.start(this));
-        allow.setContentDescription("notification-inbox-hidden-shizuku");
+        PlusUi.id(allow, "notification-inbox-hidden-shizuku");
         actions.addView(allow, PlusUi.buttonParams(this));
         android.widget.Button copy = PlusUi.button(this, tr("Copy the command (computer or Termux)", "Kopiuj polecenie (komputer lub Termux)"), false, () -> {
             ClipboardManager clipboard = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
             if (clipboard != null) clipboard.setPrimaryClip(ClipData.newPlainText("adb", NotificationFields.allowCommand(this)));
             Toast.makeText(this, tr("Command copied.", "Skopiowano polecenie."), Toast.LENGTH_SHORT).show();
         });
-        copy.setContentDescription("notification-inbox-hidden-command");
+        PlusUi.id(copy, "notification-inbox-hidden-command");
         actions.addView(copy, PlusUi.buttonParams(this));
     }
 
@@ -528,7 +575,7 @@ public final class NotificationReviewActivity extends Activity {
     }
 
     private static String formatTime(long millis) {
-        return DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(new Date(millis));
+        return PlusUi.time(millis);
     }
 
     private static boolean accessGranted(Activity activity) {
@@ -565,7 +612,7 @@ public final class NotificationReviewActivity extends Activity {
 
     private static Button addButton(LinearLayout parent, Button button, String label, String id, View.OnClickListener action) {
         button.setText(label);
-        button.setContentDescription(id);
+        PlusUi.id(button, id);
         button.setOnClickListener(action);
         parent.addView(button);
         return button;

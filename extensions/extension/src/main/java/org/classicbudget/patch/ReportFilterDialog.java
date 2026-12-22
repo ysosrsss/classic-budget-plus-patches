@@ -27,7 +27,7 @@ final class ReportFilterDialog {
         final ArrayList<List<ReportData.Item>> visible = new ArrayList<List<ReportData.Item>>();
         LinearLayout box = new LinearLayout(activity); box.setOrientation(LinearLayout.VERTICAL);
         final EditText search = new EditText(activity); search.setSingleLine(true);
-        search.setHint(tr("Search any part of a name…", "Szukaj fragmentu nazwy…")); search.setContentDescription("report-filter-search"); box.addView(search);
+        search.setHint(tr("Search any part of a name…", "Szukaj fragmentu nazwy…")); PlusUi.id(search, "report-filter-search"); box.addView(search);
         final ExpandableListView list = new ExpandableListView(activity); list.setGroupIndicator(null);
         final float density = activity.getResources().getDisplayMetrics().density;
         list.setStackFromBottom(false);
@@ -59,7 +59,8 @@ final class ReportFilterDialog {
                 CheckBox check = new CheckBox(activity); check.setFocusable(false);
                 int selected = 0; final List<ReportData.Item> members = all.get(name);
                 for (ReportData.Item item : members) if (!excluded.contains(ReportsActivity.id(item, useKey))) selected++;
-                check.setChecked(selected == members.size()); check.setContentDescription("filter-group-select:" + name);
+                check.setChecked(selected == members.size()); PlusUi.id(check, "filter-group-select:" + name);
+                check.setContentDescription(tr("Whole group: ", "Cała grupa: ") + name);
                 check.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
                     public void onCheckedChanged(CompoundButton button, boolean checked) {
                         for (ReportData.Item item : members) { String id = ReportsActivity.id(item, useKey); if (checked) excluded.remove(id); else excluded.add(id); }
@@ -69,7 +70,7 @@ final class ReportFilterDialog {
                 row.addView(check);
                 TextView label = new TextView(activity); label.setText((expanded ? "▾ " : "▸ ") + name + " (" + selected + "/" + members.size() + ")");
                 label.setTextSize(16); label.setTypeface(null, android.graphics.Typeface.BOLD);
-                label.setPadding((int)(8*density), (int)(12*density), (int)(4*density), (int)(12*density)); label.setContentDescription("filter-group:" + name);
+                label.setPadding((int)(8*density), (int)(12*density), (int)(4*density), (int)(12*density)); PlusUi.id(label, "filter-group:" + name);
                 row.addView(label, new LinearLayout.LayoutParams(0, -2, 1)); return row;
             }
             public View getChildView(int g, int c, boolean last, View old, ViewGroup parent) {
@@ -80,7 +81,7 @@ final class ReportFilterDialog {
                 check.setPadding(0, (int)(4*density), 0, (int)(4*density));
                 check.setMinHeight((int)(48*density)); check.setTextSize(15);
                 check.setText(item.name + (item.closed ? tr(" (closed)", " (zamknięte)") : "") + (!item.onBudget ? tr(" · off-budget", " · poza budżetem") : ""));
-                check.setChecked(!excluded.contains(id)); check.setContentDescription("filter-item:" + id);
+                check.setChecked(!excluded.contains(id)); PlusUi.id(check, "filter-item:" + id);
                 check.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
                     public void onCheckedChanged(CompoundButton button, boolean checked) { if (checked) excluded.remove(id); else excluded.add(id); notifyDataSetChanged(); }
                 }); childRow.addView(check, new LinearLayout.LayoutParams(-1,-2)); return childRow;

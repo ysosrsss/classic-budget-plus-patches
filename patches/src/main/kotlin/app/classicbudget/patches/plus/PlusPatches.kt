@@ -686,6 +686,24 @@ val accountSuggestionsPatch = bytecodePatch(
         val row = (writeInstructions[rootResult] as OneRegisterInstruction).registerA
         write.addInstruction(rootResult + 1, "invoke-static {p0, v$row, v${row + 1}}, $rules->captureSavedRow(Ljava/lang/Object;J)V")
 
+        // "CORNER MARKET" from a bank is the payee "Corner Market": the state gets the known name before the lookup by exact name,
+        // so the payee and its saved place (looked up by the same name) agree.
+        val stateType = "Lcom/youneedabudget/ynab/core/app/a/b;"
+        write.addInstructions(0, """
+            iget-object v0, p0, $operationType->a:Lcom/youneedabudget/ynab/core/c/f;
+            invoke-virtual {v0}, Lcom/youneedabudget/ynab/core/c/f;->c()Landroid/database/sqlite/SQLiteDatabase;
+            move-result-object v0
+            iget-object v1, p0, $operationType->h:$stateType
+            invoke-virtual {v1}, $stateType->m()Ljava/lang/String;
+            move-result-object v2
+            invoke-static {v0, v2}, ${PL}SamePayee;->name(Landroid/database/sqlite/SQLiteDatabase;Ljava/lang/String;)Ljava/lang/String;
+            move-result-object v2
+            if-eqz v2, :cb_no_payee
+            invoke-virtual {v1, v2}, $stateType->b(Ljava/lang/String;)V
+            :cb_no_payee
+            nop
+        """.trimIndent())
+
         val taskType = "Lcom/youneedabudget/ynab/core/app/a/e;"
         val resultType = "Lcom/youneedabudget/ynab/core/app/a/e\$a;"
         val task = mutableClassDefBy(taskType).methods.single {

@@ -51,12 +51,12 @@ final class BulkCategoryControls {
         EditText query = new EditText(activity);
         query.setSingleLine(true);
         query.setHint(tr("Find a category", "Znajdź kategorię"));
-        query.setContentDescription("transaction-bulk-category-search");
+        PlusUi.id(query, "transaction-bulk-category-search");
         body.addView(query);
         ArrayAdapter<String> labels = new ArrayAdapter<>(activity, android.R.layout.simple_list_item_1);
         List<BulkCategory.Category> visible = new ArrayList<>();
         ListView picker = new ListView(activity);
-        picker.setContentDescription("transaction-bulk-category-options");
+        PlusUi.id(picker, "transaction-bulk-category-options");
         picker.setAdapter(labels);
         int height = Math.min(activity.px(360),
             Math.max(activity.px(120), activity.getResources().getDisplayMetrics().heightPixels - activity.px(240)));

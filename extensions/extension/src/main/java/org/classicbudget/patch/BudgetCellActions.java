@@ -76,7 +76,7 @@ final class BudgetCellActions {
         input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
         input.setMinLines(3);
         input.setText(current.text);
-        input.setContentDescription("budget-cell-note");
+        PlusUi.id(input, "budget-cell-note");
         new PlusTheme.Alert(activity).setTitle(tr("Cell note", "Notatka komórki") + " · " + row.name)
             .setView(input).setNegativeButton(tr("Cancel", "Anuluj"), null)
             .setPositiveButton(tr("Save", "Zapisz"), (d, w) -> {
@@ -169,7 +169,7 @@ final class BudgetCellActions {
         input.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL | InputType.TYPE_NUMBER_FLAG_SIGNED);
         if (amount != null) input.setText(BigDecimal.valueOf(amount, 2).toPlainString());
         input.setSelectAllOnFocus(true);
-        input.setContentDescription(id);
+        PlusUi.id(input, id);
         return input;
     }
 
@@ -180,7 +180,7 @@ final class BudgetCellActions {
         EditText search = new EditText(activity);
         search.setSingleLine(true);
         search.setHint(tr("Find a category", "Znajdź kategorię"));
-        search.setContentDescription("budget-category-search");
+        PlusUi.id(search, "budget-category-search");
         body.addView(search);
         ListView list = new ListView(activity);
         ArrayAdapter<String> labels = new ArrayAdapter<>(activity, android.R.layout.simple_list_item_1);

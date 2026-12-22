@@ -14,7 +14,7 @@ import java.text.DateFormat;
 import java.util.Date;
 
 /** One place for recent sync results, unsent data, and the conflict review. */
-public final class SyncStatusActivity extends Activity {
+public final class SyncStatusActivity extends PlusScreen {
     private LinearLayout content;
     private boolean reading;
     private boolean active;
@@ -145,7 +145,7 @@ public final class SyncStatusActivity extends Activity {
 
     private String time(long millis) {
         return millis == 0 ? tr("No result recorded yet", "Brak zapisanego wyniku")
-            : DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(new Date(millis));
+            : PlusUi.time(millis);
     }
 
     private void text(String value, int size) {
@@ -162,7 +162,7 @@ public final class SyncStatusActivity extends Activity {
         boolean main = true;
         for (int i = 0; i < content.getChildCount(); i++) if (content.getChildAt(i) instanceof Button) main = false;
         Button view = PlusUi.button(this, label, main, () -> { });
-        view.setContentDescription(description);
+        PlusUi.id(view, description);
         content.addView(view, PlusUi.buttonParams(this));
         return view;
     }

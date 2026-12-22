@@ -8,7 +8,7 @@ import android.widget.*;
 import java.io.*;
 import org.json.*;
 
-public final class DavSetupActivity extends Activity {
+public final class DavSetupActivity extends PlusScreen {
     private EditText email,password;private TextView status;private Button connect;
     protected void onCreate(Bundle state){
         super.onCreate(state);setTitle("Koofr TEST — tylko odczyt");

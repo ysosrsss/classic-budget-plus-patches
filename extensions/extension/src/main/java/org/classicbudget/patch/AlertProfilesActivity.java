@@ -22,7 +22,7 @@ import org.json.JSONException;
 import org.json.JSONObject;
 import static org.classicbudget.patch.PlusLang.tr;
 
-public final class AlertProfilesActivity extends Activity {
+public final class AlertProfilesActivity extends PlusScreen {
     private static final int OPEN = 31, CREATE = 32;
     private static final String[] LABEL_EN = {"Exact notification title","Android text field","Direction","Currency","Amount template","Amount sign","Payee template","Remove from start of payee","Masked account template","Reference template","Date template","Skip if any phrase occurs (use |)","Additional currency symbol (optional)","Fraction digits","Decimal separator"};
     private static final String[] LABEL_PL = {"Dokładny tytuł powiadomienia","Pole tekstowe Androida","Kierunek","Waluta","Wzór kwoty","Znak kwoty","Wzór płatnika","Usuń z początku nazwy płatnika","Wzór maski konta","Wzór tytułu operacji","Wzór daty","Pomiń, jeśli występuje fraza (oddziel |)","Dodatkowy symbol waluty (opcjonalnie)","Miejsca dziesiętne","Separator dziesiętny"};
@@ -592,7 +592,7 @@ public final class AlertProfilesActivity extends Activity {
         EditText filter = new EditText(this);
         filter.setHint(tr("Search apps","Szukaj aplikacji"));
         filter.setSingleLine(true);
-        filter.setContentDescription("learn-app-search");
+        PlusUi.id(filter, "learn-app-search");
         box.addView(filter);
         final List<Integer> shown = new ArrayList<>();
         for (int i = 0; i < labels.size(); i++) shown.add(i);
@@ -656,13 +656,12 @@ public final class AlertProfilesActivity extends Activity {
     }
 
     private void learnRecent(String pkg, String label, List<UnknownAlerts.Entry> kept) {
-        java.text.DateFormat when = java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT,java.text.DateFormat.SHORT,PlusLang.textLocale());
         String[] items = new String[kept.size()];
         for (int i = 0; i < kept.size(); i++) {
             UnknownAlerts.Entry e = kept.get(i);
             String first = e.body.split("\n",2)[0];
             if (first.length() > 60) first = first.substring(0,60) + "…";
-            items[i] = when.format(new java.util.Date(e.at)) + " · " + e.title + "\n" + first;
+            items[i] = PlusUi.time(e.at) + " · " + e.title + "\n" + first;
         }
         new AlertDialog.Builder(this).setTitle(label)
             .setItems(items,(d,n) -> learnMark(pkg,label,kept.get(n).title,kept.get(n).body,kept.get(n).kind))
@@ -1010,7 +1009,7 @@ public final class AlertProfilesActivity extends Activity {
         if (h == null) return tr("No unambiguous match. Check the title, currency, templates and sign.","Brak jednoznacznego wyniku. Sprawdź tytuł, walutę, wzory i znak.");
         return ("in".equals(h.direction) ? "+":"−") + h.amount + " " + h.currency + "\n" + h.payee
             + (h.account.isEmpty() ? "" : "\n" + tr("Account","Konto") + " · " + h.account)
-            + (h.memo.isEmpty() ? "" : "\n" + h.memo) + (h.date.isEmpty() ? "" : "\n" + h.date)
+            + (h.memo.isEmpty() ? "" : "\n" + h.memo) + (h.date.isEmpty() ? "" : "\n" + PlusUi.day(h.date))
             + AlertMappings.preview(this,selected,h);
     }
 

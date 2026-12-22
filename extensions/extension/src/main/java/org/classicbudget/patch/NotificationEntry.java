@@ -54,6 +54,18 @@ public final class NotificationEntry {
         }
     }
 
+    /** "Add anyway" on a card that shows a similar entry: the question {@link #show} would ask is already answered. */
+    static void showAnyway(Activity activity, MerchantNames.Seen entry) {
+        try {
+            BankImportStore store = BankImportStore.open(activity);
+            store.units(entry.amount, entry.currency);
+            if (MerchantStore.claimOf(activity, entry.id) != null || alreadySaved(store, entry.id)) show(activity, entry);
+            else continueEntry(activity, store, entry, true);
+        } catch (Exception failure) {
+            message(activity, error(failure));
+        }
+    }
+
     private static void continueEntry(Activity activity, BankImportStore store, MerchantNames.Seen entry, boolean confirmed) {
         Due due = schedule(store, entry);
         if (due != null) {
@@ -82,7 +94,7 @@ public final class NotificationEntry {
 
         String describe() {
             String name = payee == null || payee.isEmpty() ? tr("(no payee)", "(bez płatnika)") : payee;
-            return name + " · " + date + (fromBank ? tr(" · from the bank", " · z banku") : "");
+            return name + " · " + PlusUi.day(date) + (fromBank ? tr(" · from the bank", " · z banku") : "");
         }
     }
 
@@ -271,7 +283,7 @@ public final class NotificationEntry {
         BankImportCore.Scheduled s = due.schedule;
         String name = s.payee == null || s.payee.isEmpty() ? tr("(no payee)", "(bez płatnika)") : s.payee;
         String text = tr("The budget has a scheduled transaction with this amount: ", "W budżecie jest zaplanowana transakcja na tę kwotę: ")
-            + name + " · " + NotificationReviewActivity.amount(entry) + " · " + s.date + "\n\n"
+            + name + " · " + NotificationReviewActivity.amount(entry) + " · " + PlusUi.day(s.date) + "\n\n"
             + tr("Enter it now with the date of the notification. The scheduler will not add it again; the next one stays scheduled.",
                 "Wprowadź ją teraz z datą powiadomienia. Harmonogram nie doda jej drugi raz; kolejna zostaje zaplanowana.");
         new AlertDialog.Builder(activity)
@@ -296,11 +308,50 @@ public final class NotificationEntry {
             .show();
     }
 
+    /** What the form gets from a notification. The "To review" card shows the same plan before the form opens. */
+    static final class Plan {
+        /** The mapped account; null when it is chosen in the form. */
+        BankImportStore.Account account;
+        /** The other side when a rule turns the entry into a transfer. */
+        BankImportStore.Account peer;
+        String payee;
+        /** The payee comes from a rule, not from the notification. */
+        boolean fromRule;
+        /** 0 when nothing is suggested. */
+        long category;
+    }
+
+    static Plan plan(BankImportStore store, MerchantNames.Seen entry, List<PayeeRules.Rule> rules) throws Exception {
+        long units = store.units(entry.amount, entry.currency);
+        Plan plan = new Plan();
+        BankImportStore.Account account = NotificationRules.account(store, entry);
+        PayeeRules.Rule rule = PayeeRules.find(entry.name, rules, account == null ? null : account.guid);
+        // "Transfer : Revolut": the native editor makes a transfer of a payee named after an account. Only for an
+        // existing account other than the paying one; any other "Transfer : …" text stays a plain payee name.
+        BankImportStore.Account peer = rule == null || PayeeRules.transferAccount(rule.payee) == null ? null
+            : store.accountNamed(PayeeRules.transferAccount(rule.payee));
+        boolean transfer = peer != null && (account == null || account.id != peer.id);
+        // A transfer rule that does not apply here (the paying account itself, e.g. the Revolut fee paid from Revolut)
+        // keeps the name from the notification; before 12.12 the payee became the text "Transfer : Revolut".
+        boolean transferRule = rule != null && PayeeRules.transferAccount(rule.payee) != null;
+        plan.account = account;
+        plan.peer = transfer ? peer : null;
+        plan.fromRule = transfer || rule != null && !transferRule;
+        plan.payee = transfer ? PayeeRules.TRANSFER + peer.name
+            : store.knownPayee(BankImportCore.safePayee(rule == null || transferRule ? entry.name : rule.payee));
+        plan.category = transfer ? 0 : store.notificationCategory(plan.payee, account, entry.inflow, units, entry.date);
+        return plan;
+    }
+
     /** Called after the original editor binds the budget and before it creates the entry view. */
     public static boolean prefill(Object budgetCallback, boolean originalShowAmount) {
         Activity activity = null;
         try {
             activity = (Activity) field(budgetCallback, "a");
+            if (BankFormEntry.opened(activity)) {
+                BankFormEntry.prefill(activity);
+                return false;
+            }
             String id = activity.getIntent().getStringExtra(RECEIPT);
             if (id == null) return originalShowAmount;
             BankImportStore store = selectedBudget(activity);
@@ -322,19 +373,8 @@ public final class NotificationEntry {
                 suggestible.setInt(activity, suggestible.getInt(activity) & ~SUGGEST_DIRECTION_FROM_CATEGORY);
             }
             BankImportStore.date(state, entry.date);
-            BankImportStore.Account account = NotificationRules.account(store, entry);
-            PayeeRules.Rule rule = PayeeRules.find(entry.name, RuleDialog.load(activity), account == null ? null : account.guid);
-            // "Transfer : Revolut": the native editor makes a transfer of a payee named after an account. Only for an
-            // existing account other than the paying one; any other "Transfer : …" text stays a plain payee name.
-            BankImportStore.Account peer = rule == null || PayeeRules.transferAccount(rule.payee) == null ? null
-                : store.accountNamed(PayeeRules.transferAccount(rule.payee));
-            boolean transfer = peer != null && (account == null || account.id != peer.id);
-            // A transfer rule that does not apply here (the paying account itself, e.g. the Revolut fee paid from Revolut)
-            // keeps the name from the notification; before 12.12 the payee became the text "Transfer : Revolut".
-            boolean transferRule = rule != null && PayeeRules.transferAccount(rule.payee) != null;
-            String payee = transfer ? PayeeRules.TRANSFER + peer.name
-                : BankImportCore.safePayee(rule == null || transferRule ? entry.name : rule.payee);
-            BankImportStore.call(state, "b", new Class<?>[] {String.class}, payee);
+            Plan plan = plan(store, entry, RuleDialog.load(activity));
+            BankImportStore.call(state, "b", new Class<?>[] {String.class}, plan.payee);
             // The notification names the payee, as if the person had chosen it: a payee place near the phone must not
             // replace it (check28: a shop saved here earlier took over a notification from another shop).
             Field payeeSuggestible = activity.getClass().getDeclaredField("x");
@@ -349,9 +389,8 @@ public final class NotificationEntry {
             // The native setter keeps the explicitly mapped account or leaves the field for manual selection.
             Method chooseAccount = activity.getClass().getDeclaredMethod("a", long.class);
             chooseAccount.setAccessible(true);
-            chooseAccount.invoke(activity, account == null ? -1L : account.id);
-            long category = transfer ? 0 : store.notificationCategory(payee, account, entry.inflow, units, entry.date);
-            if (category > 0) BankImportStore.call(state, "c", new Class<?>[] {long.class}, category);
+            chooseAccount.invoke(activity, plan.account == null ? -1L : plan.account.id);
+            if (plan.category > 0) BankImportStore.call(state, "c", new Class<?>[] {long.class}, plan.category);
             return false; // The amount is ready. Tapping the amount still opens the native keypad.
         } catch (Exception failure) {
             if (activity != null && activity.getIntent().hasExtra(RECEIPT)) {
@@ -365,6 +404,7 @@ public final class NotificationEntry {
 
     /** Called after native validation. Read-only budgets still use the original editor's response. */
     public static boolean beforeSave(Activity activity) {
+        if (BankFormEntry.opened(activity)) return BankFormEntry.beforeSave(activity);
         String id = activity.getIntent().getStringExtra(RECEIPT);
         if (id == null) return true;
         try {
@@ -419,6 +459,10 @@ public final class NotificationEntry {
 
     /** A save result alone can also represent a rejection. Check the real ledger before reviewing. */
     public static void afterSave(Activity activity) {
+        if (BankFormEntry.opened(activity)) {
+            BankFormEntry.afterSave(activity);
+            return;
+        }
         String id = activity.getIntent().getStringExtra(RECEIPT);
         if (id == null) return;
         saving.remove(saveKey(activity, id));

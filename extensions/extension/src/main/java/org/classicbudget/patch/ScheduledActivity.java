@@ -11,7 +11,7 @@ import java.math.BigDecimal;
 import java.util.*;
 
 /** First TEST editor of schedule definitions. Posting occurrences stays with the original sync gate. */
-public final class ScheduledActivity extends Activity {
+public final class ScheduledActivity extends PlusScreen {
     ScheduledStore store; LinearLayout body; TextView status; EditText search; boolean editing;
     static String tr(String en,String pl){return PlusLang.tr(en,pl);}
     /** Amount as text in the Plus language (-36,99 in Polish), like the bank review. Input fields keep the dot. */
@@ -32,11 +32,11 @@ public final class ScheduledActivity extends Activity {
         return content;
     }
     void note(LinearLayout l,String text){TextView t=new TextView(this);t.setText(text);t.setPadding(0,12,0,12);l.addView(t);}
-    Button button(LinearLayout l,String text,String desc,View.OnClickListener click){Button b=new Button(this);b.setAllCaps(false);b.setText(text);b.setTextSize(15);b.setMinHeight(px(48));b.setContentDescription(desc);b.setOnClickListener(click);l.addView(b);return b;}
+    Button button(LinearLayout l,String text,String desc,View.OnClickListener click){Button b=new Button(this);b.setAllCaps(false);b.setText(text);b.setTextSize(15);b.setMinHeight(px(48));PlusUi.id(b, desc);b.setOnClickListener(click);l.addView(b);return b;}
     int px(int value){return (int)(value*getResources().getDisplayMetrics().density);}
     String frequencyName(String raw){String[] en={"Once","Daily","Weekly","Every 2 weeks","Twice a month","Every 4 weeks","Monthly","Every 2 months","Every 3 months","Every 4 months","Every 6 months","Yearly","Every 2 years"};String[] pl={"Jednorazowo","Codziennie","Co tydzień","Co 2 tygodnie","Dwa razy w miesiącu","Co 4 tygodnie","Co miesiąc","Co 2 miesiące","Co 3 miesiące","Co 4 miesiące","Co 6 miesięcy","Co rok","Co 2 lata"};int at=Arrays.asList(ScheduledStore.FREQUENCIES).indexOf(raw);return at<0?raw:tr(en[at],pl[at]);}
     public void onBackPressed(){if(editing)list();else super.onBackPressed();}
-    EditText field(LinearLayout l,String label,String value,String desc){note(l,label);EditText e=new EditText(this);e.setSingleLine(true);e.setText(value);e.setContentDescription(desc);l.addView(e);return e;}
+    EditText field(LinearLayout l,String label,String value,String desc){note(l,label);EditText e=new EditText(this);e.setSingleLine(true);e.setText(value);PlusUi.labelled(e, desc, l.getChildAt(l.getChildCount()-1));l.addView(e);return e;}
     void problem(Throwable e){while(e.getCause()!=null)e=e.getCause();new PlusTheme.Alert(this).setMessage(e.getMessage()==null?e.getClass().getSimpleName():e.getMessage()).setPositiveButton("OK",null).show();}
     static final int TEXT = 0xFF212121, MUTED = 0xFF6E6E6E, OUT = 0xFFC44030, IN = 0xFF2E7D32, LINE = 0xFFE0E4E7, ACCENT = 0xFF14424F;
 
@@ -44,7 +44,7 @@ public final class ScheduledActivity extends Activity {
     TextView chip(LinearLayout l, String text, String desc, View.OnClickListener click) {
         TextView c = new TextView(this);
         c.setText(text); c.setTextSize(13); c.setTextColor(ACCENT); c.setSingleLine(true);
-        c.setGravity(android.view.Gravity.CENTER); c.setContentDescription(desc); c.setOnClickListener(click);
+        c.setGravity(android.view.Gravity.CENTER); PlusUi.id(c, desc); c.setOnClickListener(click);
         android.graphics.drawable.GradientDrawable pill = new android.graphics.drawable.GradientDrawable();
         pill.setColor(0xFFFFFFFF); pill.setStroke(px(1), 0xFFA0B0B8); pill.setCornerRadius(px(16));
         c.setBackground(new android.graphics.drawable.InsetDrawable(pill, 0, px(6), 0, px(6)));
@@ -78,7 +78,7 @@ public final class ScheduledActivity extends Activity {
         }
         chip(actions,tr("+ Schedule","+ Zlecenie"),"schedule-add",new View.OnClickListener(){public void onClick(View v){edit(null,false);}});
         chip(actions,tr("+ Transfer","+ Przelew"),"schedule-add-transfer",new View.OnClickListener(){public void onClick(View v){edit(null,true);}});
-        search=new EditText(this);search.setSingleLine(true);search.setHint(tr("Search payee, account, memo","Szukaj płatnika, konta, notatki"));search.setContentDescription("schedule-search");search.setTextSize(15);l.addView(search);
+        search=new EditText(this);search.setSingleLine(true);search.setHint(tr("Search payee, account, memo","Szukaj płatnika, konta, notatki"));PlusUi.id(search, "schedule-search");search.setTextSize(15);l.addView(search);
         body=new LinearLayout(this);body.setOrientation(1);l.addView(body);
         search.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int c,int f){} public void onTextChanged(CharSequence s,int a,int b,int c){rows(s.toString());}public void afterTextChanged(Editable e){}});
         rows("");
@@ -99,7 +99,7 @@ public final class ScheduledActivity extends Activity {
         String label=e.date+" · "+frequencyName(e.frequency)+"\n"+e.accountName+" · "+(e.payeeName==null?"":e.payeeName)+"\n"+shown(e.amount)+" · "+(e.memo==null?"":e.memo);
         if(!SearchText.matches(label,query))continue;count++;
         LinearLayout row=new LinearLayout(this);row.setOrientation(1);row.setPadding(0,px(10),0,px(10));row.setMinimumHeight(px(56));
-        row.setContentDescription("schedule-row:"+e.guid);
+        PlusUi.id(row, "schedule-row:"+e.guid);
         row.setOnClickListener(new View.OnClickListener(){public void onClick(View v){if(e.complex)details(e);else edit(e,false);}});
         android.util.TypedValue ripple=new android.util.TypedValue();
         if(android.os.Build.VERSION.SDK_INT>=23&&getTheme().resolveAttribute(android.R.attr.selectableItemBackground,ripple,true))row.setForeground(getDrawable(ripple.resourceId));
@@ -146,9 +146,9 @@ public final class ScheduledActivity extends Activity {
         if(newTransfer)e.transfer=true;
         if(old==null){Calendar c=Calendar.getInstance();c.add(Calendar.DAY_OF_MONTH,1);e.date=ReportData.iso(c);e.frequency="Monthly";}
         note(l,tr("Next date","Następna data"));LinearLayout dateRow=new LinearLayout(this);l.addView(dateRow);
-        final EditText date=new EditText(this);date.setSingleLine(true);date.setText(e.date);date.setHint("YYYY-MM-DD");date.setContentDescription("schedule-date");dateRow.addView(date,new LinearLayout.LayoutParams(0,-2,1));
+        final EditText date=new EditText(this);date.setSingleLine(true);date.setText(e.date);date.setHint("YYYY-MM-DD");PlusUi.id(date, "schedule-date");dateRow.addView(date,new LinearLayout.LayoutParams(0,-2,1));
         button(dateRow,tr("Calendar","Kalendarz"),"schedule-calendar",new View.OnClickListener(){public void onClick(View v){Calendar c;try{c=ReportData.day(date.getText().toString());}catch(Exception invalid){c=Calendar.getInstance();}new DatePickerDialog(ScheduledActivity.this,new DatePickerDialog.OnDateSetListener(){public void onDateSet(DatePicker picker,int year,int month,int day){date.setText(String.format(Locale.ROOT,"%04d-%02d-%02d",year,month+1,day));}},c.get(Calendar.YEAR),c.get(Calendar.MONTH),c.get(Calendar.DAY_OF_MONTH)).show();}});
-        note(l,tr("Repeat","Częstotliwość"));final Spinner frequency=new Spinner(this);frequency.setContentDescription("schedule-frequency");String[] frequencyLabels=new String[ScheduledStore.FREQUENCIES.length];for(int i=0;i<frequencyLabels.length;i++)frequencyLabels[i]=frequencyName(ScheduledStore.FREQUENCIES[i]);frequency.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,frequencyLabels));frequency.setSelection(Math.max(0,Arrays.asList(ScheduledStore.FREQUENCIES).indexOf(e.frequency)));l.addView(frequency);
+        note(l,tr("Repeat","Częstotliwość"));final Spinner frequency=new Spinner(this);PlusUi.id(frequency, "schedule-frequency");String[] frequencyLabels=new String[ScheduledStore.FREQUENCIES.length];for(int i=0;i<frequencyLabels.length;i++)frequencyLabels[i]=frequencyName(ScheduledStore.FREQUENCIES[i]);frequency.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,frequencyLabels));frequency.setSelection(Math.max(0,Arrays.asList(ScheduledStore.FREQUENCIES).indexOf(e.frequency)));l.addView(frequency);
         final Pick account;
         final Pick payee;
         final Pick category;
@@ -175,7 +175,7 @@ public final class ScheduledActivity extends Activity {
             TextView fixed=new TextView(this);
             fixed.setText(fixedStructure);
             fixed.setTextSize(16);
-            fixed.setContentDescription("schedule-transfer-fixed");
+            PlusUi.id(fixed, "schedule-transfer-fixed");
             l.addView(fixed);
         } else {
             fixedStructure=null;
@@ -231,9 +231,9 @@ public final class ScheduledActivity extends Activity {
         note(l,tr("End date (optional)","Data końca (opcjonalnie)"));
         LinearLayout row=new LinearLayout(this);l.addView(row);
         final EditText end=new EditText(this);end.setSingleLine(true);end.setHint(tr("No end","Bez końca"));
-        String current=ScheduleEnd.parse(e.memo);end.setText(current==null?"":current);end.setContentDescription("schedule-end");
+        String current=ScheduleEnd.parse(e.memo);end.setText(current==null?"":current);PlusUi.id(end, "schedule-end");
         row.addView(end,new LinearLayout.LayoutParams(0,-2,1));
-        final TextView summary=new TextView(this);summary.setTextSize(13);summary.setTextColor(MUTED);summary.setContentDescription("schedule-end-summary");
+        final TextView summary=new TextView(this);summary.setTextSize(13);summary.setTextColor(MUTED);PlusUi.id(summary, "schedule-end-summary");
         final Runnable refresh=new Runnable(){public void run(){
             String value=end.getText().toString().trim();
             String next=date.getText().toString().trim();

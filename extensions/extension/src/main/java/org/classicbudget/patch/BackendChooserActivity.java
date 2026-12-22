@@ -7,7 +7,7 @@ import android.view.View;
 import android.widget.*;
 
 /** First step of linking: choose where this phone's budget is synchronized. */
-public final class BackendChooserActivity extends Activity {
+public final class BackendChooserActivity extends PlusScreen {
     /** Language of our screens: English unless Polish is chosen in Plus settings (PlusLang). */
     static String tr(String en, String pl) { return PlusLang.tr(en, pl); }
     protected void onCreate(Bundle state) {
@@ -29,7 +29,7 @@ public final class BackendChooserActivity extends Activity {
             : tr("Choose where YNAB Plus should look for budgets.", "Wybierz, gdzie YNAB Plus ma szukać budżetów."));
         intro.setTextSize(17);
         layout.addView(intro);
-        TextView registration = new TextView(this); registration.setContentDescription("sync-registration-notice");
+        TextView registration = new TextView(this); PlusUi.id(registration, "sync-registration-notice");
         registration.setText(PlusEdition.TEST_ONLY
             ? tr("Connecting a budget can register this phone and upload device metadata before you edit a transaction. For this TEST, use a separate copy of the budget.", "Połączenie budżetu może zarejestrować ten telefon i wysłać metadane urządzenia, zanim zmienisz transakcję. W tym TEST użyj osobnej kopii budżetu.")
             : tr("Connecting a budget registers this phone in it (like the original app does with Dropbox).", "Połączenie budżetu rejestruje w nim ten telefon (tak jak oryginalna aplikacja przy Dropboxie)."));
@@ -42,7 +42,7 @@ public final class BackendChooserActivity extends Activity {
             layout.addView(label);
             folder = new EditText(this);
             folder.setSingleLine(true);
-            folder.setContentDescription("dropbox-folder");
+            PlusUi.id(folder, "dropbox-folder");
             folder.setText(current != null ? current : DropboxProfile.TEST_ROOT != null ? DropboxProfile.TEST_ROOT : "/");
             folder.setEnabled(!locked);
             layout.addView(folder);
@@ -64,7 +64,7 @@ public final class BackendChooserActivity extends Activity {
         if (locked) {
             Button change = PlusUi.style(new Button(this), false);
             change.setText(alternate ? tr("Change sync method…", "Zmień synchronizację…") : tr("Change Dropbox folder…", "Zmień folder Dropbox…"));
-            change.setContentDescription("chooser-switch-sync");
+            PlusUi.id(change, "chooser-switch-sync");
             change.setOnClickListener(v -> startActivity(alternate ? new Intent(this, SyncSwitchActivity.class) : SyncSwitchActivity.dropboxFolderIntent(this)));
             layout.addView(change);
         }
@@ -82,7 +82,7 @@ public final class BackendChooserActivity extends Activity {
 
     private void add(LinearLayout layout, final String kind, String text, boolean enabled, String desc, final boolean koofr) {
         Button button = PlusUi.style(new Button(this), false); button.setText(text); button.setEnabled(enabled);
-        button.setContentDescription(desc);
+        PlusUi.id(button, desc);
         button.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { pick(kind, koofr); } });
         layout.addView(button);
     }

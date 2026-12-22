@@ -15,7 +15,7 @@ import java.io.IOException;
  * keeps locally except Plus settings (cb-plus-*), releases granted folder permissions
  * and starts the app again. Equivalent to "Clear data" minus Plus settings.
  */
-public final class SyncResetActivity extends Activity {
+public final class SyncResetActivity extends PlusScreen {
     static final String[] KEEP_PREFS = {"cb-plus-accounts.xml", "cb-plus-reports.xml", "cb-plus-ui.xml",
         "cb-plus-budget-goals.xml", "cb-plus-transaction-filters.xml"};
     static final String PROCESS_SUFFIX = ":cbreset";

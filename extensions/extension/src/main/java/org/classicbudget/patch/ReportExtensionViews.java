@@ -14,7 +14,7 @@ final class ReportExtensionViews {
 
     void note(String text, String description) {
         TextView view = a.text(text, 13, ReportsActivity.MUTED);
-        view.setContentDescription(description);
+        PlusUi.id(view, description);
         view.setPadding(a.px(8), a.px(6), a.px(8), a.px(10));
         a.root.addView(view);
     }
@@ -28,6 +28,7 @@ final class ReportExtensionViews {
                 a.prefs.edit().putString("analysis.month", shift == 0 ? ReportData.thisMonth() : ReportData.shift(month, shift)).apply();
                 a.render();
             });
+            if (shift != 0) button.setContentDescription(shift < 0 ? ReportsActivity.tr("Previous month", "Poprzedni miesiąc") : ReportsActivity.tr("Next month", "Następny miesiąc"));
             controls.addView(button, new LinearLayout.LayoutParams(0, -2, shift == 0 ? 3 : 1));
         }
         a.root.addView(controls);
@@ -101,7 +102,7 @@ final class ReportExtensionViews {
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(a.px(12), a.px(10), a.px(12), a.px(10));
         box.setBackground(a.controlBackground(0xffeff5f7));
-        box.setContentDescription(description);
+        PlusUi.id(box, description);
         TextView heading = a.text(title, 15, ReportsActivity.ACCENT);
         heading.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
         box.addView(heading);

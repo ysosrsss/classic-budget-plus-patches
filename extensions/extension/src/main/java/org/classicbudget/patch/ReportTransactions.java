@@ -102,7 +102,7 @@ final class ReportTransactions {
         search.setSingleLine(true);
         search.setTextSize(14);
         search.setHint(tr("Search transactions", "Szukaj transakcji"));
-        search.setContentDescription("report-detail-search");
+        PlusUi.id(search, "report-detail-search");
         searchRow.addView(search, new LinearLayout.LayoutParams(0, a.px(44), 1));
         searchRow.addView(a.chip(tr("Reset", "Resetuj"), "report-detail-reset", v -> applyFilter(new TransactionFilter())));
         layout.addView(searchRow);
@@ -132,7 +132,7 @@ final class ReportTransactions {
         layout.addView(controls);
         if (filters != null) layout.addView(filters.controls());
         total = a.text("", 13, ReportsActivity.TEXT);
-        total.setContentDescription("report-detail-total");
+        PlusUi.id(total, "report-detail-total");
         layout.addView(total);
         if (filters != null) {
             selectionControls = new LinearLayout(a);
@@ -145,7 +145,7 @@ final class ReportTransactions {
             layout.addView(selectionControls);
         }
         ListView list = new ListView(a);
-        list.setContentDescription("report-detail-list");
+        PlusUi.id(list, "report-detail-list");
         list.setDivider(null);
         list.setAdapter(adapter);
         list.setOnItemClickListener((parent, view, position, id) -> {
@@ -332,7 +332,7 @@ final class ReportTransactions {
         EditText query = new EditText(a);
         query.setSingleLine(true);
         query.setHint(tr("Find a payee", "Znajdź płatnika"));
-        query.setContentDescription("report-detail-payee-search");
+        PlusUi.id(query, "report-detail-payee-search");
         layout.addView(query);
         final List<String> keys = new ArrayList<String>();
         final List<String> sorted = new ArrayList<String>(payees.keySet());
@@ -340,7 +340,7 @@ final class ReportTransactions {
         ArrayAdapter<String> choices = new ArrayAdapter<String>(a, android.R.layout.simple_list_item_single_choice);
         ListView list = new ListView(a);
         list.setChoiceMode(ListView.CHOICE_MODE_SINGLE);
-        list.setContentDescription("report-detail-payee-options");
+        PlusUi.id(list, "report-detail-payee-options");
         list.setAdapter(choices);
         int height = Math.min(a.px(320), Math.max(a.px(120), a.getResources().getDisplayMetrics().heightPixels - a.px(240)));
         layout.addView(list, new LinearLayout.LayoutParams(-1, height));
@@ -420,7 +420,7 @@ final class ReportTransactions {
             boolean checked = selecting && selected.containsKey(selectionKey(detail));
             String description = selecting ? checked ? "report-detail-selected:" : "report-detail-selectable:"
                 : open ? "report-detail-row-expanded:" : "report-detail-row:";
-            card.setContentDescription(description + detail.guid);
+            PlusUi.id(card, description + detail.guid);
             LinearLayout first = (LinearLayout) card.getChildAt(0);
             TextView payee = (TextView) first.getChildAt(0);
             payee.setTextColor(a.readable(ReportsActivity.TEXT));
@@ -431,10 +431,13 @@ final class ReportTransactions {
             TextView amount = (TextView) first.getChildAt(1);
             amount.setText(a.cash(detail.amount));
             amount.setTextColor(a.readable(detail.amount < 0 ? ReportsActivity.SPEND : detail.amount > 0 ? ReportsActivity.INCOME : ReportsActivity.MUTED));
-            amount.setContentDescription("report-detail-amount:" + (a.hide ? "hidden" : detail.amount));
+            PlusUi.id(amount, "report-detail-amount:" + (a.hide ? "hidden" : detail.amount));
             int muted = a.readable(ReportsActivity.MUTED);
             TextView disclosure = (TextView) first.getChildAt(2);
             disclosure.setTextColor(muted);
+            // Only a mark of an open row, or the state of a selected one, which has to be spoken.
+            disclosure.setImportantForAccessibility(selecting ? View.IMPORTANT_FOR_ACCESSIBILITY_YES : View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            disclosure.setContentDescription(!selecting ? null : checked ? tr("selected", "zaznaczone") : tr("not selected", "niezaznaczone"));
             disclosure.setText(selecting ? checked ? "☑" : "☐" : open ? "▴" : "▾");
             TextView context = (TextView) card.getChildAt(1);
             context.setTextColor(muted);
@@ -447,7 +450,7 @@ final class ReportTransactions {
             Button edit = (Button) card.getChildAt(3);
             boolean canEdit = filters != null && !selecting && open && detail.id > 0;
             edit.setVisibility(canEdit ? View.VISIBLE : View.GONE);
-            edit.setContentDescription("report-detail-edit:" + detail.guid);
+            PlusUi.id(edit, "report-detail-edit:" + detail.guid);
             // A split part opens its whole split transaction, as in the original register.
             final long target = detail.parentId > 0 ? detail.parentId : detail.id;
             edit.setOnClickListener(canEdit ? v -> a.editTransaction(ReportTransactions.this, target) : null);

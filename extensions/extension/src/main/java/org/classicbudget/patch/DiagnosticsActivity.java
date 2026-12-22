@@ -20,7 +20,7 @@ import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.regex.Pattern;
 
-public final class DiagnosticsActivity extends Activity {
+public final class DiagnosticsActivity extends PlusScreen {
     private static final int SAVE_REPORT = 1;
     private static final int SAVE_FULL_LOG = 2;
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -47,13 +47,13 @@ public final class DiagnosticsActivity extends Activity {
         page.addView(card, PlusUi.cardParams(this));
         card.addView(help);
         dropboxTls = new TextView(this);
-        dropboxTls.setContentDescription("diagnostics-dropbox-tls");
+        PlusUi.id(dropboxTls, "diagnostics-dropbox-tls");
         card.addView(dropboxTls);
         status = new TextView(this);
         status.setPadding(0, PlusUi.dp(this, 6), 0, 0);
         card.addView(status);
         recording = PlusUi.button(this, "", true, () -> { });
-        recording.setContentDescription("diagnostics-recording");
+        PlusUi.id(recording, "diagnostics-recording");
         recording.setOnClickListener(view -> {
             if (PlusDiagnostics.active(this)) PlusDiagnostics.stop(this);
             else PlusDiagnostics.begin(this);
@@ -62,7 +62,7 @@ public final class DiagnosticsActivity extends Activity {
         page.addView(recording, PlusUi.buttonParams(this));
         export = PlusUi.button(this, "", false, () -> { });
         export.setText(tr("Export short recording…", "Eksportuj krótkie nagranie…"));
-        export.setContentDescription("diagnostics-export");
+        PlusUi.id(export, "diagnostics-export");
         export.setOnClickListener(view -> destination(SAVE_REPORT, "YNAB-Plus-diagnostics.txt"));
         page.addView(export, PlusUi.buttonParams(this));
         TextView fullHelp = new TextView(this);
@@ -74,7 +74,7 @@ public final class DiagnosticsActivity extends Activity {
         page.addView(fullHelp);
         Button full = PlusUi.button(this, "", false, () -> { });
         full.setText(tr("Export full app log…", "Eksportuj pełny log aplikacji…"));
-        full.setContentDescription("diagnostics-full-export");
+        PlusUi.id(full, "diagnostics-full-export");
         full.setOnClickListener(view -> destination(SAVE_FULL_LOG, "YNAB-Plus-full-log.txt"));
         page.addView(full, PlusUi.buttonParams(this));
         ScrollView scroll = new ScrollView(this);
