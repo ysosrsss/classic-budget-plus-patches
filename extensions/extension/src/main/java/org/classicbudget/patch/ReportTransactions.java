@@ -107,6 +107,7 @@ final class ReportTransactions {
         searchRow.addView(a.chip(tr("Reset", "Resetuj"), "report-detail-reset", v -> applyFilter(new TransactionFilter())));
         layout.addView(searchRow);
         LinearLayout controls = new LinearLayout(a);
+        controls.setBaselineAligned(false);
         sortButton = a.chip("", "report-detail-sort", v -> new PlusTheme.Alert(a)
             .setTitle(tr("Sort by", "Sortowanie"))
             .setSingleChoiceItems(sortNames(), order, (dialog, which) -> {
@@ -127,6 +128,8 @@ final class ReportTransactions {
             button.setTextSize(11);
             button.setMaxLines(2);
             button.setEllipsize(TextUtils.TruncateAt.END);
+            // Narrow sides: "Wychodzące" stays in one line with larger text.
+            button.setPadding(a.px(2), a.px(5), a.px(2), a.px(5));
             controls.addView(button, new LinearLayout.LayoutParams(0, -2, 1));
         }
         layout.addView(controls);
@@ -441,7 +444,7 @@ final class ReportTransactions {
             disclosure.setText(selecting ? checked ? "☑" : "☐" : open ? "▴" : "▾");
             TextView context = (TextView) card.getChildAt(1);
             context.setTextColor(muted);
-            context.setText((open ? detail.date : detail.date.substring(0, Math.min(10, detail.date.length()))) + " · " + detail.account);
+            context.setText(PlusUi.day(detail.date) + " · " + detail.account);
             TextView memo = (TextView) card.getChildAt(2);
             memo.setTextColor(muted);
             memo.setMaxLines(open ? Integer.MAX_VALUE : 2);

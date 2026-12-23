@@ -43,7 +43,7 @@ final class ReportExtensionViews {
             spent += row.spent;
             balance += row.balance;
         }
-        card(ReportsActivity.tr("All categories", "Wszystkie kategorie"), budgetLine(budgeted, spent, balance), "analysis-total", null);
+        card(ReportsActivity.tr("All categories", "Wszystkie kategorie"), overspent(budgetLine(budgeted, spent, balance), balance), "analysis-total", null);
         String group = null;
         for (ReportExtensions.BudgetRow row : rows) {
             if (row.budgeted == 0 && row.spent == 0 && row.balance == 0 && row.prior == 0) continue;
@@ -51,9 +51,18 @@ final class ReportExtensionViews {
                 note(row.group, "analysis-group");
                 group = row.group;
             }
-            card(row.name, budgetLine(row.budgeted, row.spent, row.balance)
-                + "\n" + ReportsActivity.tr("Carried in: ", "Przeniesiono: ") + a.cash(row.prior), "analysis-category:" + row.id, null);
+            card(row.name, overspent(budgetLine(row.budgeted, row.spent, row.balance)
+                + "\n" + ReportsActivity.tr("Carried in: ", "Przeniesiono: ") + a.cash(row.prior), row.balance), "analysis-category:" + row.id, null);
         }
+    }
+
+    /** An overspent category stands out: its "Remaining" line is red. */
+    CharSequence overspent(String body, long balance) {
+        if (balance >= 0) return body;
+        int from = body.indexOf('\n') + 1, to = body.indexOf('\n', from);
+        android.text.SpannableString text = new android.text.SpannableString(body);
+        text.setSpan(new android.text.style.ForegroundColorSpan(a.readable(ReportsActivity.SPEND)), from, to < 0 ? body.length() : to, 0);
+        return text;
     }
 
     String budgetLine(long budgeted, long spent, long balance) {
@@ -76,9 +85,12 @@ final class ReportExtensionViews {
             current += row.current;
             old += row.previous;
         }
-        card(ReportsActivity.tr("Total spending", "Wydatki razem"), comparisonLine(current, old), "comparison-total", null);
+        final boolean nothingBefore = !rows.isEmpty() && noPrevious(rows);
+        if (nothingBefore) note(ReportsActivity.tr("No spending in the previous period, so there is nothing to compare with.",
+            "W poprzednim okresie nie było wydatków, więc nie ma z czym porównać."), "comparison-no-previous");
+        card(ReportsActivity.tr("Total spending", "Wydatki razem"), nothingBefore ? a.cash(current) : comparisonLine(current, old), "comparison-total", null);
         for (ReportExtensions.ComparisonRow row : rows) {
-            card(row.name, comparisonLine(row.current, row.previous), "comparison-category:" + row.category, () -> {
+            card(row.name, nothingBefore ? a.cash(row.current) : comparisonLine(row.current, row.previous), "comparison-category:" + row.category, () -> {
                 String[] periods = {ReportsActivity.tr("Selected period", "Wybrany okres"), ReportsActivity.tr("Previous period", "Poprzedni okres")};
                 ReportChoiceDialog.show(a, row.name, periods, -1, index -> {
                     ReportTable.Row scope = ReportTable.row(row.key, row.name, "expense", 1);
@@ -90,6 +102,11 @@ final class ReportExtensionViews {
         if (rows.isEmpty()) note(ReportsActivity.tr("No spending in either period.", "Brak wydatków w obu okresach."), "comparison-empty");
     }
 
+    static boolean noPrevious(List<ReportExtensions.ComparisonRow> rows) {
+        for (ReportExtensions.ComparisonRow row : rows) if (row.previous != 0) return false;
+        return true;
+    }
+
     String comparisonLine(long current, long previous) {
         String percent = a.hide ? "•••" : previous <= 0 ? "—" : String.format(Locale.getDefault(), "%+.1f%%", 100.0 * (current - previous) / previous);
         return ReportsActivity.tr("Selected ", "Wybrany ") + a.cash(current)
@@ -97,7 +114,7 @@ final class ReportExtensionViews {
             + ReportsActivity.tr("\nChange ", "\nZmiana ") + a.cash(current - previous) + " (" + percent + ")";
     }
 
-    void card(String title, String body, String description, Runnable click) {
+    void card(String title, CharSequence body, String description, Runnable click) {
         LinearLayout box = new LinearLayout(a);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(a.px(12), a.px(10), a.px(12), a.px(10));
@@ -106,7 +123,9 @@ final class ReportExtensionViews {
         TextView heading = a.text(title, 15, ReportsActivity.ACCENT);
         heading.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
         box.addView(heading);
-        box.addView(a.text(body, 14, ReportsActivity.TEXT));
+        TextView lines = a.text("", 14, ReportsActivity.TEXT);
+        lines.setText(body);
+        box.addView(lines);
         LinearLayout.LayoutParams layout = new LinearLayout.LayoutParams(-1, -2);
         layout.bottomMargin = a.px(6);
         a.root.addView(box, layout);

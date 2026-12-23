@@ -609,6 +609,44 @@ public final class BankImportCore {
         d.schedules.addAll(other);
     }
 
+    /** Words that say nothing about who was paid. */
+    private static final Set<String> COMMON_WORDS = new HashSet<>(java.util.Arrays.asList(
+        "spolka", "akcyjna", "polska", "polski", "zoo", "bank", "przelew", "sklep", "firma", "uslugi", "oddzial", "the", "ltd", "inc", "transfer", "payment"));
+
+    /**
+     * Whether a new bank line can be the payment of a nearby schedule, so that it needs the user's choice. The same
+     * amount always can. A purchase (card, BLIK) with another amount is not a standing order. Any other line can when
+     * the amount is within a quarter of the scheduled one (a bill that changes), when the payees are related, or when
+     * one of them is unknown. {@code payee} is the name the entry would get (after the user's payee rules).
+     */
+    static boolean mayBeSchedule(Decision d, Scheduled s, String payee) {
+        if (s.amount == d.amount) return true;
+        if (d.row.purchase) return false;
+        if (Math.abs(s.amount - d.amount) <= Math.abs(s.amount) / 4) return true;
+        String bank = d.row.genericPayee ? "" : d.row.payee;
+        boolean ruled = specificPayee(payee) && !samePayee(payee, d.row.payee);
+        if (!specificPayee(s.payee) || !specificPayee(bank) && !ruled) return true;
+        return relatedPayee(bank, s.payee) || ruled && relatedPayee(payee, s.payee);
+    }
+
+    /** The same name or a common word: "ORANGE POLSKA S.A." and "Orange". */
+    static boolean relatedPayee(String first, String second) {
+        if (!specificPayee(first) || !specificPayee(second)) return false;
+        if (samePayee(first, second)) return true;
+        for (String a : words(first)) for (String b : words(second)) {
+            if (a.equals(b) || Math.min(a.length(), b.length()) >= 4 && (a.startsWith(b) || b.startsWith(a))) return true;
+        }
+        return false;
+    }
+
+    private static List<String> words(String name) {
+        List<String> out = new ArrayList<>();
+        for (String word : PayeeRules.normalize(name).split("[^\\p{L}\\p{N}]+")) {
+            if (word.length() >= 3 && !COMMON_WORDS.contains(word) && !word.matches("\\d+")) out.add(word);
+        }
+        return out;
+    }
+
     /**
      * Schedules a bank notification may be: the same signed amount on the same account, due at most ALERT_EARLY_DAYS
      * after or ALERT_LATE_DAYS before the notification, and not entered yet (readSchedules already skips entered

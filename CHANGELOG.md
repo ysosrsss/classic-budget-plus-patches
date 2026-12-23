@@ -4,6 +4,25 @@ For the full feature list and the menu paths, see the [user guide](docs/USER_GUI
 
 Releases before v1.0.0 are in the [early history](docs/EARLY_HISTORY.md).
 
+## [1.0.8-dev.4](https://github.com/ysosrsss/classic-budget-plus-patches/releases/tag/v1.0.8-dev.4) (2026-12-23)
+
+A pre-release that makes **Budgeting** easier to read, lets you undo an operation on a whole month, and asks fewer needless questions in the bank review.
+
+### Features
+
+- **Undo in Budgeting**: after **Quick budget**, **Zero month** or **Available → 0**, a bar above the table offers **Undo** until you leave the screen. Amounts you changed later stay as they are.
+- **Longer category names in Budgeting**: the amount columns take only the width they need, and a long name continues in a second, smaller line. The rows are as high as before.
+- **Clearer bulk operations**: the window names the operation, shows the amounts before and after, and lists the categories to leave out by group.
+- **Fewer questions about scheduled transactions**: in the bank review, a transfer near the day of a schedule used to wait under **To decide** even with another payee and another amount. Now it waits only when the amount is the same or close, the payee looks the same, or the payee is unknown. A schedule can still be chosen under **Save as**.
+- **Reports start higher on the screen**, and the chosen view and period are filled in, so they stand out.
+
+### Bug Fixes
+
+- **Checkboxes in dark mode**: an empty checkbox on Plus screens was almost invisible. It now has a clear outline.
+- **Month in the title**: some languages showed the wrong form of the month, for example “grudnia 2026” in Polish instead of “grudzień 2026”.
+- **Dates and amounts**: transaction lists in reports show dates like the other screens, and the choices in the bank review show amounts with the currency.
+- **Polish messages** for schedules that could not be saved, and shorter texts under **Devices** and the schedule list.
+
 ## [1.0.8-dev.3](https://github.com/ysosrsss/classic-budget-plus-patches/releases/tag/v1.0.8-dev.3) (2026-12-22)
 
 A pre-release that makes **To review**, the bank review and **Plus settings** simpler, and stops one shop from becoming two payees.

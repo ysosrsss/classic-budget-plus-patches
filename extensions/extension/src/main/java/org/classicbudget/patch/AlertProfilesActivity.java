@@ -100,7 +100,7 @@ public final class AlertProfilesActivity extends PlusScreen {
                     AlertProfile profile = profile(pkg);
                     boolean on = enabled(pkg);
                     String status = statusText(profile).replaceFirst("^Status: ", "");
-                    PlusUi.row(mine, profile.name, profile.rules.length() + tr(" rules · ", " reguł · ") + status,
+                    PlusUi.row(mine, profile.name, PlusLang.count(profile.rules.length(), "rule", "rules", "reguła", "reguły", "reguł") + " · " + status,
                         on ? tr("On","Włączony") : tr("Off","Wyłączony"), on ? PlusUi.PILL_OK : PlusUi.PILL_OFF,
                         profile.name + " · " + (on ? tr("On","Włączony") : tr("Off","Wyłączony")), () -> details(pkg));
                 } catch (JSONException e) { problem(e); }

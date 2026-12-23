@@ -193,7 +193,8 @@ public final class ReportsActivity extends Activity {
         return out;
     }
 
-    String count(Set<String> excluded, int total) { int n = total - excluded.size(); return n == total ? tr("All", "Wszystkie") : n + "/" + total; }
+    String count(Set<String> excluded, int total) { return count(excluded, total, tr("All", "Wszystkie")); }
+    String count(Set<String> excluded, int total, String all) { int n = total - excluded.size(); return n == total ? all : n + "/" + total; }
 
     int activeFilters() {
         int count = 0;
@@ -249,7 +250,7 @@ public final class ReportsActivity extends Activity {
                 "filter-who", v -> chooseWho()));
         }
         if (hasSpendingFilters()) {
-            row.add(chip(tr("Payees: ", "Płatnicy: ") + count(visibleExclusions(prefs.getStringSet(key("xpay"), Collections.<String>emptySet()), payees), payees.size()),
+            row.add(chip(tr("Payees: ", "Płatnicy: ") + count(visibleExclusions(prefs.getStringSet(key("xpay"), Collections.<String>emptySet()), payees), payees.size(), tr("All", "Wszyscy")),
                 "filter-payees", v -> choosePayees()));
         }
         grid(row);
@@ -308,6 +309,7 @@ public final class ReportsActivity extends Activity {
                 selected = button;
                 button.setTypeface(null, android.graphics.Typeface.BOLD);
                 button.setSelected(true);
+                button.setTextColor(readable(ACCENT));
             } else button.setTextColor(readable(MUTED));
             tabs.addView(button, new LinearLayout.LayoutParams(-2, px(48)));
         }
@@ -673,14 +675,14 @@ public final class ReportsActivity extends Activity {
             screenFrame.addView(schedulePanel, new LinearLayout.LayoutParams(-1, 0, 1));
             return;
         }
-        root.addView(text(data.budgetName(), 12, MUTED));
         if (report.equals("analysis")) {
+            root.addView(text(data.budgetName(), 12, MUTED));
             new ReportExtensionViews(this).budget();
             return;
         }
         reportControls();
         ReportData.Filter f = filter();
-        TextView range = text(tr("Showing ", "Zakres: ") + label(f.first) + (f.first.equals(f.last) ? "" : " – " + label(f.last)), 13, MUTED); PlusUi.id(range, "report-range"); if (!report.equals("upcoming")) root.addView(range);
+        TextView range = text(data.budgetName() + " · " + label(f.first) + (f.first.equals(f.last) ? "" : " – " + label(f.last)), 13, MUTED); PlusUi.id(range, "report-range"); root.addView(range);
         if (report.equals("category")) category(f);
         else if (report.equals("trends")) trends(f);
         else if (report.equals("payee")) payee(f);
@@ -688,14 +690,13 @@ public final class ReportsActivity extends Activity {
         else if (report.equals("person")) person(f);
         else if (report.equals("comparison")) new ReportExtensionViews(this).comparison(f);
         else netWorth(f);
-        root.addView(text(tr("\nSpending uses budget-account transactions, net of refunds. Transfers to off-budget accounts count as spending.",
+        if (!report.equals("networth")) root.addView(text(tr("\nSpending uses budget-account transactions, net of refunds. Transfers to off-budget accounts count as spending.",
             "\nWydatki obejmują transakcje na kontach budżetowych po odjęciu zwrotów, w tym przelewy na konta poza budżetem."), 12, MUTED));
     }
 
     void category(ReportData.Filter f) {
         List<ReportData.Group> groups = data.byCategory(f);
         if (groups.isEmpty()) { root.addView(text(tr("No spending in this range.", "Brak wydatków w tym zakresie."), 14, MUTED)); return; }
-        root.addView(text(tr("Tap a group to see its categories", "Dotknij grupy, aby zobaczyć kategorie"), 12, MUTED));
         new DesktopReports(this).ranking(f,groups,true);
     }
 
@@ -877,7 +878,7 @@ public final class ReportsActivity extends Activity {
         }
     }
 
-    String whoLabel(String w) { return "me".equals(w) ? tr("My devices", "Moje urządzenia") : "others".equals(w) ? tr("Other devices", "Inne urządzenia") : tr("All", "Wszyscy"); }
+    String whoLabel(String w) { return "me".equals(w) ? tr("My devices", "Moje urządzenia") : "others".equals(w) ? tr("Other devices", "Inne urządzenia") : tr("All", "Wszystkie"); }
 
     void chooseWho() {
         final String[] values = {"all", "me", "others"}; String[] labels = new String[3]; int checked = 0;
@@ -1041,10 +1042,12 @@ public final class ReportsActivity extends Activity {
         android.graphics.drawable.StateListDrawable background = new android.graphics.drawable.StateListDrawable();
         boolean night = PlusTheme.isNight(this);
         background.addState(new int[]{android.R.attr.state_pressed}, controlBackground(night ? 0xff213d47 : 0xffdae7ed));
+        // One of two choices (table or chart, next or last days): the chosen one is filled.
+        background.addState(new int[]{android.R.attr.state_selected}, controlBackground(night ? 0xff2f6b7d : ACCENT));
         background.addState(new int[]{}, controlBackground(night ? PlusTheme.darkSurface(this) : 0xffeff5f7));
         button.setBackground(background);
-        button.setTextColor(new android.content.res.ColorStateList(new int[][]{new int[]{-android.R.attr.state_enabled}, new int[]{}},
-            new int[]{readable(MUTED), readable(ACCENT)}));
+        button.setTextColor(new android.content.res.ColorStateList(new int[][]{new int[]{-android.R.attr.state_enabled}, new int[]{android.R.attr.state_selected}, new int[]{}},
+            new int[]{readable(MUTED), Color.WHITE, readable(ACCENT)}));
         PlusUi.id(button, desc);
         button.setOnClickListener(listener);
         return button;

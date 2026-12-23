@@ -361,20 +361,22 @@ public final class BudgetActivity extends PlusScreen {
         actionScroll.setHorizontalScrollBarEnabled(false);
         actionScroll.addView(actions);
         root.addView(actionScroll);
+        if (undoHere()) root.addView(undoBar());
 
         String warning = rows.isEmpty() ? null : store.blocked(month, rows.get(0));
         if (warning != null && !BudgetNotes.monthKnown(this, store.dataFolder, month)) root.addView(label(warning, 13, SPEND, false));
 
-        LinearLayout header = line(tr("Category", "Kategoria"), tr("Budgeted", "Budżet"), tr("Activity", "Wydatki"), tr("Available", "Dostępne"), true);
-        for (int i = 0; i < header.getChildCount(); i++) ((TextView) header.getChildAt(i)).setTextColor(MUTED);
-        header.setMinimumHeight(px(32));
-        root.addView(header);
         java.util.Map<String, long[]> groups = new java.util.LinkedHashMap<String, long[]>();
         for (BudgetStore.Row r : rows) {
             long[] sum = groups.get(r.group);
             if (sum == null) groups.put(r.group, sum = new long[3]);
             sum[0] += r.budgeted; sum[1] += r.activity; sum[2] += r.balance;
         }
+        measureColumns(groups);
+        LinearLayout header = line(tr("Category", "Kategoria"), tr("Budgeted", "Budżet"), tr("Activity", "Wydatki"), tr("Available", "Dostępne"), true);
+        for (int i = 0; i < header.getChildCount(); i++) ((TextView) header.getChildAt(i)).setTextColor(MUTED);
+        header.setMinimumHeight(px(32));
+        root.addView(header);
         long budgeted = 0, activity = 0, available = 0; String group = null;
         for (final BudgetStore.Row r : rows) {
             if (!r.group.equals(group)) {
@@ -440,14 +442,70 @@ public final class BudgetActivity extends PlusScreen {
         t.setPadding(px(8), px(10), px(6), px(10));
     }
 
+    /** Width of the name and of the three amount columns in this month; null = fixed shares (very wide amounts). */
+    private int[] columns;
+
+    private float textWidth(String text, int sp, boolean bold) {
+        TextView t = label(text, sp, TEXT, bold);
+        return t.getPaint().measureText(text);
+    }
+
+    /** Amounts take only the width of the longest one; the rest belongs to the names, which used to end after a dozen letters. */
+    private void measureColumns(java.util.Map<String, long[]> groups) {
+        String[] titles = {tr("Budgeted", "Budżet"), tr("Activity", "Wydatki"), tr("Available", "Dostępne")};
+        // Paddings of the cells in line() and pill().
+        int[] padding = {px(14), px(8), px(14)};
+        float[] widest = new float[3];
+        long[] total = new long[3];
+        float name = 0;
+        for (int i = 0; i < 3; i++) widest[i] = textWidth(titles[i], 13, true) + padding[i];
+        for (java.util.Map.Entry<String, long[]> group : groups.entrySet()) {
+            name = Math.max(name, textWidth(group.getKey(), 14, true));
+            for (int i = 0; i < 3; i++) {
+                total[i] += group.getValue()[i];
+                widest[i] = Math.max(widest[i], textWidth(shown(group.getValue()[i]), 13, true) + padding[i]);
+            }
+        }
+        for (int i = 0; i < 3; i++) widest[i] = Math.max(widest[i], textWidth(shown(total[i]), 13, true) + padding[i]);
+        for (BudgetStore.Row r : rows) {
+            name = Math.max(name, textWidth(r.name, 14, false));
+            widest[0] = Math.max(widest[0], textWidth(shown(r.budgeted), 13, false) + padding[0]);
+            widest[1] = Math.max(widest[1], textWidth(shown(r.activity), 13, false) + padding[1]);
+            widest[2] = Math.max(widest[2], r.balance < 0
+                ? textWidth(shown(r.balance) + (r.confined ? " →" : ""), 13, false) + px(18)
+                : textWidth(shown(r.balance), 13, false) + padding[2]);
+        }
+        columns = new int[4];
+        int all = px(getResources().getConfiguration().screenWidthDp - 32), left = all;
+        for (int i = 0; i < 3; i++) left -= columns[i + 1] = Math.max(px(48), (int) Math.ceil(widest[i]) + 1);
+        // Room that no name needs goes back to the amounts (short names, tablet, landscape).
+        int spare = left - (int) Math.ceil(name) - px(13);
+        if (spare > 0) for (int i = 1; i < 4; i++) { columns[i] += spare / 3; left -= spare / 3; }
+        columns[0] = left;
+        if (left < all * 3 / 10) columns = null;
+    }
+
+    /** The whole name in one line, else in two smaller ones: the row stays as high as its amount cell. */
+    private void fitName(TextView n, String name, int width) {
+        n.setPadding(n.getPaddingLeft(), px(2), px(4), px(2));
+        n.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        int room = width - n.getPaddingLeft() - n.getPaddingRight();
+        if (n.getPaint().measureText(name) <= room) { n.setSingleLine(true); return; }
+        n.setMaxLines(2);
+        n.setIncludeFontPadding(false);
+        for (int size = 13; size >= 12; size--) {
+            n.setTextSize(size);
+            if (new android.text.StaticLayout(name, n.getPaint(), Math.max(1, room), android.text.Layout.Alignment.ALIGN_NORMAL, 1, 0, false).getLineCount() <= 2) return;
+        }
+    }
+
     LinearLayout line(String name, String budgeted, String activity, String balance, boolean bold) {
         LinearLayout l = new LinearLayout(this);
         l.setGravity(Gravity.CENTER_VERTICAL);
         l.setMinimumHeight(px(44));
         TextView n = label(name, 14, TEXT, bold);
-        n.setSingleLine(true);
-        n.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        n.setPadding(px(bold ? 4 : 8), px(4), px(4), px(4));
+        n.setPadding(px(bold ? 4 : 8), 0, 0, 0);
+        fitName(n, name, columns != null ? columns[0] : px(getResources().getConfiguration().screenWidthDp - 32) * 4 / 13);
         TextView b = label(budgeted, 14, TEXT, bold);
         b.setGravity(Gravity.END);
         if (!bold) b.setBackground(new android.graphics.drawable.InsetDrawable(shape(CELL_BG, 0, 6), 0, px(4), 0, px(4)));
@@ -458,12 +516,17 @@ public final class BudgetActivity extends PlusScreen {
         TextView v = label(balance, 14, TEXT, bold);
         v.setGravity(Gravity.END);
         for (TextView t : new TextView[]{b, a, v}) { t.setTextSize(13); t.setSingleLine(true); }
-        a.setPadding(px(4), px(4), 0, px(4));
-        v.setPadding(px(4), px(4), px(4), px(4));
-        l.addView(n, new LinearLayout.LayoutParams(0, -2, 4));
-        l.addView(b, new LinearLayout.LayoutParams(0, -2, 3));
-        l.addView(a, new LinearLayout.LayoutParams(0, -2, 3));
-        l.addView(v, new LinearLayout.LayoutParams(0, -2, 3));
+        a.setPadding(px(8), px(4), 0, px(4));
+        v.setPadding(px(10), px(4), px(4), px(4));
+        if (columns == null) {
+            l.addView(n, new LinearLayout.LayoutParams(0, -2, 4));
+            for (TextView t : new TextView[]{b, a, v}) l.addView(t, new LinearLayout.LayoutParams(0, -2, 3));
+        } else {
+            l.addView(n, new LinearLayout.LayoutParams(0, -2, 1));
+            l.addView(b, new LinearLayout.LayoutParams(columns[1], -2));
+            l.addView(a, new LinearLayout.LayoutParams(columns[2], -2));
+            l.addView(v, new LinearLayout.LayoutParams(columns[3], -2));
+        }
         return l;
     }
 
@@ -496,14 +559,25 @@ public final class BudgetActivity extends PlusScreen {
             .setNegativeButton(tr("Cancel", "Anuluj"), null).show();
     }
 
+    static String operation(int mode) {
+        switch (mode) {
+            case BudgetStore.ZERO: return tr("Zero month", "Wyzeruj");
+            case BudgetStore.BALANCE_ZERO: return tr("Available → 0", "Dostępne → 0");
+            case BudgetStore.BUDGETED_LAST_MONTH: return tr("Budgeted last month", "Budżet z poprzedniego miesiąca");
+            case BudgetStore.SPENT_LAST_MONTH: return tr("Spent last month", "Wydatki z poprzedniego miesiąca");
+            case BudgetStore.AVERAGE_BUDGETED: return tr("Average budgeted (3 months)", "Średni budżet (3 miesiące)");
+            case BudgetStore.AVERAGE_SPENT: return tr("Average spent (up to 3 months)", "Średnie wydatki (do 3 miesięcy)");
+            case BudgetStore.AVERAGE_SPENT_YEAR: return tr("Average spent (up to 12 months)", "Średnie wydatki (do 12 miesięcy)");
+            case BudgetStore.SCHEDULED_OUTFLOWS: return tr("Scheduled outflows this month", "Zaplanowane wypływy w tym miesiącu");
+            default: return tr("Balance to zero for empty cells", "Saldo do zera w pustych komórkach");
+        }
+    }
+
     void quick() {
-        String[] names = {tr("Budgeted last month", "Budżet z poprzedniego miesiąca"), tr("Spent last month", "Wydatki z poprzedniego miesiąca"),
-            tr("Average budgeted (3 months)", "Średni budżet (3 miesiące)"), tr("Average spent (up to 3 months)", "Średnie wydatki (do 3 miesięcy)"),
-            tr("Average spent (up to 12 months)", "Średnie wydatki (do 12 miesięcy)"),
-            tr("Scheduled outflows this month", "Zaplanowane wypływy w tym miesiącu"),
-            tr("Balance to zero for empty cells", "Saldo do zera w pustych komórkach")};
         int[] modes = {BudgetStore.BUDGETED_LAST_MONTH, BudgetStore.SPENT_LAST_MONTH, BudgetStore.AVERAGE_BUDGETED,
             BudgetStore.AVERAGE_SPENT, BudgetStore.AVERAGE_SPENT_YEAR, BudgetStore.SCHEDULED_OUTFLOWS, BudgetStore.EMPTY_BALANCE_ZERO};
+        String[] names = new String[modes.length];
+        for (int i = 0; i < modes.length; i++) names[i] = operation(modes[i]);
         new PlusTheme.Alert(this).setTitle(tr("Fill empty budget cells", "Uzupełnij puste kwoty budżetu"))
             .setItems(names, (d, which) -> confirm(modes[which])).show();
     }
@@ -521,23 +595,58 @@ public final class BudgetActivity extends PlusScreen {
 
     void chooseExceptions(final int mode) {
         final Set<String> excluded = excluded(mode);
-        String[] labels = new String[rows.size()];
-        boolean[] checked = new boolean[rows.size()];
-        for (int i = 0; i < rows.size(); i++) {
-            BudgetStore.Row row = rows.get(i);
-            labels[i] = row.group + " · " + row.name;
-            checked[i] = excluded.contains(row.categoryGuid);
+        // A String is the heading of a group, a Row one category.
+        final List<Object> items = new ArrayList<Object>();
+        String group = null;
+        for (BudgetStore.Row row : rows) {
+            if (!row.group.equals(group)) items.add(group = row.group);
+            items.add(row);
         }
-        String title = mode == BudgetStore.BALANCE_ZERO
-            ? tr("Keep these category balances", "Pozostaw salda tych kategorii")
-            : mode == BudgetStore.ZERO ? tr("Keep these categories when zeroing", "Pomijaj te kategorie przy zerowaniu")
-            : tr("Skip these categories in Quick budget", "Pomijaj te kategorie w Szybkim budżecie");
-        new PlusTheme.Alert(this).setTitle(title)
-            .setMultiChoiceItems(labels, checked, (dialog, which, selected) -> {
-                String guid = rows.get(which).categoryGuid;
-                if (selected) excluded.add(guid);
-                else excluded.remove(guid);
-            })
+        AlertDialog.Builder builder = new PlusTheme.Alert(this);
+        final android.content.Context themed = builder.getContext();
+        android.widget.ListView list = new android.widget.ListView(themed);
+        list.setDivider(null);
+        String action = mode == BudgetStore.ZERO || mode == BudgetStore.BALANCE_ZERO ? operation(mode) : tr("Quick budget", "Szybki budżet");
+        TextView hint = label(tr("“" + action + "” leaves the checked categories as they are. This phone remembers the choice.",
+            "„" + action + "” nie zmieni zaznaczonych kategorii. Ten telefon zapamięta wybór."), 14, MUTED, false);
+        hint.setPadding(px(24), px(8), px(24), px(8));
+        list.addHeaderView(hint, null, false);
+        final android.widget.BaseAdapter adapter = new android.widget.BaseAdapter() {
+            public int getCount() { return items.size(); }
+            public Object getItem(int i) { return items.get(i); }
+            public long getItemId(int i) { return i; }
+            @Override public int getViewTypeCount() { return 2; }
+            @Override public int getItemViewType(int i) { return items.get(i) instanceof String ? 0 : 1; }
+            @Override public boolean areAllItemsEnabled() { return false; }
+            @Override public boolean isEnabled(int i) { return items.get(i) instanceof BudgetStore.Row; }
+            public View getView(int i, View old, android.view.ViewGroup parent) {
+                if (items.get(i) instanceof String) {
+                    TextView heading = old != null ? (TextView) old : label("", 13, MUTED, true);
+                    heading.setPadding(px(24), px(12), px(24), px(2));
+                    heading.setText((String) items.get(i));
+                    return heading;
+                }
+                BudgetStore.Row row = (BudgetStore.Row) items.get(i);
+                android.widget.CheckedTextView line = (android.widget.CheckedTextView) (old != null ? old
+                    : getLayoutInflater().cloneInContext(themed).inflate(android.R.layout.select_dialog_multichoice, parent, false));
+                line.setTextSize(16);
+                line.setPadding(px(24), 0, px(20), 0);
+                line.setMinimumHeight(px(48));
+                line.setText(row.name);
+                line.setChecked(excluded.contains(row.categoryGuid));
+                PlusUi.id(line, "budget-skip:" + row.categoryGuid);
+                return line;
+            }
+        };
+        list.setAdapter(adapter);
+        list.setOnItemClickListener((parent, view, position, id) -> {
+            Object item = parent.getItemAtPosition(position);
+            if (!(item instanceof BudgetStore.Row)) return;
+            String guid = ((BudgetStore.Row) item).categoryGuid;
+            if (!excluded.remove(guid)) excluded.add(guid);
+            adapter.notifyDataSetChanged();
+        });
+        builder.setTitle(tr("Skipped categories", "Pomijane kategorie")).setView(list)
             .setPositiveButton(tr("Remember", "Zapamiętaj"), (dialog, which) -> {
                 // Local preference only: do not add phone-specific choices to the synchronized budget.
                 getSharedPreferences("cb-budget-choices", MODE_PRIVATE).edit().putStringSet(exclusionKey(mode), excluded).apply();
@@ -552,49 +661,126 @@ public final class BudgetActivity extends PlusScreen {
         int count = 0;
         int kept = 0;
         // Include hidden categories in the total, although bulk edits affect visible categories only.
-        long total = BudgetMath.compute(store.db, month).budgeted;
+        BudgetMath.Result now = BudgetMath.compute(store.db, month);
+        long difference = 0;
         for (BudgetStore.Row row : rows) {
             if (excluded.contains(row.categoryGuid)) kept++;
         }
         for (BudgetStore.Change change : changes) {
             if (change.amount != change.row.budgeted) count++;
-            total += change.amount - change.row.budgeted;
+            difference += change.amount - change.row.budgeted;
         }
-        String text = monthLabel(month) + "\n" + tr("Change ", "Zmienić ") + count
-            + tr(" categories. New budget total: ", " kategorii. Nowa suma budżetu: ") + cash(total);
-        if (mode == BudgetStore.BALANCE_ZERO) {
-            text += "\n" + tr("Categories kept: ", "Pomijane kategorie: ") + kept
-                + "\n" + tr("Adjusts Budgeted up or down so Available becomes zero, including carried balances and net refunds. Negative budgeted amounts are possible.",
-                    "Podnosi lub obniża Budżet, aby Dostępne wyniosło zero, uwzględniając przeniesione salda i zwroty netto. Może ustawić ujemne kwoty Budżet.");
-        } else if (mode == BudgetStore.ZERO) {
-            text += "\n" + tr("Categories kept: ", "Pomijane kategorie: ") + kept
-                + "\n" + tr("Sets Budgeted to zero; carried balances in Available remain.",
-                    "Zeruje kwoty Budżet; przeniesione salda Dostępne pozostają.");
+        String text = monthLabel(month) + "\n\n";
+        if (count == 0) {
+            text += tr("Nothing to change.", "Nie ma nic do zmiany.");
         } else {
-            text += "\n" + tr("Categories kept: ", "Pomijane kategorie: ") + kept
-                + "\n" + tr("Only zero-valued budget cells will be filled. Existing positive and negative amounts stay.",
-                "Uzupełni tylko zerowe kwoty Budżet. Wpisane kwoty dodatnie i ujemne pozostaną.");
+            text += tr("Categories to change: ", "Kategorie do zmiany: ") + count
+                + "\n" + tr("Budgeted: ", "Zabudżetowano: ") + cash(now.budgeted) + " → " + cash(now.budgeted + difference)
+                + "\n" + tr("To be budgeted: ", "Do zabudżetowania: ") + cash(now.available) + " → " + cash(now.available - difference);
         }
-        text += "\n\n" + tr("Changes are written in one step and sent to the desktop.", "Zmiany zostaną zapisane naraz i wysłane do komputera.");
-        AlertDialog.Builder builder = new PlusTheme.Alert(this).setMessage(text)
-            .setPositiveButton(tr("Apply", "Zastosuj"), (d, w) -> save(changes))
+        if (kept > 0) text += "\n" + tr("Skipped categories: ", "Pomijane kategorie: ") + kept;
+        if (mode == BudgetStore.BALANCE_ZERO) {
+            text += "\n\n" + tr("Changes Budgeted so that Available becomes zero, including carried balances and refunds. Budgeted may become negative.",
+                "Zmienia Budżet tak, by Dostępne wyniosło zero, razem z saldem z poprzednich miesięcy i zwrotami. Budżet może wyjść ujemny.");
+        } else if (mode == BudgetStore.ZERO) {
+            text += "\n\n" + tr("Sets Budgeted to zero. Balances carried from earlier months stay in Available.",
+                "Zeruje kolumnę Budżet. Salda z poprzednich miesięcy zostają w Dostępne.");
+        } else {
+            text += "\n\n" + tr("Fills only cells with 0.00. Amounts already entered stay.",
+                "Uzupełnia tylko komórki z kwotą 0,00. Wpisane kwoty zostają.");
+        }
+        AlertDialog.Builder builder = new PlusTheme.Alert(this).setTitle(operation(mode)).setMessage(text)
+            .setPositiveButton(tr("Apply", "Zastosuj"), (d, w) -> saveMonth(mode, changes))
             .setNegativeButton(tr("Cancel", "Anuluj"), null);
-        builder.setNeutralButton(tr("Keep categories…", "Pomijaj kategorie…"), (d, w) -> chooseExceptions(mode));
+        // Short: with a longer text the three buttons do not fit in one row.
+        builder.setNeutralButton(tr("Skip…", "Pomiń…"), (d, w) -> chooseExceptions(mode));
         AlertDialog dialog = builder.show();
         dialog.getButton(DialogInterface.BUTTON_POSITIVE).setEnabled(count != 0);
+        PlusUi.id(dialog.getButton(DialogInterface.BUTTON_NEUTRAL), "budget-skip-choose");
     }
 
     void save(List<BudgetStore.Change> changes) {
+        write(changes, tr("Saved: ", "Zapisano: "), "");
+        render();
+    }
+
+    /** True when written; an error is shown and nothing changes. */
+    private boolean write(List<BudgetStore.Change> changes, String done, String more) {
+        boolean written = false;
         try {
             int n = store.apply(month, changes);
+            written = true;
             // Send right away, as the original does after a pull-down on the accounts screen.
             boolean syncing = n > 0 && store.syncNow();
-            Toast.makeText(this, tr("Saved: ", "Zapisano: ") + n + (n == 0 ? "" : syncing
+            Toast.makeText(this, done + n + more + (n == 0 ? "" : syncing
                 ? tr(". Sending now.", ". Wysyłam.") : tr(". Sent with the next sync.", ". Wyślę przy synchronizacji.")), Toast.LENGTH_SHORT).show();
         } catch (Exception e) {
             new PlusTheme.Alert(this).setMessage(e.getMessage()).setPositiveButton("OK", null).show();
         }
+        return written;
+    }
+
+    /** The last operation on a whole month: amounts before and after it, by category. Kept until the screen is left. */
+    private static final class Undo {
+        String budget, month;
+        int mode;
+        final java.util.Map<String, long[]> cells = new java.util.HashMap<String, long[]>();
+    }
+    /** Static, so that turning the phone does not lose it. */
+    private static Undo undo;
+
+    private String budgetKey() { return store.budgetFolder + "/" + store.dataFolder; }
+
+    private boolean undoHere() { return undo != null && undo.month.equals(month) && undo.budget.equals(budgetKey()); }
+
+    private void saveMonth(int mode, List<BudgetStore.Change> changes) {
+        Undo next = new Undo();
+        next.budget = budgetKey(); next.month = month; next.mode = mode;
+        for (BudgetStore.Change change : changes)
+            if (change.amount != change.row.budgeted) next.cells.put(change.row.categoryGuid, new long[]{change.row.budgeted, change.amount});
+        if (write(changes, tr("Saved: ", "Zapisano: "), "") && !next.cells.isEmpty()) undo = next;
         render();
+    }
+
+    private void undoMonth() {
+        if (!undoHere()) return;
+        List<BudgetStore.Change> back = new ArrayList<BudgetStore.Change>();
+        // Fresh rows: an amount changed since then (here, on the desktop or another phone) is newer and stays.
+        for (BudgetStore.Row row : store.rows(month)) {
+            long[] cell = undo.cells.get(row.categoryGuid);
+            if (cell != null && row.budgeted == cell[1]) back.add(new BudgetStore.Change(row, cell[0]));
+        }
+        int newer = undo.cells.size() - back.size();
+        if (write(back, tr("Restored: ", "Przywrócono: "), newer == 0 ? "" : tr(", changed later and kept: ", ", zmienione później i zostawione: ") + newer)) undo = null;
+        render();
+    }
+
+    private View undoBar() {
+        LinearLayout bar = new LinearLayout(this);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setPadding(px(12), px(2), px(8), px(2));
+        bar.setBackground(shape(GROUP_BG, 0, 10));
+        LinearLayout texts = new LinearLayout(this);
+        texts.setOrientation(LinearLayout.VERTICAL);
+        TextView what = label(operation(undo.mode) + tr(" · changed: ", " · zmieniono: ") + undo.cells.size(), 14, TEXT, false);
+        what.setPadding(0, px(4), 0, 0);
+        TextView until = label(tr("Undo works until you leave this screen", "Cofniesz do wyjścia z tego ekranu"), 12, MUTED, false);
+        until.setPadding(0, 0, 0, px(4));
+        texts.addView(what);
+        texts.addView(until);
+        bar.addView(texts, new LinearLayout.LayoutParams(0, -2, 1));
+        bar.addView(chip(tr("Undo", "Cofnij"), "budget-undo", v -> undoMonth()));
+        PlusUi.id(bar, "budget-undo-bar");
+        LinearLayout.LayoutParams place = new LinearLayout.LayoutParams(-1, -2);
+        place.topMargin = px(4);
+        place.bottomMargin = px(4);
+        bar.setLayoutParams(place);
+        return bar;
+    }
+
+    @Override protected void onDestroy() {
+        if (isFinishing()) undo = null;
+        super.onDestroy();
     }
 
     /** Tap on the sync line: explain, and offer to sync now while something waits. */

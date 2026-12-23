@@ -32,7 +32,7 @@ public final class ScheduledActivity extends PlusScreen {
         return content;
     }
     void note(LinearLayout l,String text){TextView t=new TextView(this);t.setText(text);t.setPadding(0,12,0,12);l.addView(t);}
-    Button button(LinearLayout l,String text,String desc,View.OnClickListener click){Button b=new Button(this);b.setAllCaps(false);b.setText(text);b.setTextSize(15);b.setMinHeight(px(48));PlusUi.id(b, desc);b.setOnClickListener(click);l.addView(b);return b;}
+    Button button(LinearLayout l,String text,String desc,View.OnClickListener click){Button b=PlusUi.style(new Button(this),"schedule-save".equals(desc));b.setText(text);b.setTextSize(15);b.setMinHeight(px(48));PlusUi.id(b, desc);b.setOnClickListener(click);l.addView(b);return b;}
     int px(int value){return (int)(value*getResources().getDisplayMetrics().density);}
     String frequencyName(String raw){String[] en={"Once","Daily","Weekly","Every 2 weeks","Twice a month","Every 4 weeks","Monthly","Every 2 months","Every 3 months","Every 4 months","Every 6 months","Yearly","Every 2 years"};String[] pl={"Jednorazowo","Codziennie","Co tydzień","Co 2 tygodnie","Dwa razy w miesiącu","Co 4 tygodnie","Co miesiąc","Co 2 miesiące","Co 3 miesiące","Co 4 miesiące","Co 6 miesięcy","Co rok","Co 2 lata"};int at=Arrays.asList(ScheduledStore.FREQUENCIES).indexOf(raw);return at<0?raw:tr(en[at],pl[at]);}
     public void onBackPressed(){if(editing)list();else super.onBackPressed();}
@@ -84,7 +84,7 @@ public final class ScheduledActivity extends PlusScreen {
         rows("");
         TextView about=new TextView(this);about.setTextSize(11);about.setTextColor(MUTED);about.setPadding(0,px(16),0,0);
         about.setText((PlusEdition.TEST_ONLY?tr("TEST and COPY budgets only. ","Tylko budżety TEST i COPY. "):"")
-            +tr("Edits sync the schedule definition; they do not post a payment. With WebDAV/folder, the desktop app enters due occurrences. Optional end date: kept in the memo as [end YYYY-MM-DD]; the last occurrence becomes Once, then the schedule is removed when this screen opens. Single transfers can be edited; linked transfers and splits are read-only.","Edycja synchronizuje definicję zlecenia, nie księguje płatności. Przy WebDAV/folderze terminowe wystąpienia księguje aplikacja komputerowa. Opcjonalna data końca: zapisana w opisie jako [koniec RRRR-MM-DD]; ostatnie wystąpienie zmienia się na Jednorazowo, potem zlecenie jest usuwane przy otwarciu tego ekranu. Pojedyncze przelewy można edytować; powiązane przelewy i podziały są tylko do odczytu."));
+            +tr("Here you change the plan; YNAB enters the payment on its day (with WebDAV or a folder: the desktop app). Splits and linked transfers are read-only.","Tu zmieniasz plan, a płatność YNAB wpisze w dniu terminu (przy WebDAV lub folderze: aplikacja na komputerze). Podziały i powiązane przelewy są tylko do odczytu."));
         l.addView(about);
         l.setFocusableInTouchMode(true);l.requestFocus();
     }
@@ -125,7 +125,7 @@ public final class ScheduledActivity extends PlusScreen {
         return text.isEmpty()?tr("Linked transfer","Powiązany przelew"):text;
     }
     void details(ScheduledStore.Entry e){new PlusTheme.Alert(this).setTitle(tr("Schedule details","Szczegóły zlecenia"))
-        .setMessage(e.date+" · "+frequencyName(e.frequency)+"\n"+e.accountName+"\n"+shown(e.amount)+"\n\n"+structure(e)+"\n\n"+tr("Editing this structure is not supported yet. Its linked entries must be changed together. Edit it in the desktop app for now.","Edycja tej struktury nie jest jeszcze obsługiwana. Powiązane wpisy muszą zmieniać się razem. Na razie edytuj ją w aplikacji komputerowej."))
+        .setMessage(day(e.date)+" · "+frequencyName(e.frequency)+"\n"+e.accountName+"\n"+shown(e.amount)+"\n\n"+structure(e)+"\n\n"+tr("Editing this structure is not supported yet. Its linked entries must be changed together. Edit it in the desktop app for now.","Edycja tej struktury nie jest jeszcze obsługiwana. Powiązane wpisy muszą zmieniać się razem. Na razie edytuj ją w aplikacji komputerowej."))
         .setPositiveButton(tr("Close","Zamknij"),null).show();}
     final class Pick {long id;String name;Button button;}
     Pick choice(LinearLayout l,String label,String desc,final List<String[]> choices,long selected){
@@ -146,7 +146,7 @@ public final class ScheduledActivity extends PlusScreen {
         if(newTransfer)e.transfer=true;
         if(old==null){Calendar c=Calendar.getInstance();c.add(Calendar.DAY_OF_MONTH,1);e.date=ReportData.iso(c);e.frequency="Monthly";}
         note(l,tr("Next date","Następna data"));LinearLayout dateRow=new LinearLayout(this);l.addView(dateRow);
-        final EditText date=new EditText(this);date.setSingleLine(true);date.setText(e.date);date.setHint("YYYY-MM-DD");PlusUi.id(date, "schedule-date");dateRow.addView(date,new LinearLayout.LayoutParams(0,-2,1));
+        final EditText date=new EditText(this);date.setSingleLine(true);date.setText(e.date);date.setHint(tr("YYYY-MM-DD","RRRR-MM-DD"));PlusUi.id(date, "schedule-date");dateRow.addView(date,new LinearLayout.LayoutParams(0,-2,1));
         button(dateRow,tr("Calendar","Kalendarz"),"schedule-calendar",new View.OnClickListener(){public void onClick(View v){Calendar c;try{c=ReportData.day(date.getText().toString());}catch(Exception invalid){c=Calendar.getInstance();}new DatePickerDialog(ScheduledActivity.this,new DatePickerDialog.OnDateSetListener(){public void onDateSet(DatePicker picker,int year,int month,int day){date.setText(String.format(Locale.ROOT,"%04d-%02d-%02d",year,month+1,day));}},c.get(Calendar.YEAR),c.get(Calendar.MONTH),c.get(Calendar.DAY_OF_MONTH)).show();}});
         note(l,tr("Repeat","Częstotliwość"));final Spinner frequency=new Spinner(this);PlusUi.id(frequency, "schedule-frequency");String[] frequencyLabels=new String[ScheduledStore.FREQUENCIES.length];for(int i=0;i<frequencyLabels.length;i++)frequencyLabels[i]=frequencyName(ScheduledStore.FREQUENCIES[i]);frequency.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,frequencyLabels));frequency.setSelection(Math.max(0,Arrays.asList(ScheduledStore.FREQUENCIES).indexOf(e.frequency)));l.addView(frequency);
         final Pick account;
@@ -206,11 +206,11 @@ public final class ScheduledActivity extends PlusScreen {
                 e.category=category.id;
                 structure=account.name+" · "+payee.name+"\n"+category.name;
             }
-            new PlusTheme.Alert(ScheduledActivity.this).setTitle(tr("Save definition?","Zapisać definicję?"))
-                .setMessage(e.date+" · "+frequencyName(e.frequency)+"\n"+structure+"\n"+shown(e.amount)+"\n"+ScheduleEnd.strip(e.memo)+(ScheduleEnd.parse(e.memo)==null?"\n"+tr("No end date","Bez daty końca"):"\n"+endSummary(e.date,e.frequency,e.twiceDay,ScheduleEnd.parse(e.memo))))
+            new PlusTheme.Alert(ScheduledActivity.this).setTitle(tr("Save schedule?","Zapisać zlecenie?"))
+                .setMessage(day(e.date)+" · "+frequencyName(e.frequency)+"\n"+structure+"\n"+shown(e.amount)+"\n"+ScheduleEnd.strip(e.memo)+(ScheduleEnd.parse(e.memo)==null?"\n"+tr("No end date","Bez daty końca"):"\n"+endSummary(e.date,e.frequency,e.twiceDay,ScheduleEnd.parse(e.memo))))
                 .setNegativeButton(tr("Cancel","Anuluj"),null).setPositiveButton(tr("Save","Zapisz"),new DialogInterface.OnClickListener(){public void onClick(DialogInterface d,int w){try{store.save(e,false);list();}catch(Exception error){problem(error);}}}).show();
         }catch(Exception error){problem(error);}}});
-        if(old!=null)button(l,tr("Remove schedule…","Usuń zlecenie…"),"schedule-remove",new View.OnClickListener(){public void onClick(View v){new PlusTheme.Alert(ScheduledActivity.this).setTitle(tr("Remove this definition?","Usunąć tę definicję?"))
+        if(old!=null)button(l,tr("Remove schedule…","Usuń zlecenie…"),"schedule-remove",new View.OnClickListener(){public void onClick(View v){new PlusTheme.Alert(ScheduledActivity.this).setTitle(tr("Remove this schedule?","Usunąć to zlecenie?"))
             .setMessage(tr("Existing posted transactions stay in the budget.","Już zaksięgowane transakcje pozostaną w budżecie."))
             .setNegativeButton(tr("Cancel","Anuluj"),null).setPositiveButton(tr("Remove","Usuń"),new DialogInterface.OnClickListener(){public void onClick(DialogInterface d,int w){try{store.save(e,true);list();}catch(Exception error){problem(error);}}}).show();}});
         button(l,tr("Cancel","Anuluj"),"schedule-cancel",new View.OnClickListener(){public void onClick(View v){list();}});l.setFocusableInTouchMode(true);l.requestFocus();

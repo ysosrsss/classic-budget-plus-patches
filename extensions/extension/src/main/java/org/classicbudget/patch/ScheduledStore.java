@@ -24,9 +24,9 @@ public final class ScheduledStore {
         Object app = Class.forName(C+"app.d").getMethod("j").invoke(null);
         Field field=Class.forName(C+"app.d").getDeclaredField("h"); field.setAccessible(true);
         Map<?,?> map=(Map<?,?>)field.get(app); Object current=null;
-        java.io.File selected=ReportData.database(context); if(selected==null)throw new Exception("Open the TEST budget first / Otwórz najpierw budżet TEST");
-        synchronized(map) { for(Object b:map.values()) if(selected.getName().equals(no(b,"j"))) { if(current!=null)throw new Exception("Ambiguous budget"); current=b; } }
-        if(current==null)throw new Exception("Open the budget home screen first / Najpierw otwórz ekran budżetu");
+        java.io.File selected=ReportData.database(context); if(selected==null)throw new Exception(PlusLang.tr("Open the budget first.","Najpierw otwórz budżet."));
+        synchronized(map) { for(Object b:map.values()) if(selected.getName().equals(no(b,"j"))) { if(current!=null)throw new Exception(PlusLang.tr("Two budgets are open. Close and reopen the app.","Otwarte są dwa budżety. Zamknij i otwórz aplikację.")); current=b; } }
+        if(current==null)throw new Exception(PlusLang.tr("Open the budget home screen first.","Najpierw otwórz główny ekran budżetu."));
         return new ScheduledStore(context, current);
     }
     ScheduledStore(android.content.Context context, Object current) throws Exception {
@@ -71,7 +71,7 @@ public final class ScheduledStore {
     }
     boolean onBudget(long account) throws Exception {
         try(Cursor c=db.rawQuery("SELECT onBudget FROM accountTable WHERE _id=? AND deleted=0",new String[]{Long.toString(account)})) {
-            if(!c.moveToFirst())throw new Exception("Account no longer exists");
+            if(!c.moveToFirst())throw new Exception(PlusLang.tr("This account no longer exists.","To konto już nie istnieje."));
             return c.getInt(0)!=0;
         }
     }
@@ -87,9 +87,9 @@ public final class ScheduledStore {
     void checkExisting(Entry e) throws Exception {
         if(e.id==0)return;
         Entry found=null;for(Entry row:entries())if(row.id==e.id)found=row;
-        if(found==null || !Objects.equals(found.guid,e.guid) || !Objects.equals(found.version,e.version))throw new Exception("Schedule changed during editing. Reopen it. / Zlecenie zmieniło się podczas edycji. Otwórz ponownie.");
-        if(found.complex)throw new Exception("Linked transfers and splits are read-only in this TEST editor");
-        if(found.transfer!=e.transfer || found.target!=e.target || found.account!=e.account)throw new Exception("Schedule changed during editing. Reopen it. / Zlecenie zmieniło się podczas edycji. Otwórz ponownie.");
+        if(found==null || !Objects.equals(found.guid,e.guid) || !Objects.equals(found.version,e.version))throw new Exception(PlusLang.tr("The schedule changed during editing. Reopen it.","Zlecenie zmieniło się podczas edycji. Otwórz je ponownie."));
+        if(found.complex)throw new Exception(PlusLang.tr("Linked transfers and splits cannot be edited here.","Powiązanych przelewów i podziałów nie można tu edytować."));
+        if(found.transfer!=e.transfer || found.target!=e.target || found.account!=e.account)throw new Exception(PlusLang.tr("The schedule changed during editing. Reopen it.","Zlecenie zmieniło się podczas edycji. Otwórz je ponownie."));
     }
     /**
      * Enforces Plus end dates (ScheduleEnd) through the normal save path, so changes sync like a user edit:
@@ -149,15 +149,15 @@ public final class ScheduledStore {
     static void set(Object b,String method,Class<?> type,Object value)throws Exception { call(b,method,new Class<?>[]{type},value); }
     /** Save or tombstone a definition atomically; version is allocated by the original Knowledge class. */
     public void save(final Entry e, final boolean remove) throws Exception {
-        if(!Arrays.asList(FREQUENCIES).contains(e.frequency))throw new Exception("Invalid frequency");
+        if(!Arrays.asList(FREQUENCIES).contains(e.frequency))throw new Exception(PlusLang.tr("Unknown repeat setting.","Nieznana częstotliwość."));
         java.text.SimpleDateFormat format=new java.text.SimpleDateFormat("yyyy-MM-dd",Locale.ROOT);format.setLenient(false);
-        if(e.date==null || !e.date.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}"))throw new Exception("Use YYYY-MM-DD");format.parse(e.date);
-        if(e.complex)throw new Exception("Complex schedules are read-only");
-        if(remove && e.id==0)throw new Exception("Nothing to remove");
+        if(e.date==null || !e.date.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}"))throw new Exception(PlusLang.tr("Next date: use YYYY-MM-DD.","Następna data: wpisz RRRR-MM-DD."));format.parse(e.date);
+        if(e.complex)throw new Exception(PlusLang.tr("This schedule cannot be edited here.","Tego zlecenia nie można tu edytować."));
+        if(remove && e.id==0)throw new Exception(PlusLang.tr("Nothing to remove.","Nie ma czego usunąć."));
         final Exception[] error=new Exception[1];
         Runnable operation=new Runnable(){ public void run(){try {
             checkExisting(e);
-            try(Cursor c=db.rawQuery("SELECT _id FROM accountTable WHERE _id=? AND deleted=0",new String[]{Long.toString(e.account)})) { if(!c.moveToFirst())throw new Exception("Account no longer exists"); }
+            try(Cursor c=db.rawQuery("SELECT _id FROM accountTable WHERE _id=? AND deleted=0",new String[]{Long.toString(e.account)})) { if(!c.moveToFirst())throw new Exception(PlusLang.tr("This account no longer exists.","To konto już nie istnieje.")); }
             final boolean newTransfer=!remove && e.transfer && e.id==0;
             if(newTransfer){
                 if(e.target==e.account)throw new Exception(PlusLang.tr("Choose a different target account.","Wybierz inne konto docelowe."));
@@ -174,8 +174,8 @@ public final class ScheduledStore {
                 e.payee=transferPayee(e.target);
             }
             if(!remove && !e.transfer){
-                try(Cursor c=db.rawQuery("SELECT _id FROM payeeTable WHERE _id=? AND deleted=0",new String[]{Long.toString(e.payee)})){if(!c.moveToFirst())throw new Exception("Select an existing payee");}
-                try(Cursor c=db.rawQuery("SELECT _id FROM categoryTable WHERE _id=? AND deleted=0",new String[]{Long.toString(e.category)})){if(!c.moveToFirst())throw new Exception("Select an existing category");}
+                try(Cursor c=db.rawQuery("SELECT _id FROM payeeTable WHERE _id=? AND deleted=0",new String[]{Long.toString(e.payee)})){if(!c.moveToFirst())throw new Exception(PlusLang.tr("Choose a payee.","Wybierz płatnika."));}
+                try(Cursor c=db.rawQuery("SELECT _id FROM categoryTable WHERE _id=? AND deleted=0",new String[]{Long.toString(e.category)})){if(!c.moveToFirst())throw new Exception(PlusLang.tr("Choose a category.","Wybierz kategorię."));}
             }
             Object builder=Class.forName(C+"c.ai").newInstance();
             Object knowledge=no(budget,"e");

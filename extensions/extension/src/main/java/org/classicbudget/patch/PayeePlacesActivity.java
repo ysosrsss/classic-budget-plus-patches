@@ -115,8 +115,8 @@ public final class PayeePlacesActivity extends PlusScreen {
         for (PayeePlaces.Place place : all) {
             if (SearchText.matches(place.name, query)) filtered.add(place);
         }
-        if (available) empty.setText(all.isEmpty() ? tr("No saved payee places in this budget.",
-            "W tym budżecie nie ma zapisanych miejsc płatników.") : tr("No places match that payee.",
+        if (available) empty.setText(all.isEmpty() ? tr("No saved payee places in this budget. A place is saved with a transaction added while “Nearby payees (GPS)” is on in Plus settings.",
+            "W tym budżecie nie ma zapisanych miejsc płatników. Miejsce zapisuje się razem z transakcją dodaną przy włączonej opcji „Płatnicy w pobliżu (GPS)” w Ustawieniach Plus.") : tr("No places match that payee.",
             "Brak miejsc pasujących do wyszukiwania."));
         listAdapter.notifyDataSetChanged();
     }

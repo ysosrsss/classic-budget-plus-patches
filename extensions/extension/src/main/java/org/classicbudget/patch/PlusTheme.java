@@ -19,6 +19,8 @@ import android.os.Build;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
+import android.widget.CheckBox;
+import android.widget.CompoundButton;
 import android.widget.RadioButton;
 import android.widget.TextView;
 
@@ -102,6 +104,33 @@ final class PlusTheme {
         decor.getViewTreeObserver().addOnScrollChangedListener(update::run);
     }
 
+    /** Checkboxes and radio buttons of a dark Holo screen: marks that can be seen also when they are off. */
+    static void applyVisibleMarks(Window window) {
+        View decor = window.getDecorView();
+        decor.getViewTreeObserver().addOnGlobalLayoutListener(() -> visibleMarks(decor));
+    }
+
+    private static void mark(CompoundButton button, Drawable old) {
+        // setButtonDrawable() also sets the minimum height to the icon's: keep the row as high as it was.
+        int height = button.getMinHeight();
+        button.setButtonDrawable(new VisibleMark(button.getResources().getDisplayMetrics().density, old == null ? 0 : old.getIntrinsicWidth(), button instanceof CheckBox));
+        if (height > 0) button.setMinHeight(height);
+    }
+
+    private static void visibleMarks(View view) {
+        if (view instanceof CheckBox || view instanceof RadioButton) {
+            CompoundButton button = (CompoundButton) view;
+            Drawable icon = button.getButtonDrawable();
+            // Exactly this class = Holo; the Material mark is an animated one and is visible.
+            if (icon != null && icon.getClass() == StateListDrawable.class)
+                mark(button, icon);
+        }
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) visibleMarks(group.getChildAt(i));
+        }
+    }
+
     private static void applyPalette(View view, int surface, boolean explicitText) {
         Drawable background = view.getBackground();
         if (background != null) darkenSurface(background.mutate(), surface);
@@ -118,9 +147,8 @@ final class PlusTheme {
             if (label instanceof RadioButton) {
                 RadioButton radio = (RadioButton) label;
                 Drawable icon = radio.getButtonDrawable();
-                if (!(icon instanceof VisibleRadio)) {
-                    float density = radio.getResources().getDisplayMetrics().density;
-                    radio.setButtonDrawable(new VisibleRadio(density, icon == null ? 0 : icon.getIntrinsicWidth()));
+                if (!(icon instanceof VisibleMark)) {
+                    mark(radio, icon);
                 }
             }
         }
@@ -178,16 +206,18 @@ final class PlusTheme {
     }
 
     /** The stock Holo off mark has a translucent outline, even when the label is on a dark panel. */
-    private static final class VisibleRadio extends Drawable {
+    private static final class VisibleMark extends Drawable {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final float density;
         private final int size;
+        private final boolean square;
         private boolean checked;
         private boolean enabled = true;
         private int alpha = 255;
 
-        VisibleRadio(float density, int originalWidth) {
+        VisibleMark(float density, int originalWidth, boolean square) {
             this.density = density;
+            this.square = square;
             size = Math.max(originalWidth, Math.round(24 * density));
         }
 
@@ -198,6 +228,16 @@ final class PlusTheme {
             paint.setAlpha(alpha);
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeWidth(2 * density);
+            if (square) {
+                float half = 8 * density;
+                canvas.drawRoundRect(x - half, y - half, x + half, y + half, 2 * density, 2 * density, paint);
+                // Light strokes only: the system force dark would turn a dark tick on a light fill into light on light.
+                if (checked) {
+                    canvas.drawLine(x - 4.5f * density, y, x - 1.2f * density, y + 3.5f * density, paint);
+                    canvas.drawLine(x - 1.2f * density, y + 3.5f * density, x + 4.8f * density, y - 3.5f * density, paint);
+                }
+                return;
+            }
             canvas.drawCircle(x, y, 8 * density, paint);
             if (checked) {
                 paint.setStyle(Paint.Style.FILL);

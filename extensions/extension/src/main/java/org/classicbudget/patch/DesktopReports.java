@@ -169,7 +169,7 @@ final class DesktopReports {
                 String key = i == 0 ? "name" : month != null ? month : average ? "average" : "total";
                 PlusUi.id(cell, "income-cell:" + row.key + ":" + key);
                 if (i > 0 && !average) cell.setOnClickListener(v -> details(filter, row, month));
-                if (i > 0) cell.setTextColor("income".equals(row.kind) ? ReportsActivity.INCOME
+                if (i > 0) cell.setTextColor(a.cash(0).equals(cells[i]) ? a.readable(ReportsActivity.MUTED) : "income".equals(row.kind) ? ReportsActivity.INCOME
                     : "expense".equals(row.kind) ? ReportsActivity.SPEND : ReportsActivity.TEXT);
             }
         }
@@ -302,7 +302,7 @@ final class DesktopReports {
         // As in the desktop app, the path appears only inside a group (the top level keeps the height for the ring).
         if (categories && group != null) a.root.addView(breadcrumb(group), new LinearLayout.LayoutParams(-1, -2));
         List<ReportData.Group> shown = group == null ? groups : group.children;
-        String center = group == null ? tr("Total spending", "Wydatki razem") : ReportTable.localized(group.name);
+        String center = group == null ? tr("Total spending", "Razem") : ReportTable.localized(group.name);
         ClassicDonut.Listener listener = new ClassicDonut.Listener() {
             public void onSlice(ReportData.Group g) { desktopTap(f, g, group, categories); }
         };
@@ -410,8 +410,10 @@ final class DesktopReports {
     void refundNote(List<ReportData.Group> shown) {
         boolean refunds = false;
         for (ReportData.Group g : shown) refunds |= g.amount < 0;
-        if (refunds) a.root.addView(a.text(tr("The ring shows positive spending; refund surpluses are listed below and included in the net total.",
-                "Pierścień pokazuje dodatnie wydatki; nadwyżki zwrotów są na liście i w sumie netto."), 12, ReportsActivity.MUTED));
+        if (refunds) a.root.addView(a.text("classic".equals(a.prefs.getString("donut.style", "current")) ? tr("The ring shows positive spending; refund surpluses are listed below and included in the net total.",
+                "Koło pokazuje dodatnie wydatki; nadwyżki zwrotów są na liście i w sumie netto.")
+                : tr("The bar shows positive spending; refund surpluses are listed below and included in the total.",
+                "Pasek pokazuje dodatnie wydatki; nadwyżki zwrotów są na liście i w sumie."), 12, ReportsActivity.MUTED));
     }
 
     /** Phone style: total, one proportion strip, ranked rows with bars; a group expands in place,
@@ -432,9 +434,13 @@ final class DesktopReports {
         TextView total = a.text(a.cash(net), 26, ReportsActivity.TEXT);
         total.setTypeface(null, Typeface.BOLD);
         PlusUi.id(total, "report-phone-total");
-        a.root.addView(total);
-        a.root.addView(a.text(categories ? PlusLang.count(sorted.size(), "group", "groups", "grupa", "grupy", "grup")
-            : PlusLang.count(sorted.size(), "payee", "payees", "płatnik", "płatników", "płatników"), 13, ReportsActivity.MUTED));
+        TextView count = a.text(categories ? PlusLang.count(sorted.size(), "group", "groups", "grupa", "grupy", "grup")
+            : PlusLang.count(sorted.size(), "payee", "payees", "płatnik", "płatników", "płatników"), 13, ReportsActivity.MUTED);
+        count.setPadding(a.px(10), 0, 0, 0);
+        LinearLayout top = new LinearLayout(a);
+        top.addView(total);
+        top.addView(count, new LinearLayout.LayoutParams(0, -2, 1));
+        a.root.addView(top);
         final java.util.Map<ReportData.Group, Integer> colours = ReportColors.distinct(a, sorted);
         if (positive > 0) a.root.addView(strip(sorted, positive, colours));
         refundNote(sorted);

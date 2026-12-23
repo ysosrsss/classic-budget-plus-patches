@@ -163,7 +163,7 @@ public class PlusSettingsActivity extends PlusScreen {
         String[][] langs = {{PlusLang.SYSTEM, tr("Automatic (phone or budget)", "Automatycznie (telefon lub budżet)")},
             {PlusLang.EN, "English"}, {PlusLang.PL, "Polski"}};
         for (final String[] l : langs) {
-            RadioButton b = new RadioButton(this); b.setId(View.generateViewId()); b.setText(l[1]); PlusUi.id(b, "lang-" + l[0]);
+            RadioButton b = new RadioButton(this); b.setId(View.generateViewId()); b.setMinHeight((int) (44 * getResources().getDisplayMetrics().density)); b.setText(l[1]); PlusUi.id(b, "lang-" + l[0]);
             lang.addView(b); if (l[0].equals(PlusLang.choice())) b.setChecked(true);
             b.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
                 public void onCheckedChanged(CompoundButton v, boolean on) { if (on && !l[0].equals(PlusLang.choice())) { PlusLang.set(PlusSettingsActivity.this, l[0]); recreate(); } }
@@ -280,7 +280,7 @@ public class PlusSettingsActivity extends PlusScreen {
         TextView t = new TextView(this); t.setText(title); t.setTextSize(16); t.setPadding(0, 16, 0, 0); layout.addView(t);
         RadioGroup group = new RadioGroup(this);
         for (final String[] o : options) {
-            RadioButton b = new RadioButton(this); b.setId(View.generateViewId()); b.setText(o[1]); PlusUi.id(b, key + "-" + o[0]);
+            RadioButton b = new RadioButton(this); b.setId(View.generateViewId()); b.setMinHeight((int) (44 * getResources().getDisplayMetrics().density)); b.setText(o[1]); PlusUi.id(b, key + "-" + o[0]);
             group.addView(b); if (o[0].equals(current)) b.setChecked(true);
             final String was = current;
             b.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
@@ -379,7 +379,7 @@ public class PlusSettingsActivity extends PlusScreen {
         RadioGroup group = new RadioGroup(this);
         for (int i = 0; i < values.length; i++) {
             final String value = values[i];
-            RadioButton b = new RadioButton(this); b.setId(View.generateViewId()); b.setText(labels[i]); PlusUi.id(b, key + "-" + value);
+            RadioButton b = new RadioButton(this); b.setId(View.generateViewId()); b.setMinHeight((int) (44 * getResources().getDisplayMetrics().density)); b.setText(labels[i]); PlusUi.id(b, key + "-" + value);
             group.addView(b); if (value.equals(current)) b.setChecked(true);
             b.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
                 public void onCheckedChanged(CompoundButton v, boolean on) { if (on) prefs.edit().putString(key, value).apply(); }
@@ -694,8 +694,7 @@ public class PlusSettingsActivity extends PlusScreen {
         String text = tr("Device letters: ", "Litery urządzeń: ") + taken + tr(" used", " zajętych")
             + tr(", new devices left: ", ", zostało dla nowych urządzeń: ") + left
             + (next == null ? "" : tr(" (next: ", " (następna: ") + next + ")") + ". "
-            + tr("YNAB 4 for Windows sees only letters A–Z; a reinstall of the same app usually keeps its letter.",
-                 "YNAB 4 na Windows widzi tylko litery A–Z; ponowna instalacja tej samej aplikacji zwykle zachowuje swoją literę.");
+            + tr("YNAB 4 for Windows sees only letters A–Z.", "YNAB 4 na Windows widzi tylko litery A–Z.");
         TextView summary = new TextView(this);
         summary.setText(text);
         PlusUi.id(summary, "devices-letters:" + taken + ":" + left);
@@ -826,7 +825,7 @@ public class PlusSettingsActivity extends PlusScreen {
                     try {
                         while (c.moveToNext()) {
                             String d = c.getString(0); if (d == null || !d.matches("[A-Z]{1,3}")) continue;
-                            String hint = c.getInt(1) + tr(" transactions, last ", " transakcji, ostatnia ") + c.getString(2);
+                            String hint = c.getInt(1) + tr(" transactions, last ", " transakcji, ostatnia ") + PlusUi.day(c.getString(2));
                             Cursor p = db.rawQuery("SELECT p.name FROM txnTable t JOIN payeeTable p ON p._id = t.payeeId WHERE t.deleted = 0 AND substr(t.version, 1, instr(t.version, '-') - 1) = ? AND p.name NOT LIKE '%:%' GROUP BY p.name ORDER BY COUNT(*) DESC LIMIT 3", new String[]{d});
                             try { StringBuilder s = new StringBuilder(); while (p.moveToNext()) s.append(s.length() == 0 ? "" : ", ").append(p.getString(0)); if (s.length() > 0) hint += tr(" — e.g. ", " — np. ") + s; } finally { p.close(); }
                             Cursor accountCounts = db.rawQuery("SELECT a.name,COUNT(*) FROM txnTable t JOIN accountTable a ON a._id=t.accountId WHERE t.deleted=0 AND t.parentId IS NULL AND substr(t.version,1,instr(t.version,'-')-1)=? GROUP BY a._id,a.name ORDER BY COUNT(*) DESC,a.name COLLATE NOCASE",new String[]{d});
@@ -844,15 +843,10 @@ public class PlusSettingsActivity extends PlusScreen {
                 } finally { db.close(); }
             } catch (RuntimeException ignored) { }
         }
-        note(layout, tr("Entries from this phone are always \"mine\"", "Wpisy z tego telefonu są zawsze „moje”") + (self == null ? "" : tr(" (this phone: ", " (ten telefon: ") + self + ")")
-            + tr(". Select your other devices using the account counts below.",
-                 ". Rozpoznaj i zaznacz pozostałe swoje urządzenia po kontach poniżej."));
-        note(layout,tr("Counts describe current, non-deleted transactions last changed by each device, not a full activity history. Splits count once.",
-            "Liczby dotyczą obecnych, nieusuniętych transakcji ostatnio zmienionych przez urządzenie, a nie pełnej historii działań. Podział liczy się raz."));
-        note(layout,tr("These choices affect suggestions and report filters only on this phone. They do not identify who made a purchase or change other clients.",
-            "Te wybory wpływają na podpowiedzi i filtry raportów tylko na tym telefonie. Nie określają osoby kupującej i nie zmieniają innych klientów."));
-        note(layout,tr("Devices include desktop apps as well as phones. Types come from the last sync metadata; missing metadata is shown as unknown.",
-            "Urządzenia to także aplikacje komputerowe. Typ pochodzi z ostatnio odczytanych metadanych synchronizacji; bez nich pozostaje nierozpoznany."));
+        note(layout, tr("Tick your other devices; the accounts below help to recognise them. This phone", "Zaznacz swoje pozostałe urządzenia; poznasz je po kontach poniżej. Ten telefon")
+            + (self == null ? "" : " (" + self + ")") + tr(" always counts as yours.", " zawsze liczy się jako Twój."));
+        note(layout,tr("The choice works only on this phone: in suggestions and report filters. The numbers show how many transactions a device changed last.",
+            "Wybór działa tylko na tym telefonie: w podpowiedziach i filtrach raportów. Liczby mówią, ile transakcji dane urządzenie zmieniło jako ostatnie."));
         if(self!=null && found.containsKey(self)) {
             header(layout,DeviceCatalog.label("android"));
             TextView current = new TextView(this); current.setText(tr("This phone", "Ten telefon")+" ("+self+")\n"+found.get(self));
@@ -868,7 +862,7 @@ public class PlusSettingsActivity extends PlusScreen {
             if(!kind.equals(kinds.containsKey(e.getKey())?kinds.get(e.getKey()):"unknown"))continue;
             if(!heading){header(layout,DeviceCatalog.label(kind));heading=true;}
             LinearLayout deviceCard = new LinearLayout(this); deviceCard.setOrientation(LinearLayout.VERTICAL); deviceCard.setPadding(0,8,0,16);
-            CheckBox box = new CheckBox(this); box.setText(tr("Device ","Urządzenie ")+e.getKey()); PlusUi.id(box, "device-" + e.getKey());
+            CheckBox box = new CheckBox(this); box.setMinHeight((int) (48 * getResources().getDisplayMetrics().density)); box.setText(tr("Device ","Urządzenie ")+e.getKey()); PlusUi.id(box, "device-" + e.getKey());
             box.setChecked(chosen.contains(e.getKey())); shown++;
             box.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
                 public void onCheckedChanged(CompoundButton v, boolean mine) {
@@ -911,7 +905,7 @@ public class PlusSettingsActivity extends PlusScreen {
                     try {
                         while (c.moveToNext()) {
                             final String guid = c.getString(0);
-                            CheckBox box = new CheckBox(this); box.setText(c.getString(1)); PlusUi.id(box, "account-" + c.getString(1));
+                            CheckBox box = new CheckBox(this); box.setMinHeight((int) (48 * getResources().getDisplayMetrics().density)); box.setText(c.getString(1)); PlusUi.id(box, "account-" + c.getString(1));
                             box.setChecked(!excluded.contains(guid)); shown++;
                             box.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
                                 public void onCheckedChanged(CompoundButton v, boolean mine) {

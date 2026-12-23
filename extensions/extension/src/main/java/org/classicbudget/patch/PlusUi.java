@@ -326,11 +326,21 @@ final class PlusUi {
         return PlusLang.polish() && "PLN".equals(currency) ? "zł" : currency == null ? "" : currency;
     }
 
+    /** Thousands apart like in the rest of the app: "6 934,74" in Polish texts, "6,934.74" in English ones. */
+    static String grouped(String number) {
+        int start = number.startsWith("-") || number.startsWith("+") || number.startsWith("\u2212") ? 1 : 0, end = start;
+        while (end < number.length() && Character.isDigit(number.charAt(end))) end++;
+        StringBuilder out = new StringBuilder(number);
+        for (int at = end - 3; at > start; at -= 3) out.insert(at, PlusLang.polish() ? '\u00a0' : ',');
+        return out.toString();
+    }
+
     /** "−45,00 zł", "+$8.00", "−8.00 PLN": a plain decimal amount with its sign and currency. */
     static String money(String amount, boolean inflow, String currency) {
         String number = amount.startsWith("-") || amount.startsWith("+") ? amount.substring(1) : amount;
         String sign = inflow ? "+" : "\u2212";
-        if (PlusLang.polish()) return sign + number.replace('.', ',') + " " + ("PLN".equals(currency) ? "z\u0142" : currency);
+        number = grouped(PlusLang.polish() ? number.replace('.', ',') : number);
+        if (PlusLang.polish()) return sign + number + " " + ("PLN".equals(currency) ? "z\u0142" : currency);
         // Currencies without a one-character symbol keep the code ("63.25 PLN").
         String symbol = "";
         try {
