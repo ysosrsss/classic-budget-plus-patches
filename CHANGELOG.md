@@ -4,6 +4,26 @@ For the full feature list and the menu paths, see the [user guide](docs/USER_GUI
 
 Releases before v1.0.0 are in the [early history](docs/EARLY_HISTORY.md).
 
+## [1.0.8-dev.5](https://github.com/ysosrsss/classic-budget-plus-patches/releases/tag/v1.0.8-dev.5) (2026-12-23)
+
+A pre-release about **Budgeting**: groups that fold, a quicker way to another month, amounts that are never cut off, and windows that show the result before you save.
+
+### Features
+
+- **Foldable groups**: tap a group to fold or unfold it, or the **Category** heading for all groups. The phone remembers your choice, and a folded group shows how many of its categories are overspent. The group menu opens with a long press.
+- **Quicker month change**: tap the month name to see a whole year with **To be budgeted** and the number of overspent categories in each month. You can also swipe the table sideways.
+- **Only cover overspending** in **Available → 0**: a checkbox that leaves positive balances in their categories. It is off at first, so the operation works as before. The phone remembers it once you apply the operation.
+- **Every change listed before a bulk operation**: the window shows each category with its old and new amount, the categories you skip, and, for an earlier month, the effect on the current one. **Quick budget** shows the total of each method.
+- **Edit a transaction from Budgeting and from report lists**: tap a transaction, then **Edit**. When you come back, the list and the budget are up to date.
+- **Amount window**: it shows what will be available after saving and offers amounts based on earlier months. A tap on a positive **Available** amount opens it too.
+- **Moving money** shows both categories before and after, and the category list shows what is available in each.
+- **Category menu** in two groups, with the amounts of the month at the top.
+
+### Bug Fixes
+
+- **Large amounts in Budgeting** could lose their first digits or the minus sign. They now always fit, in a smaller size when needed.
+- **Budget notes**: a message advised a **Refresh index** button that no longer exists. It now offers **Refresh now**.
+
 ## [1.0.8-dev.4](https://github.com/ysosrsss/classic-budget-plus-patches/releases/tag/v1.0.8-dev.4) (2026-12-23)
 
 A pre-release that makes **Budgeting** easier to read, lets you undo an operation on a whole month, and asks fewer needless questions in the bank review.

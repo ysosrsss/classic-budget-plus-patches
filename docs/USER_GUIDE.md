@@ -31,16 +31,16 @@
 
 ## Budgeting
 
-Open **Plus → Budgeting** and pick a month. The table shows budgeted, spent and available amounts, with group totals. Tap a category's amounts or open its menu to make changes.
+Open **Plus → Budgeting**. Tap the month name to pick a month from the whole year, or swipe the table sideways. The table shows budgeted, spent and available amounts, with group totals. Tap a group to fold it, or the **Category** heading to fold them all. Tap a category's amounts or open its menu to make changes.
 
 | Task | What to use |
 | --- | --- |
-| Assign money | Edit the budgeted amount directly. In the category menu, you can also use the calculator or a suggested amount based on earlier months or scheduled transactions. |
+| Assign money | Tap the budgeted amount. The window shows what will be available after saving, suggests amounts based on earlier months or scheduled transactions, and has a calculator. |
 | Reallocate money | Move an amount from one category to another. Review the resulting amounts before confirming. |
-| Work on several categories | Use **Quick budget** to fill empty budgeted amounts. **Zero month** resets the budgeted amount. **Available → 0** adjusts the budgeted amount to bring the available balance to zero. Each bulk operation has its own exclusions. Afterwards, **Undo** above the table brings the previous amounts back until you leave the screen; amounts you changed later stay. |
+| Work on several categories | Use **Quick budget** to fill empty budgeted amounts. **Zero month** resets the budgeted amount. **Available → 0** adjusts the budgeted amount to bring the available balance to zero; with **Only cover overspending**, positive balances stay in their categories. The window lists every change before you apply it. Each bulk operation has its own exclusions. Afterwards, **Undo** above the table brings the previous amounts back until you leave the screen; amounts you changed later stay. |
 | Set a monthly target | In the category menu choose a goal. **Set aside each month** checks what you added this month. **Refill using the opening balance** also considers money carried into the month. The goal view shows what's still needed. |
-| Review a category | View its transactions for the month, add a category note, or choose how overspending carries forward. |
-| Manage categories | In the category menu, **Rename category**, **Category note** and **Hide category** work as on the desktop: a hidden category keeps its transactions and budget. Tap a group header to add a category, rename the group or edit its note. The **Categories** button adds a group or a category and lists **Hidden categories**; tap one to show it again. Changes sync like budget edits. [Category menu](screenshots/category-menu.png) · [Categories button](screenshots/categories-button.png) |
+| Review a category | View its transactions for the month and edit them, add a category note, or choose how overspending carries forward. |
+| Manage categories | In the category menu, **Rename category**, **Category note** and **Hide category** work as on the desktop: a hidden category keeps its transactions and budget. Long-press a group to add a category, rename the group or edit its note. The **Categories** button adds a group or a category and lists **Hidden categories**; tap one to show it again. Changes sync like budget edits. [Category menu](screenshots/category-menu.png) · [Categories button](screenshots/categories-button.png) |
 | See if a change synced | Tap the sync indicator below the month name. **Budget notes** also shows the status of its background refresh. |
 
 ## Scheduled transactions

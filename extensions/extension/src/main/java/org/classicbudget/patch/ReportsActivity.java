@@ -78,8 +78,10 @@ public final class ReportsActivity extends Activity {
         String activityCategory = getIntent().getStringExtra("budget-activity-category");
         if (activityMonth != null && activityMonth.matches("[0-9]{4}-[0-9]{2}") && activityCategory != null) {
             String title = getIntent().getStringExtra("budget-activity-title");
-            reportScroll.post(() -> new ReportTransactions(this, ReportTable.budgetActivity(data, activityMonth, activityCategory))
-                .open(title, this::finish));
+            // Only the list: the report under it is never drawn, also not after an edit.
+            listOnly = true;
+            reportScroll.post(() -> ReportTransactions.show(this,
+                () -> ReportTable.budgetActivity(data, activityMonth, activityCategory), title, this::finish));
             return;
         }
         render();
@@ -330,6 +332,7 @@ public final class ReportsActivity extends Activity {
     /** All transactions of the budget in the report detail list (search, sort, account/payee/type). */
     void searchAll() {
         ReportTransactions list = new ReportTransactions(this, ReportTable.allTransactions(data));
+        list.again = () -> ReportTable.allTransactions(data);
         list.enableSearch(new java.io.File(data.db.getPath()).getName());
         list.open(tr("All transactions", "Wszystkie transakcje"));
     }
@@ -351,6 +354,8 @@ public final class ReportsActivity extends Activity {
 
     /** List waiting for the original editor's result (090). */
     ReportTransactions editing;
+    /** Opened from Budgeting for the transactions of one category. */
+    boolean listOnly;
     static final int EDIT_REQUEST = 721;
 
     /** The original editor of an existing transaction, opened as its register does (TRANSACTION_ID). */
@@ -888,7 +893,7 @@ public final class ReportsActivity extends Activity {
     }
 
     Map<String, String> deviceNames() { return DeviceNames.all(this); }
-    protected void onResume(){super.onResume();if(root!=null&&data!=null)render();}
+    protected void onResume(){super.onResume();if(root!=null&&data!=null&&!listOnly)render();}
 
     void person(ReportData.Filter f) {
         Set<String> mine = data.mineDevices(); Map<String, String> names = deviceNames();
@@ -968,8 +973,8 @@ public final class ReportsActivity extends Activity {
     protected void onActivityResult(int request,int result,android.content.Intent intent){super.onActivityResult(request,result,intent);
         if(request==EDIT_REQUEST){
             // Saved or cancelled: re-read either way; the editor may also have deleted the transaction.
-            if(editing!=null)editing.reload(ReportTable.allTransactions(data));
-            render();
+            if(editing!=null)editing.reload();
+            if(!listOnly)render();
             return;
         }
         if(request!=720)return;

@@ -82,13 +82,20 @@ final class ReportTransactions {
     String[] typeNames() { return new String[]{tr("All amounts", "Wszystkie kwoty"), tr("Outflows (−)", "Wychodzące (−)"),
         tr("Inflows / refunds (+)", "Wpływy / zwroty (+)")}; }
 
-    static void show(ReportsActivity a, List<ReportTable.Detail> details, String title) {
-        new ReportTransactions(a, details).open(title);
+    interface Source { List<ReportTable.Detail> read(); }
+    /** Reads the same list again after an edit; null = this list has nothing to edit (scheduled entries). */
+    Source again;
+
+    static void show(ReportsActivity a, Source source, String title, Runnable afterClose) {
+        ReportTransactions list = new ReportTransactions(a, source.read());
+        list.again = source;
+        list.open(title, afterClose);
     }
 
     /** After the original editor closed: the same search, sort and filters over fresh rows. */
-    void reload(List<ReportTable.Detail> fresh) {
-        source = fresh;
+    void reload() {
+        if (again == null) return;
+        source = again.read();
         index();
         refresh();
     }
@@ -451,7 +458,7 @@ final class ReportTransactions {
             memo.setEllipsize(open ? null : TextUtils.TruncateAt.END);
             memo.setText(detail.category + (detail.memo == null || detail.memo.isEmpty() ? "" : " · " + detail.memo));
             Button edit = (Button) card.getChildAt(3);
-            boolean canEdit = filters != null && !selecting && open && detail.id > 0;
+            boolean canEdit = again != null && !selecting && open && detail.id > 0;
             edit.setVisibility(canEdit ? View.VISIBLE : View.GONE);
             PlusUi.id(edit, "report-detail-edit:" + detail.guid);
             // A split part opens its whole split transaction, as in the original register.

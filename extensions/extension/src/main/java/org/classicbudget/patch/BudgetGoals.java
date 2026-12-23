@@ -93,6 +93,8 @@ final class BudgetGoals {
         layout.addView(modes);
         EditText amount = BudgetCellActions.amount(activity, "budget-goal-amount", stored == null ? null : stored.amount);
         amount.setHint(tr("Target amount", "Kwota celu"));
+        amount.setTextColor(BudgetUi.text(activity));
+        for (RadioButton choice : new RadioButton[]{fixed, refill}) choice.setTextColor(BudgetUi.text(activity));
         layout.addView(amount);
         AlertDialog.Builder builder = new PlusTheme.Alert(activity).setTitle(row.name + " · " + tr("Goal", "Cel"))
             .setView(layout).setNegativeButton(tr("Cancel", "Anuluj"), null)

@@ -120,7 +120,7 @@ final class BulkCategoryControls {
             int changed = BulkCategory.apply(activity.getApplicationContext(), budget, plan);
             return () -> {
                 if (list.selecting) list.toggleSelection();
-                list.reload(ReportTable.allTransactions(activity.data));
+                list.reload();
                 activity.render();
                 Toast.makeText(activity, tr("Transactions updated: ", "Zmieniono transakcje: ") + changed, Toast.LENGTH_LONG).show();
             };
@@ -139,7 +139,7 @@ final class BulkCategoryControls {
                     .setMessage(tr("The budget may have changed. Refresh the results and select the transactions again.",
                         "Budżet mógł się zmienić. Odśwież wyniki i ponownie zaznacz transakcje."))
                     .setPositiveButton(tr("Refresh results", "Odśwież wyniki"), (dialog, which) ->
-                        list.reload(ReportTable.allTransactions(activity.data))).show();
+                        list.reload()).show();
             }
             Runnable done = result;
             activity.runOnUiThread(() -> {

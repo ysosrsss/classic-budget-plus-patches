@@ -178,10 +178,9 @@ final class DesktopReports {
     }
     void details(ReportData.Filter filter,ReportTable.Row row,String month){
         if(a.hide){new PlusTheme.Alert(a).setMessage(tr("Show amounts to open transaction details.","Włącz widoczność kwot, aby otworzyć szczegóły transakcji.")).setPositiveButton("OK",null).show();return;}
-        final List<ReportTable.Detail> all = ReportTable.details(a.data, filter, row, month);
         String title = row == null ? tr("Transactions", "Transakcje") : row.name;
         if (month != null) title += " · " + ReportsActivity.label(month);
-        ReportTransactions.show(a, all, title);
+        ReportTransactions.show(a, () -> ReportTable.details(a.data, filter, row, month), title, null);
     }
 
     /** Colours of the phone style (bars). The desktop ring keeps the desktop app's colours. */

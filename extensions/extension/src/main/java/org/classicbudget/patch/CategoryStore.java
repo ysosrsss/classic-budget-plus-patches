@@ -171,8 +171,8 @@ public final class CategoryStore {
         if (item == null) return tr("It is not in the budget any more.", "Nie ma jej już w budżecie.");
         if (item.version == null) return null;
         if (!note(item).known)
-            return tr("The desktop note of this " + (item.group ? "group" : "category") + " is unknown, so the desktop could lose it. Use “Refresh index” on the budget screen once.",
-                "Nie znam notatki " + (item.group ? "tej grupy" : "tej kategorii") + " z komputera, więc komputer mógłby ją skasować. Użyj raz „Odśwież indeks” na ekranie budżetu.");
+            return tr("The desktop note of this " + (item.group ? "group" : "category") + " is unknown, so the desktop could lose it. Refresh the budget notes (ⓘ at the bottom of Budgeting) once.",
+                "Nie znam notatki " + (item.group ? "tej grupy" : "tej kategorii") + " z komputera, więc komputer mógłby ją skasować. Odśwież notatki budżetu (ⓘ na dole ekranu Budżet).");
         return null;
     }
 

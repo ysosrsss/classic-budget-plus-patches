@@ -138,6 +138,18 @@ public final class BudgetStore {
 
     /** Visible categories of normal groups (no Hidden/Income/internal), in desktop order, with amounts of the month. */
     public List<Row> rows(String month) {
+        List<Row> out = cells(month);
+        lastMath = BudgetMath.compute(db, month);
+        for (Row r : out) {
+            r.balance = BudgetMath.get(lastMath.balance, r.categoryId);
+            r.opening = BudgetMath.get(lastMath.opening, r.categoryId);
+            r.confined = lastMath.confined.contains(r.categoryId);
+        }
+        return out;
+    }
+
+    /** Budgeted amount and activity only, without the balances (enough for Quick budget; keeps [lastMath]). */
+    private List<Row> cells(String month) {
         Map<Long, Row> out = new LinkedHashMap<Long, Row>();
         String sql = "SELECT c._id, c.guid, c.name, m.name, m.guid, b.amount, b.version, b.guid, b.overspendHandling"
             + " FROM categoryTable c JOIN masterCategoryTable m ON m._id = c.masterCategoryId"
@@ -165,12 +177,6 @@ public final class BudgetStore {
         try (Cursor c = db.rawQuery(activity, new String[]{month})) {
             while (c.moveToNext()) { Row r = out.get(c.getLong(0)); if (r != null) r.activity = c.getLong(1); }
         }
-        lastMath = BudgetMath.compute(db, month);
-        for (Row r : out.values()) {
-            r.balance = BudgetMath.get(lastMath.balance, r.categoryId);
-            r.opening = BudgetMath.get(lastMath.opening, r.categoryId);
-            r.confined = lastMath.confined.contains(r.categoryId);
-        }
         return new ArrayList<Row>(out.values());
     }
 
@@ -186,11 +192,11 @@ public final class BudgetStore {
     /** Why a cell cannot be changed now, or null. */
     public String blocked(String month, Row row) {
         if (!BudgetNotes.monthKnown(context, dataFolder, month))
-            return PlusLang.tr("This month is not in the budget files yet (desktop creates months). Refresh the index or pick another month.",
-                "Tego miesiąca nie ma jeszcze w plikach budżetu (tworzy je komputer). Odśwież indeks albo wybierz inny miesiąc.");
+            return PlusLang.tr("This month is not in the budget files yet (desktop creates months). Refresh the budget notes (ⓘ at the bottom of Budgeting) or pick another month.",
+                "Tego miesiąca nie ma jeszcze w plikach budżetu (tworzy je komputer). Odśwież notatki budżetu (ⓘ na dole ekranu Budżet) albo wybierz inny miesiąc.");
         if (row.hasRow && !note(row).known)
-            return PlusLang.tr("The note of this budget cell is unknown, so the desktop could lose it. Use “Refresh index” once.",
-                "Nie znam notatki tej komórki budżetu, więc komputer mógłby ją skasować. Użyj raz „Odśwież indeks”.");
+            return PlusLang.tr("The note of this budget cell is unknown, so the desktop could lose it. Refresh the budget notes (ⓘ at the bottom of Budgeting) once.",
+                "Nie znam notatki tej komórki budżetu, więc komputer mógłby ją skasować. Odśwież notatki budżetu (ⓘ na dole ekranu Budżet).");
         return null;
     }
 
@@ -325,6 +331,13 @@ public final class BudgetStore {
         return quick(month, rows, mode, Collections.<String>emptySet());
     }
 
+    /** "Only cover negatives": without the changes that would take a surplus back. */
+    static List<Change> onlyNegative(List<Change> changes) {
+        List<Change> out = new ArrayList<Change>();
+        for (Change change : changes) if (change.row.balance < 0) out.add(change);
+        return out;
+    }
+
     /** Exclusions affect explicit bulk operations, by stable category GUID, never by display name. */
     public List<Change> quick(String month, List<Row> rows, int mode, Set<String> excluded) {
         if (mode < BUDGETED_LAST_MONTH || mode > EMPTY_BALANCE_ZERO) throw new IllegalArgumentException("Unknown budget operation");
@@ -354,7 +367,7 @@ public final class BudgetStore {
         List<Map<Long, Row>> past = new ArrayList<Map<Long, Row>>();
         if (mode != ZERO) for (int i = 1; i <= count; i++) {
             Map<Long, Row> byId = new LinkedHashMap<Long, Row>();
-            for (Row r : rows(shift(month, -i))) byId.put(r.categoryId, r);
+            for (Row r : cells(shift(month, -i))) byId.put(r.categoryId, r);
             past.add(byId);
         }
         for (Row r : rows) {

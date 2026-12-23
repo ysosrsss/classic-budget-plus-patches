@@ -75,7 +75,7 @@ public final class ReportTable {
     static String localized(String name){return "Uncategorized".equals(name)?PlusLang.tr("Uncategorized","Bez kategorii"):"__Hidden__".equals(name)?PlusLang.tr("Hidden Categories","Ukryte kategorie"):name;}
 
     public static final class Detail {public String date,account,accountGuid,payee,payeeGuid,category,memo,guid;public long amount;
-        /** txnTable ids, set only by allTransactions (090): the row to open in the original editor. */
+        /** txnTable ids: the row to open in the original editor (0 = nothing to edit, e.g. a scheduled entry). */
         public long id,parentId;
         public int clearance = -1;
         public boolean needsCategory;
@@ -97,11 +97,11 @@ public final class ReportTable {
             else if(scope.group!=Long.MIN_VALUE){w.sql.append(" AND COALESCE(m._id,-1)=CAST(? AS INTEGER)");w.args.add(String.valueOf(scope.group));}
             if(scope.payee!=Long.MIN_VALUE){w.sql.append(" AND COALESCE(t.payeeId,pt.payeeId,-1)=CAST(? AS INTEGER)");w.args.add(String.valueOf(scope.payee));}
         }
-        String sql="SELECT t.guid,t.date,a.name,COALESCE(p.name,'—'),COALESCE(c.name,'Uncategorized'),COALESCE(t.memo,''),t.amount,a.guid,p.guid"+ReportData.JOINS
+        String sql="SELECT t.guid,t.date,a.name,COALESCE(p.name,'—'),COALESCE(c.name,'Uncategorized'),COALESCE(t.memo,''),t.amount,a.guid,p.guid,t._id,COALESCE(t.parentId,0)"+ReportData.JOINS
             +" LEFT JOIN payeeTable p ON p._id=COALESCE(t.payeeId,pt.payeeId)"+w.sql+" ORDER BY t.date DESC,t._id DESC";
         List<Detail> out=new ArrayList<Detail>();
         try(Cursor c=data.db.rawQuery(sql,w.args.toArray(new String[0]))){while(c.moveToNext()){
-            Detail d=new Detail();d.guid=c.getString(0);d.date=c.getString(1);d.account=c.getString(2);d.payee=c.getString(3);d.category=localized(c.getString(4));d.memo=c.getString(5);d.amount=c.getLong(6);d.accountGuid=c.getString(7);d.payeeGuid=c.getString(8);out.add(d);
+            Detail d=new Detail();d.guid=c.getString(0);d.date=c.getString(1);d.account=c.getString(2);d.payee=c.getString(3);d.category=localized(c.getString(4));d.memo=c.getString(5);d.amount=c.getLong(6);d.accountGuid=c.getString(7);d.payeeGuid=c.getString(8);d.id=c.getLong(9);d.parentId=c.getLong(10);out.add(d);
         }}return out;
     }
 
@@ -156,7 +156,7 @@ public final class ReportTable {
 
     /** Same ledger rows used for the Activity cell in the budget table, including refunds. */
     static List<Detail> budgetActivity(ReportData data, String month, String categoryGuid) {
-        String sql = "SELECT t.guid,t.date,a.name,COALESCE(p.name,'—'),c.name,COALESCE(t.memo,''),t.amount,a.guid,p.guid"
+        String sql = "SELECT t.guid,t.date,a.name,COALESCE(p.name,'—'),c.name,COALESCE(t.memo,''),t.amount,a.guid,p.guid,t._id,COALESCE(t.parentId,0)"
             + " FROM txnTable t JOIN accountTable a ON a._id=t.accountId JOIN categoryTable c ON c._id=t.categoryId"
             + " LEFT JOIN txnTable pt ON pt._id=t.parentId LEFT JOIN payeeTable p ON p._id=COALESCE(t.payeeId,pt.payeeId)"
             + " WHERE t.deleted=0 AND a.deleted=0 AND a.onBudget=1 AND c.guid=? AND substr(t.date,1,7)=?"
@@ -174,6 +174,8 @@ public final class ReportTable {
                 row.amount = cursor.getLong(6);
                 row.accountGuid = cursor.getString(7);
                 row.payeeGuid = cursor.getString(8);
+                row.id = cursor.getLong(9);
+                row.parentId = cursor.getLong(10);
                 details.add(row);
             }
         }

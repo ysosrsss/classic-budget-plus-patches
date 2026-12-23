@@ -116,7 +116,7 @@ public final class BudgetIndexService extends Service {
                             + PlusLang.tr(", budget cells: ", ", komórki budżetu: ") + r.cells;
                     if (r.remaining > 0)
                         text += "\n\n" + PlusLang.tr("Not read yet: ", "Jeszcze nieodczytane: ") + r.remaining
-                                + PlusLang.tr(". Tap Refresh index again to continue from here.", ". Naciśnij ponownie „Odśwież indeks”, aby dokończyć.")
+                                + PlusLang.tr(". Refresh the budget notes again to continue from here.", ". Odśwież notatki budżetu jeszcze raz, aby dokończyć.")
                                 + (r.cause == null ? "" : "\n(" + r.cause + ")");
                 } catch (Throwable e) {
                     DavProvider.diagnostic(e);
