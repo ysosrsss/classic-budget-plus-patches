@@ -23,8 +23,9 @@ public final class FolderSetupActivity extends PlusScreen {
         int pad = (int) (24 * getResources().getDisplayMetrics().density); content.setPadding(pad, pad, pad, pad);
         TextView intro = new TextView(this);
         intro.setText(tr("A folder synced e.g. by Syncthing-Fork. The app writes only this phone's registration and its own changes.\n\nTEST build: choose the long-named subfolder in ClassicBudgetLab_TEST with the synthetic budget. Do not choose a real budget.\n\nIn Syncthing add to ignore patterns: (?d).cbtmp-* and (?d).cbold-*", "Folder synchronizowany np. przez Syncthing-Fork. Aplikacja zapisuje tylko rejestrację tego telefonu i jego zmiany.\n\nWersja TEST: wybierz podfolder o długiej nazwie w ClassicBudgetLab_TEST ze sztucznym budżetem. Nie wybieraj prawdziwego budżetu.\n\nW Syncthingu dodaj do ignorowanych: (?d).cbtmp-* oraz (?d).cbold-*"));
-        if (!PlusEdition.TEST_ONLY) intro.setText(tr("A folder synced e.g. by Syncthing-Fork, with the budget (.ynabSettings.yroot and the .ynab4 folder). The app writes only this phone's registration and its own changes.\n\nIn Syncthing add to ignore patterns: (?d).cbtmp-* and (?d).cbold-*",
-            "Folder synchronizowany np. przez Syncthing-Fork, z budżetem (.ynabSettings.yroot i folder .ynab4). Aplikacja zapisuje tylko rejestrację tego telefonu i jego zmiany.\n\nW Syncthingu dodaj do ignorowanych: (?d).cbtmp-* oraz (?d).cbold-*"));
+        if (!PlusEdition.TEST_ONLY) intro.setText(tr("A folder synced e.g. by Syncthing-Fork, with the budget (.ynabSettings.yroot and the .ynab4 folder). The app writes only this phone's registration and its own changes.\n\nIn Syncthing add to ignore patterns: \n(?d).cbtmp-*\n(?d).cbold-*",
+            "Folder synchronizowany np. przez Syncthing-Fork, z budżetem (.ynabSettings.yroot i folder .ynab4). Aplikacja zapisuje tylko rejestrację tego telefonu i jego zmiany.\n\nW Syncthingu dodaj do ignorowanych:\n(?d).cbtmp-*\n(?d).cbold-*"));
+        intro.setPadding(0, 0, 0, pad / 2);
         content.addView(intro);
         choose = PlusUi.style(new Button(this), true); choose.setText(tr("Choose folder", "Wybierz folder")); PlusUi.id(choose, "folder-choose"); content.addView(choose);
         status = new TextView(this); status.setTextIsSelectable(true); content.addView(status);

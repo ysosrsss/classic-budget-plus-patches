@@ -96,7 +96,17 @@ public final class WritePolicy {
     }
     static final String DEVICE_TAKEOVER_PREFS = "cb-plus-device-takeover";
     static String registrationGuid(android.content.Context context, File data, String baseGuid) {
-        return context.getSharedPreferences(DEVICE_TAKEOVER_PREFS, 0).getString("guid:" + data.getPath(), baseGuid);
+        android.content.SharedPreferences saved = context.getSharedPreferences(DEVICE_TAKEOVER_PREFS, 0);
+        String exact = saved.getString("guid:" + data.getPath(), null);
+        if (exact != null) return exact;
+        // After "Change sync method" the same budget (unique folder names) may lie at another path.
+        String place = "/" + new File(data.getParent() == null ? "" : data.getParent()).getName() + "/" + data.getName(), moved = null;
+        for (Map.Entry<String, ?> entry : saved.getAll().entrySet()) {
+            if (!entry.getKey().startsWith("guid:") || !entry.getKey().endsWith(place)) continue;
+            if (moved != null && !moved.equals(entry.getValue())) return baseGuid;
+            moved = String.valueOf(entry.getValue());
+        }
+        return moved == null ? baseGuid : moved;
     }
     /**
      * Our own registration when the local note of it is gone (app data cleared, "Change sync method",

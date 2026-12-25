@@ -172,7 +172,7 @@ public final class CategoryStore {
         if (item.version == null) return null;
         if (!note(item).known)
             return tr("The desktop note of this " + (item.group ? "group" : "category") + " is unknown, so the desktop could lose it. Refresh the budget notes (ⓘ at the bottom of Budgeting) once.",
-                "Nie znam notatki " + (item.group ? "tej grupy" : "tej kategorii") + " z komputera, więc komputer mógłby ją skasować. Odśwież notatki budżetu (ⓘ na dole ekranu Budżet).");
+                "Nie znam notatki " + (item.group ? "tej grupy" : "tej kategorii") + " z komputera, więc komputer mógłby ją skasować. Odśwież notatki budżetu (ⓘ na dole Budżetowania).");
         return null;
     }
 
@@ -300,6 +300,7 @@ public final class CategoryStore {
         } catch (Exception problem) { error[0] = problem; throw new RuntimeException(problem); } } };
         try { BudgetStore.call(store.adapter, "a", new Class<?>[]{Runnable.class}, operation); }
         catch (Exception failed) { throw error[0] != null ? error[0] : failed; }
-        store.afterCommit();
+        // Names, notes, groups and hiding leave every balance as it was.
+        store.syncing = store.afterCommit(java.util.Collections.<Long>emptyList());
     }
 }

@@ -372,6 +372,19 @@ final class UnknownAlerts {
         return null;
     }
 
+    /** "Skip older…": drops these; [restore] puts them back, next to any that came meanwhile. */
+    static synchronized void removeAll(Context context, List<Entry> gone) {
+        List<Entry> left = list(context);
+        for (Entry e : gone) left = without(left, e.id);
+        MerchantStore.prefs(context).edit().putString(KEY, encode(left)).apply();
+    }
+
+    static synchronized void restore(Context context, List<Entry> back) {
+        List<Entry> all = list(context);
+        for (Entry e : back) if (find(context, e.id) == null) all.add(e);
+        MerchantStore.prefs(context).edit().putString(KEY, encode(fresh(all, System.currentTimeMillis()))).apply();
+    }
+
     static synchronized void remove(Context context, String id) {
         MerchantStore.prefs(context).edit().putString(KEY, encode(without(list(context), id))).apply();
     }

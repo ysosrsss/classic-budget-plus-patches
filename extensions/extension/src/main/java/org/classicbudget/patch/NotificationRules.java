@@ -67,7 +67,7 @@ final class NotificationRules {
             account[0] = guids.get(chosen);
             TextView[] shown = new TextView[1];
             shown[0] = PlusUi.choiceField(body, tr("Bank account ", "Rachunek ") + mask + tr(" is the account", " to konto"), names.get(chosen), () ->
-                new AlertDialog.Builder(activity).setTitle(tr("YNAB account", "Konto YNAB"))
+                new PlusTheme.Plain(activity).setTitle(tr("YNAB account", "Konto YNAB"))
                     .setSingleChoiceItems(names.toArray(new String[0]), guids.indexOf(account[0]), (d, which) -> {
                         account[0] = guids.get(which);
                         shown[0].setText(names.get(which));
@@ -159,7 +159,7 @@ final class NotificationRules {
     }
 
     private static void message(Activity activity, String detail) {
-        new AlertDialog.Builder(activity).setMessage(detail == null ? tr("Could not open the assignments.", "Nie udało się otworzyć przypisań.") : detail)
+        new PlusTheme.Plain(activity).setMessage(detail == null ? tr("Could not open the assignments.", "Nie udało się otworzyć przypisań.") : detail)
             .setPositiveButton("OK", null).show();
     }
 }

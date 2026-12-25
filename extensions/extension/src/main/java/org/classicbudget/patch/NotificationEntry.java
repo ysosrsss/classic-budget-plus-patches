@@ -175,7 +175,7 @@ public final class NotificationEntry {
     }
 
     private static void offerFound(Activity activity, BankImportStore store, MerchantNames.Seen entry, InBudget found) {
-        new AlertDialog.Builder(activity)
+        new PlusTheme.Plain(activity)
             .setTitle(entry.inflow ? tr("This inflow may already be in the budget", "Ten wpływ może już być w budżecie")
                 : tr("This expense may already be in the budget", "Ten wydatek może już być w budżecie"))
             .setMessage(tr("Same account and amount: ", "To samo konto i kwota: ") + found.describe())
@@ -231,7 +231,7 @@ public final class NotificationEntry {
                 text = tr("Linked to: ", "Powiązana z: ") + found.describe();
             }
         }
-        new AlertDialog.Builder(activity)
+        new PlusTheme.Plain(activity)
             .setTitle(tr("This transaction is already in the budget", "Ta operacja jest już w budżecie"))
             .setMessage(text)
             .setPositiveButton("OK", null)
@@ -286,7 +286,7 @@ public final class NotificationEntry {
             + name + " · " + NotificationReviewActivity.amount(entry) + " · " + PlusUi.day(s.date) + "\n\n"
             + tr("Enter it now with the date of the notification. The scheduler will not add it again; the next one stays scheduled.",
                 "Wprowadź ją teraz z datą powiadomienia. Harmonogram nie doda jej drugi raz; kolejna zostaje zaplanowana.");
-        new AlertDialog.Builder(activity)
+        new PlusTheme.Plain(activity)
             .setTitle(tr("Scheduled transaction", "Transakcja zaplanowana"))
             .setMessage(text)
             .setPositiveButton(tr("Enter scheduled", "Wprowadź zaplanowaną"), (d, w) -> {
@@ -436,7 +436,7 @@ public final class NotificationEntry {
             }
             boolean confirmed = takeConfirmation(activity);
             if (!confirmed && similarTransaction(store, accountId, amount, date(state), payee)) {
-                new AlertDialog.Builder(activity).setTitle(entry.inflow ? tr("A similar inflow is already in the budget", "Podobny wpływ jest już w budżecie")
+                new PlusTheme.Plain(activity).setTitle(entry.inflow ? tr("A similar inflow is already in the budget", "Podobny wpływ jest już w budżecie")
                     : tr("A similar expense is already in the budget", "Podobny wydatek jest już w budżecie"))
                     .setMessage(tr("Check whether it is a separate transaction on this account.", "Sprawdź, czy to osobna operacja na tym koncie."))
                     .setNegativeButton(tr("Cancel", "Anuluj"), null)
@@ -494,9 +494,12 @@ public final class NotificationEntry {
             if (rows.moveToFirst()) saved = rows.getString(0);
         }
         if (saved == null || saved.trim().isEmpty() || saved.startsWith("Transfer")) return;
-        PayeeRules.Rule rule = PayeeRules.find(entry.name, RuleDialog.load(activity));
-        String filled = rule == null ? BankImportCore.safePayee(entry.name) : rule.payee;
-        if (saved.trim().equalsIgnoreCase(filled == null ? "" : filled.trim())) return;
+        // The same plan that filled the form: a transfer rule that did not apply there keeps the bank's name.
+        List<PayeeRules.Rule> rules = RuleDialog.load(activity);
+        Plan plan = plan(store, entry, rules);
+        if (saved.trim().equalsIgnoreCase(plan.payee == null ? "" : plan.payee.trim())) return;
+        PayeeRules.Rule rule = !plan.fromRule ? null
+            : PayeeRules.find(entry.name, rules, plan.account == null ? null : plan.account.guid);
         changedPayee = new String[] {entry.name, rule == null ? PayeeRules.suggest(entry.name) : rule.pattern, saved.trim()};
     }
 
@@ -532,7 +535,7 @@ public final class NotificationEntry {
         for (MerchantNames.Seen entry : MerchantStore.list(activity)) {
             if (entry.id.equals(id)) return entry;
         }
-        throw new EnableBankingCore.BankException(tr("This notification is no longer in the drawer.", "Nie ma już tego powiadomienia w szufladzie."));
+        throw new EnableBankingCore.BankException(tr("This notification is no longer in “To review”.", "Nie ma już tego powiadomienia na liście „Do przejrzenia”."));
     }
 
     private static boolean alreadySaved(BankImportStore store, String id) {
@@ -573,7 +576,7 @@ public final class NotificationEntry {
     }
 
     private static void message(Activity activity, String explanation) {
-        new AlertDialog.Builder(activity).setMessage(explanation).setPositiveButton("OK", null).show();
+        new PlusTheme.Plain(activity).setMessage(explanation).setPositiveButton("OK", null).show();
     }
 
     private static String error(Exception failure) {

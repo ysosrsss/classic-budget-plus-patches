@@ -42,12 +42,15 @@ final class BudgetUi {
     /** Width left for the content of a window with 24 dp at the sides. */
     static int inner(BudgetActivity a) { return a.px(Math.min(a.getResources().getConfiguration().screenWidthDp, 560) - 32 - 48); }
 
+    /** Lets a long name go to the next line after its hyphen; Android would cut the word at any letter. */
+    static String breaking(String name) { return name.replaceAll("(?<=\\p{L}-)(?=\\p{L})", "\u200B"); }
+
     /** Name, old amount → new amount; the amounts of all lines of a list end at the same place. */
     static LinearLayout change(BudgetActivity a, String name, String before, String after, boolean negative, int[] widths) {
         LinearLayout l = new LinearLayout(a);
         l.setGravity(Gravity.CENTER_VERTICAL);
         l.setMinimumHeight(a.px(30));
-        TextView n = text(a, name, 14, text(a), false);
+        TextView n = text(a, breaking(name), 14, text(a), false);
         n.setPadding(0, a.px(3), a.px(8), a.px(3));
         l.addView(n, new LinearLayout.LayoutParams(0, -2, 1));
         TextView old = text(a, before, 13, muted(a), false), arrow = text(a, "→", 13, muted(a), false);
@@ -57,7 +60,7 @@ final class BudgetUi {
         a.fitAmount(now, widths[1]);
         arrow.setGravity(Gravity.CENTER);
         l.addView(old, new LinearLayout.LayoutParams(widths[0], -2));
-        l.addView(arrow, new LinearLayout.LayoutParams(a.px(26), -2));
+        l.addView(arrow, new LinearLayout.LayoutParams(a.px(22), -2));
         l.addView(now, new LinearLayout.LayoutParams(widths[1], -2));
         l.setContentDescription(name + ": " + before + " → " + after);
         return l;
@@ -68,7 +71,7 @@ final class BudgetUi {
         LinearLayout l = new LinearLayout(a);
         l.setGravity(Gravity.CENTER_VERTICAL);
         l.setMinimumHeight(a.px(30));
-        TextView n = text(a, name, 14, muted(a), false), value = text(a, amount, 13, muted(a), false);
+        TextView n = text(a, breaking(name), 14, muted(a), false), value = text(a, amount, 13, muted(a), false);
         n.setPadding(0, a.px(3), a.px(8), a.px(3));
         value.setSingleLine(true);
         l.addView(n, new LinearLayout.LayoutParams(0, -2, 1));

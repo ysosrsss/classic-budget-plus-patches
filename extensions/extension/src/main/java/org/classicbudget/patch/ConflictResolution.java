@@ -41,13 +41,15 @@ final class ConflictResolution {
             int unresolved = 0;
             for (Iterator<String> keys = records.keys(); keys.hasNext();) {
                 String key = keys.next();
-                if (resolvedVersion(db, key) != null) continue;
-                JSONObject record = records.getJSONObject(key);
-                if (settledLater(db, record) || changedSince(db, record) || sameScheduledEntry(db, record)) continue;
-                unresolved++;
+                if (!settled(db, key, records.getJSONObject(key))) unresolved++;
             }
             return unresolved;
         }
+    }
+
+    /** Nothing is left to decide: chosen in Plus, settled by a later change, or the same scheduled entry twice. */
+    static boolean settled(SQLiteDatabase db, String key, JSONObject record) {
+        return resolvedVersion(db, key) != null || settledLater(db, record) || changedSince(db, record) || sameScheduledEntry(db, record);
     }
 
     /**

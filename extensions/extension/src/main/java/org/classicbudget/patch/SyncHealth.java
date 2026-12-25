@@ -121,6 +121,9 @@ public final class SyncHealth {
     static String problem(Throwable error) {
         for (int depth = 0; error != null && depth < 8; depth++, error = error.getCause()) {
             if (error.getClass().getName().equals("com.dropbox.core.r")) return "auth";
+            // The original has just made the budget read only: its copy is behind this phone's own registration
+            // (e.g. data restored from an older Android backup). Another sync cannot help, only a new import.
+            if (error.getClass().getName().equals("com.youneedabudget.ynab.core.cloud.d")) return "reload";
             String message = error.getMessage();
             if (message == null) continue;
             if (message.contains("LOCAL_SYNC_CONFLICT_REQUIRES_REVIEW") || message.contains("SAF_SYNC_CONFLICT")) return "files";
@@ -185,6 +188,8 @@ public final class SyncHealth {
                 "Różne wersje transakcji. Sprawdź konflikt.");
             case "conflictStore": return PlusLang.tr("Saved conflict information needs review.",
                 "Zapisane informacje o konfliktach wymagają sprawdzenia.");
+            case "reload": return PlusLang.tr("The budget on this phone must be loaded again.",
+                "Budżet na tym telefonie wymaga ponownego wczytania.");
             case "auth": return PlusLang.tr("The sync service needs a new sign-in.", "Usługa synchronizacji wymaga ponownego logowania.");
             case "limit": return PlusLang.tr("The sync service limited requests. Try again later.", "Usługa ograniczyła liczbę żądań. Spróbuj później.");
             case "send": return PlusLang.tr("Changes could not be sent. Check synchronization.", "Nie udało się wysłać zmian. Sprawdź synchronizację.");
@@ -197,7 +202,9 @@ public final class SyncHealth {
         File file = database(context, id);
         if (file == null) return null;
         try (SQLiteDatabase db = SQLiteDatabase.openDatabase(file.getPath(), null, SQLiteDatabase.OPEN_READONLY)) {
-            return new Counts(count(db, "txnTable"), count(db, "scheduledTxnTable"), count(db, "cbBudgetOutbox"),
+            return new Counts(count(db, "txnTable"), count(db, "scheduledTxnTable"),
+                // Budgeted amounts and changed categories (CategoryStore) wait in their own queues.
+                count(db, "cbBudgetOutbox") + count(db, "cbCategoryOutbox"),
                 count(db, "payeeTable") + count(db, "payeeLocationsTable"));
         } catch (RuntimeException unavailable) {
             return null;
@@ -230,6 +237,13 @@ public final class SyncHealth {
         } catch (Exception unavailable) {
             return false;
         }
+    }
+
+    /** The original "Re-import now" of a read-only budget: a fresh local copy under the same device letter. */
+    static Intent reload(String id) throws Exception {
+        Class<?> budgetType = Class.forName("com.youneedabudget.ynab.core.cloud.g");
+        Object budget = budgetType.getMethod("d", String.class).invoke(null, id);
+        return (Intent) Class.forName("com.youneedabudget.ynab.core.cloud.l").getMethod("a", budgetType).invoke(null, budget);
     }
 
     static final class Counts {

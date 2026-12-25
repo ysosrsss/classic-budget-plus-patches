@@ -111,10 +111,11 @@ final class ReportTransactions {
         search.setHint(tr("Search transactions", "Szukaj transakcji"));
         PlusUi.id(search, "report-detail-search");
         searchRow.addView(search, new LinearLayout.LayoutParams(0, a.px(44), 1));
-        searchRow.addView(a.chip(tr("Reset", "Resetuj"), "report-detail-reset", v -> applyFilter(new TransactionFilter())));
+        searchRow.addView(a.chip(tr("Reset", "Resetuj"), "report-detail-reset", v -> applyFilter(new TransactionFilter())), a.apart(searchRow, -2, 0));
         layout.addView(searchRow);
         LinearLayout controls = new LinearLayout(a);
         controls.setBaselineAligned(false);
+        controls.setPadding(0, a.px(4), 0, a.px(4));
         sortButton = a.chip("", "report-detail-sort", v -> new PlusTheme.Alert(a)
             .setTitle(tr("Sort by", "Sortowanie"))
             .setSingleChoiceItems(sortNames(), order, (dialog, which) -> {
@@ -137,7 +138,7 @@ final class ReportTransactions {
             button.setEllipsize(TextUtils.TruncateAt.END);
             // Narrow sides: "Wychodzące" stays in one line with larger text.
             button.setPadding(a.px(2), a.px(5), a.px(2), a.px(5));
-            controls.addView(button, new LinearLayout.LayoutParams(0, -2, 1));
+            controls.addView(button, a.apart(controls, 0, 1));
         }
         layout.addView(controls);
         if (filters != null) layout.addView(filters.controls());
@@ -157,6 +158,7 @@ final class ReportTransactions {
         ListView list = new ListView(a);
         PlusUi.id(list, "report-detail-list");
         list.setDivider(null);
+        list.setDividerHeight(a.px(4));
         list.setAdapter(adapter);
         list.setOnItemClickListener((parent, view, position, id) -> {
             if (selecting) {
@@ -190,8 +192,9 @@ final class ReportTransactions {
         LinearLayout layout = content();
         // Leave room for the dialog title/buttons in landscape as well as portrait.
         int height = Math.min(a.px(600), Math.max(a.px(180), a.getResources().getDisplayMetrics().heightPixels - a.px(200)));
-        FrameLayout frame = new FrameLayout(a);
-        frame.addView(layout, new FrameLayout.LayoutParams(-1, height));
+        LinearLayout frame = new LinearLayout(a);
+        frame.setOrientation(LinearLayout.VERTICAL);
+        frame.addView(layout, PlusUi.shrinking(height));
         AlertDialog dialog = new PlusTheme.Alert(a).setTitle(title).setView(frame)
             .setPositiveButton(tr("Close", "Zamknij"), null).create();
         dialog.setOnShowListener(d -> {
@@ -353,7 +356,7 @@ final class ReportTransactions {
         PlusUi.id(list, "report-detail-payee-options");
         list.setAdapter(choices);
         int height = Math.min(a.px(320), Math.max(a.px(120), a.getResources().getDisplayMetrics().heightPixels - a.px(240)));
-        layout.addView(list, new LinearLayout.LayoutParams(-1, height));
+        layout.addView(list, PlusUi.shrinking(height));
         Runnable update = () -> {
             choices.clear();
             keys.clear();

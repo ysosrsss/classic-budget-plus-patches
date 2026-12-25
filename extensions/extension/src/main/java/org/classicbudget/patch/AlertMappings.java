@@ -91,7 +91,7 @@ final class AlertMappings {
     private void payeeRules() {
         a.list.addView(PlusUi.groupLabel(a, tr("Payee rules","Reguły płatników")));
         LinearLayout card = PlusUi.card(a);
-        PlusUi.row(card, tr("Payee rules…","Reguły płatników…"),
+        PlusUi.row(card, tr("Payee rules","Reguły płatników"),
             tr("Payee → category and account in the transaction form. Works without a bank.","Płatnik → kategoria i konto w formularzu transakcji. Działa bez banku."),
             null, 0, "mapping-payee-rules", () -> a.startActivity(new android.content.Intent(a, PayeeRulesActivity.class)));
         a.list.addView(card, PlusUi.cardParams(a));
@@ -108,7 +108,7 @@ final class AlertMappings {
             String ownName = own < 0 ? "?" : names.get(own), peerName = peer < 0 ? "?" : names.get(peer);
             final String direction = r.sign > 0 ? peerName + " → " + ownName : ownName + " → " + peerName;
             PlusUi.row(card, "„" + r.pattern + "”", tr("Transfer ","Transfer ") + direction, null, 0, "mapping-transfer-rule " + r.pattern, () ->
-                new AlertDialog.Builder(a).setMessage(tr("Remove the rule “","Usunąć regułę „") + r.pattern + "” · " + direction + "?")
+                new PlusTheme.Plain(a).setMessage(tr("Remove the rule “","Usunąć regułę „") + r.pattern + "” · " + direction + "?")
                     .setNegativeButton(tr("Cancel","Anuluj"),null)
                     .setPositiveButton(tr("Remove","Usuń"),(d,w) -> {
                         TransferRules.save(a, TransferRules.remove(rules, r));
@@ -125,7 +125,7 @@ final class AlertMappings {
     }
 
     static String describe(PayeeRules.Rule r) {
-        return tr("Name contains „", "Nazwa zawiera „") + r.pattern + "” → " + r.payee;
+        return tr("Name contains “", "Nazwa zawiera „") + r.pattern + "” → " + r.payee;
     }
 
     private static String hash(String text) throws Exception {
@@ -245,12 +245,17 @@ final class AlertMappings {
                     null, 0, "mapping-add-mask " + pkg, () -> {
                     EditText mask = new EditText(a);
                     mask.setHint("00..1234");
-                    new AlertDialog.Builder(a).setTitle(tr("Account number as in the notification","Numer rachunku jak w powiadomieniu")).setView(mask)
-                        .setPositiveButton("OK",(d,i) -> {
-                            String value = AlertProfile.maskedAccount(mask.getText().toString().trim());
-                            if (NotificationRules.validMask(value)) choose(java.util.Collections.singletonList(new Slot(notifications,prefix + value,true)),tail(value));
-                            else a.info(tr("Use 00..1234 or ****1234","Wpisz maskę w formie 00..1234 lub ****1234"));
-                        }).setNegativeButton(tr("Cancel", "Anuluj"),null).show();
+                    AlertDialog ask = PlusUi.typing(new PlusTheme.Plain(a).setTitle(tr("Account number as in the notification","Numer rachunku jak w powiadomieniu"))
+                        .setPositiveButton("OK",null).setNegativeButton(tr("Cancel", "Anuluj"),null), mask);
+                    ask.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+                        String value = AlertProfile.maskedAccount(mask.getText().toString().trim());
+                        if (!NotificationRules.validMask(value)) {
+                            mask.setError(tr("Use 00..1234 or ****1234","Wpisz maskę w formie 00..1234 lub ****1234"));
+                            return;
+                        }
+                        ask.dismiss();
+                        choose(java.util.Collections.singletonList(new Slot(notifications,prefix + value,true)),tail(value));
+                    });
                 });
             }
             a.list.addView(card, PlusUi.cardParams(a));
@@ -287,7 +292,7 @@ final class AlertMappings {
     private void choose(List<Slot> slots, String label) {
         List<String> options = new ArrayList<>(names);
         options.add(tr("Remove assignment","Usuń przypisanie"));
-        new AlertDialog.Builder(a).setTitle(label).setItems(options.toArray(new String[0]),(d,n) -> {
+        new PlusTheme.Plain(a).setTitle(label).setItems(options.toArray(new String[0]),(d,n) -> {
             for (Slot s : slots) {
                 SharedPreferences.Editor change = s.prefs.edit();
                 if (n == names.size()) change.remove(s.key);
@@ -309,7 +314,7 @@ final class AlertMappings {
     private void undoRow(LinearLayout card) {
         if (removed == null) return;
         final JSONObject rule = removed;
-        PlusUi.row(card, tr("Removed „","Usunięto „") + rule.optString("pattern") + "”", tr("Tap to undo","Dotknij, aby cofnąć"),
+        PlusUi.row(card, tr("Removed “","Usunięto „") + rule.optString("pattern") + "”", tr("Tap to undo","Dotknij, aby cofnąć"),
             tr("Undo","Cofnij"), PlusUi.PILL_OK, "mapping-undo", () -> {
                 removed = null;
                 save("", rule.optString("pattern"), rule.optString("payee"), rule.optString("account",""));
@@ -328,7 +333,7 @@ final class AlertMappings {
         suggested.setAdapter(new android.widget.ArrayAdapter<String>(a,android.R.layout.simple_dropdown_item_1line,payees));
         // Budget payees appear from the first letter; the hint says so (with the default 2 letters the list went unnoticed).
         suggested.setThreshold(1);
-        suggested.setHint(tr("Start typing: payees from the budget","Zacznij pisać: płatnicy z budżetu"));
+        suggested.setHint(tr("Start typing a payee","Zacznij pisać nazwę"));
         android.widget.Button pick = PlusUi.style(new android.widget.Button(a), false);
         pick.setAllCaps(false);
         pick.setText(tr("Choose from the budget payees…","Wybierz z płatników w budżecie…"));
@@ -357,7 +362,7 @@ final class AlertMappings {
             List<String> options = new ArrayList<>();
             options.add(tr("Every account","Każde konto"));
             for (String n : names) options.add(tr("Only ","Tylko ") + n);
-            new AlertDialog.Builder(a).setTitle(tr("Payments from which account?","Płatności z którego konta?"))
+            new PlusTheme.Plain(a).setTitle(tr("Payments from which account?","Płatności z którego konta?"))
                 .setItems(options.toArray(new String[0]),(d,n) -> { scope[0] = n == 0 ? "" : guids.get(n - 1); label.run(); }).show();
         });
         form.addView(only);
@@ -366,7 +371,7 @@ final class AlertMappings {
             public void onTextChanged(CharSequence t, int x, int y, int z) { }
             public void afterTextChanged(android.text.Editable t) { RuleDialog.chain(a, next, t.toString()); }
         });
-        AlertDialog.Builder box = new AlertDialog.Builder(a).setTitle(tr("Bank name → payee","Nazwa z banku → płatnik")).setView(form)
+        AlertDialog.Builder box = new PlusTheme.Plain(a).setTitle(tr("Bank name → payee","Nazwa z banku → płatnik")).setView(form)
             .setNegativeButton(tr("Cancel", "Anuluj"),null).setPositiveButton("OK",null);
         if (existing) box.setNeutralButton(tr("Remove","Usuń"),(d,n) -> {
             try {

@@ -32,8 +32,11 @@ public final class NotificationReviewActivity extends PlusScreen {
     private LinearLayout page;
     private LinearLayout rows;
     private TextView status;
-    private Button viewMode;
+    /** The view of this screen: what waits, all notifications, tools. */
+    private static final int OPEN = 0, HISTORY = 1, TOOLS = 2;
+    private int view = OPEN;
     private boolean showReviewed;
+    private LinearLayout navigation, tools;
     private final SharedPreferences.OnSharedPreferenceChangeListener listener = (prefs, key) -> {
         if (key == null || "seen".equals(key) || UnknownAlerts.KEY.equals(key)) renderRows();
         updateStatus();
@@ -49,6 +52,10 @@ public final class NotificationReviewActivity extends PlusScreen {
         AddonTheme.apply(this);
         super.onCreate(state);
         PlusUi.bar(this);
+        if (state != null && state.getStringArrayList(SKIPPED) != null) {
+            skipped = state.getStringArrayList(SKIPPED);
+            skippedUnknown = UnknownAlerts.decode(state.getString(SKIPPED_UNKNOWN));
+        }
         setTitle(tr("To review", "Do przejrzenia"));
         ScrollView scroll = new ScrollView(this);
         page = new LinearLayout(this);
@@ -57,21 +64,14 @@ public final class NotificationReviewActivity extends PlusScreen {
         page.setPadding(pad, pad, pad, pad);
         scroll.addView(page);
         setContentView(scroll);
-        LinearLayout navigation = new LinearLayout(this);
-        navigation.setGravity(Gravity.END);
-        page.addView(navigation);
-        viewMode = textButton(navigation, tr("History", "Historia"), "notification-inbox-history", v -> {
-            showReviewed = !showReviewed;
-            renderRows();
-        });
-        LinearLayout tools = new LinearLayout(this);
+        if (state != null) view = state.getInt(VIEW, OPEN);
+        showReviewed = view == HISTORY;
+        navigation = new LinearLayout(this);
+        LinearLayout.LayoutParams under = new LinearLayout.LayoutParams(-1, -2);
+        under.bottomMargin = dp(12);
+        page.addView(navigation, under);
+        tools = new LinearLayout(this);
         tools.setOrientation(LinearLayout.VERTICAL);
-        tools.setVisibility(View.GONE);
-        textButton(navigation, tr("Tools", "Narzędzia"), "notification-inbox-tools", v -> {
-            boolean open = tools.getVisibility() == View.VISIBLE;
-            tools.setVisibility(open ? View.GONE : View.VISIBLE);
-            v.setSelected(!open);
-        });
         page.addView(tools);
         hiddenBanner = new LinearLayout(this);
         hiddenBanner.setOrientation(LinearLayout.VERTICAL);
@@ -79,6 +79,7 @@ public final class NotificationReviewActivity extends PlusScreen {
         page.addView(hiddenBanner);
         status = text(tools, "");
         PlusUi.id(status, "notification-inbox-status");
+        status.setTextSize(13);
         // Same rows as the Plus menus and settings.
         // Shown only while Android hides code-like notifications from Plus: on top, not at the end of a long dialog.
         shizukuMenu = PlusUi.card(this);
@@ -156,7 +157,20 @@ public final class NotificationReviewActivity extends PlusScreen {
         }
     }
 
+    private void renderTabs() {
+        navigation.removeAllViews();
+        navigation.addView(PlusUi.segments(this, new String[]{tr("To review", "Do przejrzenia"), tr("History", "Historia"), tr("Tools", "Narzędzia")},
+            new String[]{"notification-inbox-open", "notification-inbox-history", "notification-inbox-tools"}, view, index -> {
+                view = index;
+                showReviewed = index == HISTORY;
+                renderRows();
+            }), new LinearLayout.LayoutParams(-1, -2));
+        tools.setVisibility(view == TOOLS ? View.VISIBLE : View.GONE);
+        rows.setVisibility(view == TOOLS ? View.GONE : View.VISIBLE);
+    }
+
     private void renderRowsNow() {
+        renderTabs();
         rows.removeAllViews();
         List<MerchantNames.Seen> entries = MerchantStore.list(this);
         payeeRules = RuleDialog.load(this);
@@ -165,17 +179,132 @@ public final class NotificationReviewActivity extends PlusScreen {
         } catch (Exception closed) {
             rulesStore = null; // No open budget: only rules for every account.
         }
-        viewMode.setText(showReviewed ? tr("To review", "Do przejrzenia") : tr("History", "Historia"));
+        setTitle(view == HISTORY ? tr("Notification history", "Historia powiadomień") : view == TOOLS ? tr("Notification tools", "Narzędzia powiadomień")
+            : tr("To review", "Do przejrzenia"));
+        int bars = 0;
+        // The question about an imported profile is asked once per profile, on its newest card at the top of the list.
+        java.util.Set<String> questioned = new java.util.HashSet<>();
         if (!showReviewed) {
             List<UnknownAlerts.Entry> unknown = UnknownAlerts.list(this);
+            addSkipBar(entries, unknown);
+            bars = rows.getChildCount();
+            java.util.Set<String> profiles = new java.util.HashSet<>();
+            for (int index = entries.size() - 1; index >= 0; index--) {
+                MerchantNames.Seen entry = entries.get(index);
+                if (entry.reviewed || !waitsForConfirmation(entry.source) || !profiles.add(entry.source)) continue;
+                questioned.add(entry.id);
+                addCard(entry, true);
+            }
             for (int index = unknown.size() - 1; index >= 0; index--) addUnknownCard(unknown.get(index));
         }
         for (int index = entries.size() - 1; index >= 0; index--) {
             MerchantNames.Seen entry = entries.get(index);
-            if (entry.reviewed && !showReviewed) continue;
-            addCard(entry);
+            if (entry.reviewed && !showReviewed || questioned.contains(entry.id)) continue;
+            addCard(entry, false);
         }
-        if (rows.getChildCount() == 0) text(rows, tr("Nothing to review.", "Brak operacji do przejrzenia."));
+        if (rows.getChildCount() == bars) {
+            text(rows, showReviewed ? tr("No notifications yet.", "Brak powiadomień.") : tr("Nothing to review.", "Brak operacji do przejrzenia."));
+            text(rows, tr("Payments read from the notifications of your bank come here. Choose the banks in Tools → Notification settings.",
+                "Tu trafiają płatności odczytane z powiadomień banku. Banki wybierzesz w Narzędzia → Ustawienia powiadomień.")).setTextSize(13);
+        }
+    }
+
+    /** An imported profile that is on and was not confirmed yet. Switched off by "Doesn't match", it asks again when it is back on. */
+    private boolean waitsForConfirmation(String source) {
+        SharedPreferences profiles = AlertProfileListener.prefs(this);
+        return !source.isEmpty() && profiles.getBoolean(AlertProfilesActivity.CONFIRM + source, false) && profiles.getBoolean("on/" + source, false);
+    }
+
+    /** From this many open cards on, they can be skipped together. */
+    private static final int MANY = 3;
+    private static final String VIEW = "view", SKIPPED = "skipped", SKIPPED_UNKNOWN = "skipped-unknown";
+    /** What "Skip older…" closed last, for its "Undo"; kept until the screen is left. */
+    private java.util.ArrayList<String> skipped = new java.util.ArrayList<>();
+    private List<UnknownAlerts.Entry> skippedUnknown = new java.util.ArrayList<>();
+
+    @Override protected void onSaveInstanceState(Bundle state) {
+        super.onSaveInstanceState(state);
+        state.putInt(VIEW, view);
+        state.putStringArrayList(SKIPPED, skipped);
+        state.putString(SKIPPED_UNKNOWN, UnknownAlerts.encode(skippedUnknown));
+    }
+
+    private void addSkipBar(List<MerchantNames.Seen> entries, List<UnknownAlerts.Entry> unknown) {
+        int gone = skipped.size() + skippedUnknown.size();
+        if (gone > 0) {
+            skipRow(tr("Skipped: ", "Pominięte: ") + gone + tr(". The budget has not changed.", ". Budżet bez zmian."), tr("Undo", "Cofnij"), "notification-inbox-skip-undo", () -> {
+                List<String> ids = skipped;
+                List<UnknownAlerts.Entry> back = skippedUnknown;
+                skipped = new java.util.ArrayList<>();
+                skippedUnknown = new java.util.ArrayList<>();
+                UnknownAlerts.restore(this, back);
+                MerchantStore.setReviewed(this, ids, false);
+                renderRows();
+            });
+        }
+        int open = unknown.size();
+        for (MerchantNames.Seen entry : entries) if (!entry.reviewed) open++;
+        if (open >= MANY) skipRow(tr("Waiting: ", "Czeka: ") + open, tr("Skip older…", "Pomiń starsze…"), "notification-inbox-skip-older", this::chooseSkip);
+    }
+
+    private void skipRow(String text, String label, String id, Runnable action) {
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        rows.addView(row, new LinearLayout.LayoutParams(-1, -2));
+        line(row, text, 14, PlusUi.secondary(this)).setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1));
+        Button button = PlusUi.textAction(this, label, action);
+        PlusUi.id(button, id);
+        row.addView(button, new LinearLayout.LayoutParams(-2, dp(48)));
+    }
+
+    private void chooseSkip() {
+        final String today = BankImportStore.today(0), week = BankImportStore.today(7);
+        int all = openBefore(null), beforeToday = openBefore(today), beforeWeek = openBefore(week);
+        final List<String> labels = new java.util.ArrayList<>();
+        final List<Runnable> actions = new java.util.ArrayList<>();
+        if (beforeWeek > 0 && beforeWeek < beforeToday) {
+            labels.add(tr("Older than 7 days", "Starsze niż 7 dni") + " (" + beforeWeek + ")");
+            actions.add(() -> skipBefore(week));
+        }
+        if (beforeToday > 0 && beforeToday < all) {
+            labels.add(tr("Before today", "Sprzed dzisiaj") + " (" + beforeToday + ")");
+            actions.add(() -> skipBefore(today));
+        }
+        labels.add(tr("Before a date…", "Sprzed wybranej daty…"));
+        actions.add(() -> PlusUi.pickDate(this, "", null, this::skipBefore));
+        labels.add(tr("All", "Wszystkie") + " (" + all + ")");
+        actions.add(() -> skipBefore(null));
+        new PlusTheme.Plain(this).setTitle(tr("Skip notifications", "Pomiń powiadomienia"))
+            .setItems(labels.toArray(new String[0]), (d, i) -> actions.get(i).run())
+            .setNegativeButton(tr("Cancel", "Anuluj"), null).show();
+    }
+
+    private static String dayOf(long millis) {
+        return new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.ROOT).format(new Date(millis));
+    }
+
+    /** Open cards dated before [date] (null: all of them). */
+    private int openBefore(String date) {
+        int count = 0;
+        for (MerchantNames.Seen entry : MerchantStore.list(this)) if (!entry.reviewed && (date == null || entry.date.compareTo(date) < 0)) count++;
+        for (UnknownAlerts.Entry entry : UnknownAlerts.list(this)) if (date == null || dayOf(entry.at).compareTo(date) < 0) count++;
+        return count;
+    }
+
+    private void skipBefore(String date) {
+        java.util.ArrayList<String> ids = new java.util.ArrayList<>();
+        List<UnknownAlerts.Entry> unknown = new java.util.ArrayList<>();
+        for (MerchantNames.Seen entry : MerchantStore.list(this)) if (!entry.reviewed && (date == null || entry.date.compareTo(date) < 0)) ids.add(entry.id);
+        for (UnknownAlerts.Entry entry : UnknownAlerts.list(this)) if (date == null || dayOf(entry.at).compareTo(date) < 0) unknown.add(entry);
+        if (ids.isEmpty() && unknown.isEmpty()) {
+            Toast.makeText(this, tr("Nothing before ", "Nic sprzed ") + PlusUi.day(date) + ".", Toast.LENGTH_LONG).show();
+            return;
+        }
+        skipped = ids;
+        skippedUnknown = unknown;
+        UnknownAlerts.removeAll(this, unknown);
+        MerchantStore.setReviewed(this, ids, true);
+        renderRows();
     }
 
     /** Name → YNAB payee assignments, read once per render; the card shows the payee the form will get. */
@@ -192,7 +321,7 @@ public final class NotificationReviewActivity extends PlusScreen {
         }
     }
 
-    private void addCard(MerchantNames.Seen entry) {
+    private void addCard(MerchantNames.Seen entry, boolean confirm) {
         boolean dark = AddonTheme.dark(this);
         int warning = dark ? 0xFFFFD27A : 0xFF8A5A00;
         LinearLayout card = card();
@@ -211,8 +340,6 @@ public final class NotificationReviewActivity extends PlusScreen {
         boolean linked = MerchantStore.claimOf(this, entry.id) != null;
         // Already in the budget: no "Add expense" (a tap only says where it is, NotificationEntry.show).
         boolean inYnab = entry.reviewed && (linked || saved.contains(entry.id));
-        boolean confirm = !entry.reviewed && !entry.source.isEmpty()
-            && AlertProfileListener.prefs(this).getBoolean(AlertProfilesActivity.CONFIRM + entry.source, false);
         NotificationEntry.InBudget found = entry.reviewed ? null : inBudget.get(entry.id);
         NotificationEntry.Plan plan = planFor(entry);
         PayeeRules.Rule rule = plan == null ? PayeeRules.find(entry.name, payeeRules) : null;
@@ -333,36 +460,35 @@ public final class NotificationReviewActivity extends PlusScreen {
         body.setEllipsize(android.text.TextUtils.TruncateAt.END);
         text(content, PlusUi.time(entry.at)).setTextSize(13);
         LinearLayout actions = new LinearLayout(this);
+        actions.setPadding(dp(16), dp(4), dp(16), dp(14));
         card.addView(actions);
-        textButton(actions, tr("Create a rule", "Utwórz regułę"), "notification-inbox-learn", v ->
-            startActivity(new Intent(this, AlertProfilesActivity.class).putExtra(AlertProfilesActivity.EXTRA_UNKNOWN, entry.id)))
-            .setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1));
-        textButton(actions, tr("Ignore", "Ignoruj"), "notification-inbox-ignore", v -> {
+        action(actions, tr("Create a rule", "Utwórz regułę"), "notification-inbox-learn", false, true, () ->
+            startActivity(new Intent(this, AlertProfilesActivity.class).putExtra(AlertProfilesActivity.EXTRA_UNKNOWN, entry.id)));
+        action(actions, tr("Ignore", "Ignoruj"), "notification-inbox-ignore", false, false, () -> {
             if (entry.title.isEmpty()) {
                 UnknownAlerts.remove(this, entry.id);
                 return;
             }
             String[] choices = {tr("Ignore this one", "Ignoruj to jedno"),
                 tr("Always ignore “", "Zawsze ignoruj „") + entry.title + "”"};
-            new AlertDialog.Builder(this).setItems(choices, (d, n) -> {
+            new PlusTheme.Plain(this).setItems(choices, (d, n) -> {
                 if (n == 0) UnknownAlerts.remove(this, entry.id);
                 else UnknownAlerts.mute(this, entry);
             }).setNegativeButton(tr("Cancel", "Anuluj"), null).show();
-        })
-            .setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1));
+        });
     }
 
     /** "Always ignore" undone: tap a title to receive its notifications in "To review" again. */
     private void showMuted() {
         List<UnknownAlerts.Muted> muted = UnknownAlerts.muted(this);
         if (muted.isEmpty()) {
-            new AlertDialog.Builder(this).setTitle(tr("Always ignored titles", "Zawsze ignorowane tytuły"))
+            new PlusTheme.Plain(this).setTitle(tr("Always ignored titles", "Zawsze ignorowane tytuły"))
                 .setMessage(tr("Nothing is ignored.", "Nic nie jest ignorowane.")).setPositiveButton("OK", null).show();
             return;
         }
         String[] labels = new String[muted.size()];
         for (int i = 0; i < labels.length; i++) labels[i] = muted.get(i).title + " · " + appName(muted.get(i).source);
-        new AlertDialog.Builder(this).setTitle(tr("Tap to stop ignoring", "Dotknij, aby przestać ignorować"))
+        new PlusTheme.Plain(this).setTitle(tr("Tap to stop ignoring", "Dotknij, aby przestać ignorować"))
             .setItems(labels, (d, n) -> {
                 UnknownAlerts.unmute(this, muted.get(n));
                 Toast.makeText(this, tr("New notifications with this title will show again.", "Nowe powiadomienia z tym tytułem znów się pojawią."), Toast.LENGTH_LONG).show();
@@ -389,7 +515,8 @@ public final class NotificationReviewActivity extends PlusScreen {
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(dp(16), 0, dp(16), 0);
         card.addView(box);
-        text(box, tr("First transaction from an imported profile. Do the amount, payee and account match the notification?", "Pierwsza operacja z zaimportowanego profilu. Czy kwota, płatnik i konto zgadzają się z powiadomieniem?"))
+        text(box, tr("New profile: " + appName(entry.source) + ". Do the amount, payee and account on this card match the notification? Asked once for the whole profile.",
+            "Nowy profil: " + appName(entry.source) + ". Czy kwota, płatnik i konto na tej karcie zgadzają się z powiadomieniem? Pytanie jest jedno dla całego profilu."))
             .setTextSize(13);
         LinearLayout actions = new LinearLayout(this);
         card.addView(actions);
@@ -400,9 +527,15 @@ public final class NotificationReviewActivity extends PlusScreen {
         textButton(actions, tr("Doesn't match", "Nie zgadza się"), "notification-inbox-wrong", v -> {
             // Stop reading with the wrong rules; the entry leaves the list and the profile opens for a fix
             // ("Dodaj regułę z przykładu…" learns from the next notification).
-            AlertProfileListener.prefs(this).edit().putBoolean("on/" + entry.source, false).apply();
-            MerchantStore.markReviewed(this, entry.id);
-            startActivity(new Intent(this, AlertProfilesActivity.class).putExtra("profile", entry.source));
+            new PlusTheme.Alert(this).setTitle(tr("Stop reading ", "Wyłączyć odczyt: ") + appName(entry.source) + "?")
+                .setMessage(tr("The profile reads the notifications wrongly, so Plus will stop reading them until you fix its rules and switch it on again.",
+                    "Profil źle odczytuje powiadomienia, więc Plus przestanie je czytać, dopóki nie poprawisz reguł i nie włączysz go ponownie."))
+                .setPositiveButton(tr("Switch off and fix", "Wyłącz i popraw"), (d, w) -> {
+                    AlertProfileListener.prefs(this).edit().putBoolean("on/" + entry.source, false).apply();
+                    MerchantStore.markReviewed(this, entry.id);
+                    startActivity(new Intent(this, AlertProfilesActivity.class).putExtra("profile", entry.source));
+                })
+                .setNegativeButton(tr("Cancel", "Anuluj"), null).show();
         }).setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1));
     }
 
@@ -427,7 +560,7 @@ public final class NotificationReviewActivity extends PlusScreen {
             runOnUiThread(() -> {
                 if (isFinishing() || isDestroyed()) return;
                 button.setEnabled(true);
-                new AlertDialog.Builder(this).setMessage(result).setPositiveButton("OK", null).show();
+                new PlusTheme.Plain(this).setMessage(result).setPositiveButton("OK", null).show();
             });
         }, "Notification review").start();
     }
@@ -448,7 +581,7 @@ public final class NotificationReviewActivity extends PlusScreen {
                 body.setPadding(pad, pad, pad, pad);
                 android.widget.ScrollView scroll = new android.widget.ScrollView(this);
                 scroll.addView(body);
-                new AlertDialog.Builder(this).setTitle(tr("Notification fields", "Pola powiadomień")).setView(scroll)
+                new PlusTheme.Plain(this).setTitle(tr("Notification fields", "Pola powiadomień")).setView(scroll)
                     .setNeutralButton(tr("Copy (digits hidden)", "Kopiuj (bez cyfr)"), (d, w) -> {
                         android.content.ClipboardManager clip = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
                         if (clip != null) clip.setPrimaryClip(android.content.ClipData.newPlainText("notification fields", NotificationFields.masked(result)));
@@ -504,7 +637,7 @@ public final class NotificationReviewActivity extends PlusScreen {
 
     private void updateStatus() {
         if (status == null) return;
-        String current = status(this);
+        String current = status(this, false);
         if (!current.contentEquals(status.getText())) status.setText(current);
     }
 
@@ -522,7 +655,7 @@ public final class NotificationReviewActivity extends PlusScreen {
             + tr("\nMatched rule number · ", "\nNumer dopasowanej reguły · ") + store.getString("last_fields", tr("none", "brak"))
             + tr("\nManual check · ", "\nRęczne sprawdzenie · ") + diagnosticRescan(store)
             + recentSkips();
-        AlertDialog.Builder dialog = new AlertDialog.Builder(this).setTitle(tr("Notification status", "Stan odbioru")).setMessage(report)
+        AlertDialog.Builder dialog = new PlusTheme.Plain(this).setTitle(tr("Notification status", "Stan odbioru")).setMessage(report)
             .setNegativeButton(tr("Cancel", "Anuluj"), null)
             .setPositiveButton(tr("Copy status", "Kopiuj stan odbioru"), (shown, button) -> copyStatus(report));
         dialog.show();
@@ -558,11 +691,14 @@ public final class NotificationReviewActivity extends PlusScreen {
         Toast.makeText(this, tr("Status copied.", "Skopiowano stan odbioru."), Toast.LENGTH_SHORT).show();
     }
 
-    static String status(Activity activity) {
+    static String status(Activity activity) { return status(activity, true); }
+
+    /** [command]: also how to let Plus read hidden notifications; the Tools view has its own row for that. */
+    private static String status(Activity activity, boolean command) {
         String connection = AlertProfileListener.connected ? tr("The listener is connected.", "Odbiornik jest połączony.")
             : accessGranted(activity) ? tr("Android granted access. The listener is waiting to connect.", "Android przyznał dostęp. Odbiornik czeka na połączenie.")
             : tr("Android has not granted notification access.", "Android nie przyznał dostępu do powiadomień.");
-        if (Boolean.FALSE.equals(NotificationFields.sensitiveAllowed(activity))) connection += tr(
+        if (command && Boolean.FALSE.equals(NotificationFields.sensitiveAllowed(activity))) connection += tr(
             "\nAndroid hides notifications it takes for one-time codes (sometimes bank payments too). To let Plus read them, tap Tools → Allow via Shizuku or run once: "
                 + NotificationFields.allowCommand(activity),
             "\nAndroid ukrywa powiadomienia, które bierze za kody jednorazowe (czasem też płatności z banku). Żeby Plus je czytał, stuknij Narzędzia → Zezwól przez Shizuku albo wpisz raz: "

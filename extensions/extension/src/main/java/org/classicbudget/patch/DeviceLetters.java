@@ -23,6 +23,52 @@ public final class DeviceLetters {
     private static final java.util.Map<String, java.util.Set<String>> SEEN = new java.util.HashMap<String, java.util.Set<String>>();
     private static String lastFolder;
 
+    /** A new registration reads the device files again: what an earlier attempt saw proves nothing. */
+    static synchronized void scanStarts(java.io.File dataFolder) {
+        SEEN.remove(String.valueOf(dataFolder.getParent()));
+    }
+
+    private static synchronized boolean wasRead(java.io.File dataFolder, String id) {
+        java.util.Set<String> ids = SEEN.get(String.valueOf(dataFolder.getParent()));
+        return ids != null && ids.contains(id);
+    }
+
+    /**
+     * The original skips a device file it could not read (any exception, e.g. a dropped connection) and then
+     * registers a new letter, although the skipped file may be this phone's own registration. Every listed
+     * file must therefore be accounted for before a letter is given out. Returns the ids that exist.
+     */
+    private static java.util.Set<String> wholeList(android.content.Context context, com.youneedabudget.ynab.core.cloud.z accessor,
+                                                   java.io.File data, java.io.File devices, String next) throws java.io.IOException {
+        java.util.Set<String> existing = new java.util.HashSet<String>();
+        String own = WritePolicy.registrationGuid(context, data, context.getSharedPreferences("cloudPrefs", 0).getString("guid", ""));
+        boolean unread = false, damaged = false;
+        try {
+            for (java.io.File file : accessor.c(devices, ".ydevice")) {
+                if (!DeviceTakeover.registrationFile(file)) continue;
+                String id = file.getName().substring(0, file.getName().lastIndexOf('.')).toUpperCase(java.util.Locale.ROOT);
+                existing.add(id);
+                if (wasRead(data, id)) continue;
+                try {
+                    org.json.JSONObject device = new org.json.JSONObject(accessor.a(new java.io.File(devices, file.getName())));
+                    // Readable now and ours: opening the budget again finds it.
+                    if (own.equalsIgnoreCase(device.optString("deviceGUID"))) unread = true;
+                } catch (org.json.JSONException broken) {
+                    damaged = true;
+                }
+            }
+        } catch (Exception failure) {
+            unread = true;
+        }
+        if (!unread && !damaged) return existing;
+        android.util.Log.w("ClassicBudgetPlus", "DEVICE_LIST_INCOMPLETE " + (unread ? "unread" : "damaged"));
+        String free = next;
+        while (existing.contains(free)) free = WritePolicy.nextShortId(free);
+        String flag = "automaticNew:damaged:" + data.getPath();
+        if (!unread && DeviceTakeover.accepted(context, flag)) return existing;
+        throw new DeviceRegistrationUi.ChoiceRequired(DeviceTakeover.unreadList(context, unread || free.length() > 1 ? null : free, flag));
+    }
+
     /** Called for every device file the original reads (DeviceCatalog.remember). */
     static synchronized void seen(java.io.File dataFolder, String id) {
         if (dataFolder == null || id == null) return;
@@ -55,6 +101,15 @@ public final class DeviceLetters {
      */
     public static String next(android.content.Context context, Object accessor, java.io.File data,
                               java.io.File devices, String id) {
+        if (context != null && accessor != null && id != null) {
+            try {
+                java.util.Set<String> existing = wholeList(context, (com.youneedabudget.ynab.core.cloud.z) accessor, data, devices, id);
+                for (String taken : existing) seen(data, taken);
+                while (existing.contains(id)) id = WritePolicy.nextShortId(id);
+            } catch (java.io.IOException unsaved) {
+                throw new IllegalStateException(unsaved);
+            }
+        }
         if (id != null && id.length() > 1) {
             String free = firstFree();
             if (free != null) {

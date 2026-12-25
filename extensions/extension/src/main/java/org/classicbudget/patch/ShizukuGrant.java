@@ -279,6 +279,6 @@ final class ShizukuGrant {
     }
 
     private static void message(Activity activity, String title, String text) {
-        new AlertDialog.Builder(activity).setTitle(title).setMessage(text).setPositiveButton("OK", null).show();
+        new PlusTheme.Plain(activity).setTitle(title).setMessage(text).setPositiveButton("OK", null).show();
     }
 }

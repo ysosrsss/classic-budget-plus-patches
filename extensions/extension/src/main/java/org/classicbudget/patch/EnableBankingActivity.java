@@ -50,6 +50,8 @@ public final class EnableBankingActivity extends PlusScreen {
     /** When the shown download was made, and whether its window started at a clean checkpoint. */
     private long fetchedAt;
     private boolean fetchedFromCheckpoint;
+    /** Banks the shown download could not read, with the reason. */
+    private Map<String, String> fetchFailed = new java.util.LinkedHashMap<>();
     private boolean busy;
     private boolean settingsExpanded;
     private final List<Line> review = new ArrayList<>();
@@ -114,7 +116,11 @@ public final class EnableBankingActivity extends PlusScreen {
         render();
         handleReturn(getIntent());
         fetchFromDrawer(getIntent());
+        opened = true;
     }
+
+    /** Drawn by onCreate a moment ago: onResume, which follows at once, does not draw the same again. */
+    private boolean opened;
 
     /** Intent extra of the drawer entry "Z banku": show the review at once (joining a running download). */
     static final String EXTRA_FETCH = "cb_bank_fetch";
@@ -151,7 +157,7 @@ public final class EnableBankingActivity extends PlusScreen {
         intent.setData(null);
         String bank = EnableBankingStore.prefs(this).getString("pending_bank", "");
         if (bank.isEmpty()) {
-            new AlertDialog.Builder(this).setTitle("Enable Banking")
+            new PlusTheme.Plain(this).setTitle("Enable Banking")
                 .setMessage(tr("No consent was started on this phone. Choose the bank again with “Add bank”.", "Brak rozpoczętej zgody na tym telefonie. Wybierz bank ponownie przez „Dodaj bank”."))
                 .setPositiveButton(tr("Close", "Zamknij"), null).show();
             return;
@@ -162,8 +168,9 @@ public final class EnableBankingActivity extends PlusScreen {
     @Override
     protected void onResume() {
         super.onResume();
-        // Returning from the bank in the browser: show the paste field at once.
-        render();
+        // Returning from the bank in the browser: show the paste field at once. The first time onCreate has just drawn it all.
+        if (!opened) render();
+        opened = false;
     }
 
     private void render() {
@@ -201,6 +208,7 @@ public final class EnableBankingActivity extends PlusScreen {
             return;
         }
         Map<String, Object> connections = EnableBankingStore.connections(this);
+        renderConsents();
         renderImport(store, connections);
         renderPreview();
 
@@ -214,7 +222,7 @@ public final class EnableBankingActivity extends PlusScreen {
 
     private void renderSettings(BankImportStore store, Map<String, Object> connections) {
         note(tr("Downloading reads transactions from the bank. The key stays in the Android keystore on this phone.", "Pobieranie odczytuje operacje z banku. Klucz pozostaje w sejfie Androida na tym telefonie."));
-        button(tr("Notification profiles…", "Profile powiadomień…"), () -> startActivity(new Intent(this, AlertProfilesActivity.class)));
+        button(tr("Notification profiles", "Profile powiadomień"), () -> startActivity(new Intent(this, AlertProfilesActivity.class)));
         if (store != null && !connections.isEmpty()) renderImportOptions(store);
         renderGuide(connections);
         heading(tr("1. This phone's key", "1. Klucz tego telefonu"));
@@ -243,7 +251,7 @@ public final class EnableBankingActivity extends PlusScreen {
                     text.setPadding(inner, inner, inner, inner);
                     ScrollView box = new ScrollView(this);
                     box.addView(text);
-                    new AlertDialog.Builder(this).setTitle(tr("Public certificate", "Certyfikat publiczny")).setView(box)
+                    new PlusTheme.Plain(this).setTitle(tr("Public certificate", "Certyfikat publiczny")).setView(box)
                         .setPositiveButton(tr("Close", "Zamknij"), null).show();
                 } catch (Exception e) {
                     error(e);
@@ -463,7 +471,7 @@ public final class EnableBankingActivity extends PlusScreen {
             if (out == null) throw new EnableBankingCore.BankException(tr("Cannot open the chosen file.", "Nie można otworzyć wskazanego pliku."));
             out.write(bytes);
         }
-        return tr("Saved ", "Zapisano ") + total + tr(" transactions from ", " operacji z ") + accountCount + tr(" accounts (", " rachunków (") + from + " – " + to + ").";
+        return tr("Saved ", "Zapisano ") + PlusLang.count(total, "transaction", "transactions", "operację", "operacje", "operacji") + tr(" from ", " z ") + PlusLang.count(accountCount, "account", "accounts", "rachunku", "rachunków", "rachunków") + " (" + from + " – " + to + ").";
     }
 
     private void renderPreview() {
@@ -477,7 +485,7 @@ public final class EnableBankingActivity extends PlusScreen {
             for (int i = offset; i < end; i++) {
                 final BankRow row = rows.get(i);
                 String who = row.payee.isEmpty() ? row.memo : row.payee;
-                button(PlusUi.day(row.date) + " · " + row.amount.replace('.', sep()) + " " + row.currency + "\n" + who, () -> new AlertDialog.Builder(this)
+                button(PlusUi.day(row.date) + " · " + bankAmount(row) + "\n" + who, () -> new PlusTheme.Plain(this)
                     .setTitle(row.payee.isEmpty() ? tr("(the bank gave no counterparty)", "(bank nie podał kontrahenta)") : row.payee)
                     .setMessage((row.writeDate().equals(row.date) ? "" : tr("Purchase date: ", "Data zakupu: ") + PlusUi.day(row.writeDate()) + "\n")
                         + tr("Booking date: ", "Data księgowania: ") + PlusUi.day(row.date) + tr("\nValue date: ", "\nData waluty: ") + PlusUi.day(row.valueDate) + tr("\nAmount: ", "\nKwota: ") + row.amount.replace('.', sep())
@@ -508,13 +516,18 @@ public final class EnableBankingActivity extends PlusScreen {
         EditText country = new EditText(this);
         country.setSingleLine(true);
         country.setText(EnableBankingStore.prefs(this).getString("bank_country", Locale.getDefault().getCountry()));
-        new AlertDialog.Builder(this).setTitle(tr("Bank country (ISO code)", "Kraj banku (kod ISO)")).setView(country)
-            .setPositiveButton(tr("Next", "Dalej"), (dialog, button) -> {
-                String code = country.getText().toString().trim().toUpperCase(Locale.ROOT);
-                if (!java.util.Arrays.asList(Locale.getISOCountries()).contains(code)) { note(tr("Choose a valid bank country.", "Wybierz prawidłowy kraj banku.")); return; }
-                EnableBankingStore.prefs(this).edit().putString("bank_country",code).apply();
-                chooseBank(code);
-            }).setNegativeButton(tr("Cancel", "Anuluj"),null).show();
+        AlertDialog dialog = new PlusTheme.Plain(this).setTitle(tr("Bank country (ISO code)", "Kraj banku (kod ISO)")).setView(country)
+            .setPositiveButton(tr("Next", "Dalej"), null).setNegativeButton(tr("Cancel", "Anuluj"),null).show();
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            String code = country.getText().toString().trim().toUpperCase(Locale.ROOT);
+            if (!java.util.Arrays.asList(Locale.getISOCountries()).contains(code)) {
+                country.setError(tr("Two letters, e.g. PL or DE", "Dwie litery, np. PL albo DE"));
+                return;
+            }
+            EnableBankingStore.prefs(this).edit().putString("bank_country",code).apply();
+            dialog.dismiss();
+            chooseBank(code);
+        });
     }
 
     private void chooseBank(String country) {
@@ -524,11 +537,44 @@ public final class EnableBankingActivity extends PlusScreen {
             for (Object bank : banks) {
                 if (bank instanceof Map && ((Map<?, ?>) bank).get("name") instanceof String) names.add((String) ((Map<?, ?>) bank).get("name"));
             }
-            runOnUiThread(() -> new AlertDialog.Builder(this).setTitle(tr("Choose a bank · ", "Wybierz bank · ") + country)
-                .setItems(names.toArray(new String[0]), (dialog, which) -> startConsent(names.get(which),country))
-                .setNegativeButton(tr("Cancel", "Anuluj"), null).show());
+            java.util.Collections.sort(names, java.text.Collator.getInstance(PlusLang.textLocale()));
+            runOnUiThread(() -> pickBank(names, country));
             return null;
         });
+    }
+
+    /** A country can have hundreds of banks (cooperative ones in Poland): type a part of the name. */
+    private void pickBank(List<String> names, String country) {
+        if (isFinishing() || isDestroyed()) return;
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(16), 0, dp(16), 0);
+        EditText search = new EditText(this);
+        search.setSingleLine(true);
+        search.setHint(tr("Search", "Szukaj"));
+        PlusUi.id(search, "bank-search");
+        box.addView(search);
+        List<String> shown = new ArrayList<>(names);
+        android.widget.ArrayAdapter<String> adapter = new android.widget.ArrayAdapter<>(this, android.R.layout.simple_list_item_1, shown);
+        android.widget.ListView list = new android.widget.ListView(this);
+        list.setAdapter(adapter);
+        box.addView(list, PlusUi.shrinking(dp(360)));
+        AlertDialog dialog = new PlusTheme.Plain(this).setTitle(tr("Choose a bank · ", "Wybierz bank · ") + country).setView(box)
+            .setNegativeButton(tr("Cancel", "Anuluj"), null).create();
+        search.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence text, int start, int count, int after) { }
+            @Override public void onTextChanged(CharSequence text, int start, int before, int count) {
+                shown.clear();
+                for (String name : names) if (SearchText.matches(name, text.toString())) shown.add(name);
+                adapter.notifyDataSetChanged();
+            }
+            @Override public void afterTextChanged(android.text.Editable text) { }
+        });
+        list.setOnItemClickListener((parent, view, position, id) -> {
+            dialog.dismiss();
+            startConsent(shown.get(position), country);
+        });
+        dialog.show();
     }
 
     private void startConsent(final String bank, final String country) {
@@ -592,12 +638,15 @@ public final class EnableBankingActivity extends PlusScreen {
         List<String> labels = new ArrayList<>();
         for (Map<String, Object> account : accounts) labels.add(tr("Preview: ", "Podgląd: ") + label(account));
         for (Map<String, Object> account : accounts) labels.add(tr("Assign to a budget account: ", "Przypisz do konta w budżecie: ") + label(account));
+        labels.add(tr("Renew the consent", "Odnów zgodę"));
         labels.add(tr("Disconnect this bank", "Odłącz ten bank"));
-        new AlertDialog.Builder(this).setTitle(bank)
+        new PlusTheme.Plain(this).setTitle(bank)
             .setItems(labels.toArray(new String[0]), (dialog, which) -> {
                 if (which >= accounts.size() && which < 2 * accounts.size()) {
                     assign(bank, accounts.get(which - accounts.size()));
                 } else if (which == 2 * accounts.size()) {
+                    renewConsent(bank);
+                } else if (which == 2 * accounts.size() + 1) {
                     confirm(tr("Disconnect ", "Odłączyć ") + bank + "?", tr("Removes the saved consent from this phone.", "Usuwa zapisaną zgodę z tego telefonu."), () -> {
                         EnableBankingStore.removeConnection(this, bank);
                         BankSync.forget(this);
@@ -652,13 +701,33 @@ public final class EnableBankingActivity extends PlusScreen {
         return currency + " · " + name + tail;
     }
 
-    @SuppressWarnings("unchecked")
     private static String validUntil(Object session) {
-        if (session instanceof Map && ((Map<String, Object>) session).get("access") instanceof Map) {
-            Object value = ((Map<String, Object>) ((Map<String, Object>) session).get("access")).get("valid_until");
-            if (value instanceof String && ((String) value).length() >= 10) return ((String) value).substring(0, 10);
+        String end = BankSync.consentEnd(session);
+        return end.isEmpty() ? "?" : PlusUi.day(end);
+    }
+
+    /** A consent that ends within a week, or has ended: said before the bank starts refusing, with the way to renew it. */
+    private void renderConsents() {
+        for (final Map.Entry<String, Object> connection : EnableBankingStore.connections(this).entrySet()) {
+            BankFetch.Consent state = BankSync.consent(connection.getValue());
+            if (state == BankFetch.Consent.VALID) continue;
+            TextView text = new TextView(this);
+            text.setText((state == BankFetch.Consent.ENDED ? tr("⚠ The consent has ended: ", "⚠ Zgoda wygasła: ") : tr("The consent ends soon: ", "Zgoda niedługo wygaśnie: "))
+                + connection.getKey() + " · " + validUntil(connection.getValue()));
+            text.setTextSize(14);
+            text.setTextColor(PlusUi.warning(this));
+            text.setPadding(0, dp(4), 0, dp(4));
+            PlusUi.id(text, "bank-consent-ends");
+            page.addView(text);
+            button(tr("Renew the consent: ", "Odnów zgodę: ") + connection.getKey(), () -> renewConsent(connection.getKey()));
         }
-        return "?";
+    }
+
+    /** The same bank and country again: the accounts keep their assignment (identification_hash does not change). */
+    private void renewConsent(String bank) {
+        String country = EnableBankingStore.prefs(this).getString("country|" + bank, "");
+        if (country.isEmpty()) chooseBank();
+        else startConsent(bank, country);
     }
 
     // ---------------------------------------------------------------- import to the budget (stage 2)
@@ -834,7 +903,7 @@ public final class EnableBankingActivity extends PlusScreen {
     }
 
     private static String scheduleLabel(BankImportCore.Scheduled s, Line line) {
-        String kind = s.transfer ? tr(" · transfer", " · przelew") : s.split ? tr(" · split", " · podział") : "";
+        String kind = s.transfer ? tr(" · transfer", " · transfer") : s.split ? tr(" · split", " · podział") : "";
         return PlusUi.day(s.date) + " · " + money(s.amount, line) + " · " + (s.payee == null ? "" : s.payee) + kind;
     }
 
@@ -872,6 +941,8 @@ public final class EnableBankingActivity extends PlusScreen {
         if (!mapped.isEmpty()) {
             boolean auto = store.writable() && EnableBankingStore.prefs(this).getBoolean("auto_save", false);
             button(tr("Download for review", "Pobierz do przeglądu"), () -> fetchForImport(false, true, false));
+            // The list downloaded last (perhaps not finished) opens without asking the bank again.
+            if (BankSync.hasSaved(this) && BankSync.lastTime(this) > 0) button(tr("Show the last download · ", "Pokaż ostatnie pobranie · ") + PlusUi.time(BankSync.lastTime(this)), this::showSaved);
             if (auto) button(tr("Download and save automatically", "Pobierz z automatycznym zapisem"), () -> fetchForImport(true, true, false));
             for (String account : mapped) note(account);
         }
@@ -924,7 +995,7 @@ public final class EnableBankingActivity extends PlusScreen {
         final List<PayeeRules.Rule> rules = RuleDialog.load(this);
         // Bank names, transfer rules and the account links live together in "Payees and accounts" (one place for all).
         final List<TransferRules.Rule> transfers = TransferRules.load(this);
-        button(tr("Payees and accounts (", "Płatnicy i konta (") + rules.size() + tr(" names, ", " nazw, ") + transfers.size() + tr(" transfer rules)…", " reguł transferów)…"),
+        button(tr("Payees and accounts (", "Płatnicy i konta (") + PlusLang.count(rules.size(), "name", "names", "nazwa", "nazwy", "nazw") + ", " + PlusLang.count(transfers.size(), "transfer rule", "transfer rules", "reguła transferu", "reguły transferów", "reguł transferów") + ")…",
             () -> startActivity(new Intent(this, AlertProfilesActivity.class).putExtra(AlertProfilesActivity.EXTRA_MAPPINGS, true)));
     }
 
@@ -947,8 +1018,8 @@ public final class EnableBankingActivity extends PlusScreen {
             String peer = names.containsKey(r.peer) ? names.get(r.peer) : "?";
             items.add("„" + r.pattern + "” · " + (r.sign > 0 ? peer + " → " + own : own + " → " + peer));
         }
-        new AlertDialog.Builder(this).setTitle(tr("Transfer rules · tap to remove", "Reguły transferów · dotknij, aby usunąć"))
-            .setItems(items.toArray(new String[0]), (d, i) -> new AlertDialog.Builder(this)
+        new PlusTheme.Plain(this).setTitle(tr("Transfer rules · tap to remove", "Reguły transferów · dotknij, aby usunąć"))
+            .setItems(items.toArray(new String[0]), (d, i) -> new PlusTheme.Plain(this)
                 .setMessage(tr("Remove the rule ", "Usunąć regułę ") + items.get(i) + "?")
                 .setNegativeButton(tr("Cancel", "Anuluj"), null)
                 .setPositiveButton(tr("Remove", "Usuń"), (d2, w) -> {
@@ -976,19 +1047,16 @@ public final class EnableBankingActivity extends PlusScreen {
         options.add(tr("The last 90 days: review everything", "Ostatnie 90 dni: przejrzyj wszystko"));
         ItemChoice apply = i -> {
             if (i == 1) {
-                java.util.Calendar now = java.util.Calendar.getInstance();
-                new android.app.DatePickerDialog(this, (picker, y, m, d) -> {
-                    String date = String.format(Locale.ROOT, "%04d-%02d-%02d", y, m + 1, d);
-                    if (date.compareTo(BankImportStore.today(0)) > 0) date = BankImportStore.today(0);
-                    BankSync.setStart(this, key, guid, date);
+                PlusUi.pickDate(this, "", null, date -> {
+                    BankSync.setStart(this, key, guid, date.compareTo(BankImportStore.today(0)) > 0 ? BankImportStore.today(0) : date);
                     startChanged(reload);
-                }, now.get(java.util.Calendar.YEAR), now.get(java.util.Calendar.MONTH), now.get(java.util.Calendar.DAY_OF_MONTH)).show();
+                });
                 return;
             }
             BankSync.setStart(this, key, guid, i == 0 ? BankImportStore.today(0) : "");
             startChanged(reload);
         };
-        new AlertDialog.Builder(this).setTitle(tr("Compare “", "Porównuj „") + accountName + tr("” with the bank from", "” z bankiem od"))
+        new PlusTheme.Plain(this).setTitle(tr("Compare “", "Porównuj „") + accountName + tr("” with the bank from", "” z bankiem od"))
             .setItems(options.toArray(new String[0]), (d, i) -> apply.select(i))
             .setNegativeButton(tr("Later", "Później"), null).show();
     }
@@ -1014,7 +1082,7 @@ public final class EnableBankingActivity extends PlusScreen {
         for (BankImportStore.Account a : accounts) names.add(a.name + (a.onBudget ? "" : tr(" (off budget)", " (poza budżetem)")));
         names.add(tr("Remove the assignment", "Usuń przypisanie"));
         final String key = mapKey(store.key, account);
-        new AlertDialog.Builder(this).setTitle(bank + " · " + label(account) + tr(" → account in “", " → konto w „") + store.budgetName() + "”")
+        new PlusTheme.Plain(this).setTitle(bank + " · " + label(account) + tr(" → account in “", " → konto w „") + store.budgetName() + "”")
             .setItems(names.toArray(new String[0]), (d, which) -> {
                 if (which == accounts.size()) {
                     EnableBankingStore.prefs(this).edit().remove(key).commit();
@@ -1358,7 +1426,9 @@ public final class EnableBankingActivity extends PlusScreen {
         if (todo > 0) text.append(" · ").append(todo).append(tr(" to do", " do zrobienia"));
         if (unconfirmed > 0) text.append(" · ").append(unconfirmed).append(tr(" only in YNAB", " tylko w YNAB"));
         if (mismatch) text.append(tr(" · ⚠ balance", " · ⚠ saldo"));
-        if (todo == 0 && unconfirmed == 0 && !mismatch && !checks.isEmpty()) text.append(" · ✓");
+        String failed = EnableBankingStore.prefs(context).getString(BankSync.FAILED, "");
+        if (!failed.isEmpty()) text.append(tr(" · ⚠ not downloaded: ", " · ⚠ nie pobrano: ")).append(failed);
+        else if (todo == 0 && unconfirmed == 0 && !mismatch && !checks.isEmpty()) text.append(" · ✓");
         edit.putString("drawer_summary", text.toString()).putInt("drawer_todo", todo).apply();
         AppShortcuts.refresh(context);
     }
@@ -1417,6 +1487,7 @@ public final class EnableBankingActivity extends PlusScreen {
                 reviewBudget = budgetKey;
                 fetchedAt = time;
                 fetchedFromCheckpoint = checkpoint;
+                fetchFailed = snapshot.failed;
                 resetReviewControls();
                 render();
             });
@@ -1473,7 +1544,7 @@ public final class EnableBankingActivity extends PlusScreen {
             if (unchanged) line.source = line.payee;
             // History of the word "BLIK" says nothing about this shop: an unnamed line waits for the user's category.
             if (d.action == BankImportCore.Action.NEW && line.onBudget && (!anonymous || line.payeeFromRule)) {
-                line.categoryId = store.suggestCategory(line.payee, d.amount > 0);
+                line.categoryId = store.suggestCategory(line.payee, d.amount, d.row.date);
             }
             // A hold that disappeared or a new payment near a schedule needs an explicit choice.
             line.selected = d.action == BankImportCore.Action.MATCH || d.action == BankImportCore.Action.UPDATE
@@ -1593,7 +1664,7 @@ public final class EnableBankingActivity extends PlusScreen {
         search.setHint(tr("Name, amount, date or account", "Nazwa, kwota, data lub konto"));
         search.setText(searchText);
         search.selectAll();
-        AlertDialog dialog = new AlertDialog.Builder(this).setTitle(tr("Search the download", "Szukaj w pobraniu"))
+        AlertDialog dialog = new PlusTheme.Plain(this).setTitle(tr("Search the download", "Szukaj w pobraniu"))
             .setView(search).setPositiveButton(tr("Search", "Szukaj"), (d, i) -> setReviewSearch(search.getText().toString()))
             .setNeutralButton(tr("Clear", "Wyczyść"), (d, i) -> setReviewSearch(""))
             .setNegativeButton(tr("Cancel", "Anuluj"), null).create();
@@ -1651,9 +1722,18 @@ public final class EnableBankingActivity extends PlusScreen {
             tabs.addView(tab, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         }
         chips.addView(tabs, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        Button find = smallButton(chips, searchText.isEmpty() ? "\uD83D\uDD0D" : "\uD83D\uDD0D·", this::editReviewSearch);
+        android.widget.ImageButton find = new android.widget.ImageButton(this, null, android.R.attr.borderlessButtonStyle);
+        find.setPadding(0, 0, 0, 0);
+        // The borderless style does not say so, and the default would stretch the drawing over the whole button.
+        find.setScaleType(android.widget.ImageView.ScaleType.CENTER);
+        find.setEnabled(!busy);
+        find.setOnClickListener(v -> editReviewSearch());
+        LinearLayout.LayoutParams findPlace = new LinearLayout.LayoutParams(dp(44), dp(48));
+        findPlace.gravity = android.view.Gravity.CENTER_VERTICAL;
+        chips.addView(find, findPlace);
         find.setContentDescription(searchText.isEmpty() ? tr("Search", "Szukaj") : tr("Search · ", "Szukaj · ") + searchText);
         Button more = smallButton(chips, "⋯", () -> moreReviewActions(accounts));
+        find.setImageDrawable(PlusUi.searchIcon(this, more.getCurrentTextColor(), !searchText.isEmpty()));
         more.setContentDescription(tr("More filters and options", "Więcej filtrów i opcji"));
         layout.addView(chips, 0);
 
@@ -1716,6 +1796,7 @@ public final class EnableBankingActivity extends PlusScreen {
         layout.addView(footer);
         updateReviewFooter(store, save, hiddenSelected);
 
+        page.addView(new View(this), new LinearLayout.LayoutParams(1, dp(8)));
         for (Line line : displayed) renderReviewLine(line, store, save, hiddenSelected);
         if (displayed.isEmpty()) note(tr("No results for this filter.", "Brak wyników dla tego filtra."));
         if (reviewFilter == ReviewFilter.TODO) {
@@ -1759,6 +1840,11 @@ public final class EnableBankingActivity extends PlusScreen {
                 render();
             });
         }
+        // Otherwise the button next to the time of the download does it.
+        if (fetchedAt <= 0) {
+            options.add(tr("Refresh from the bank", "Odśwież z banku"));
+            actions.add(() -> fetchForImport(false, true, false));
+        }
         options.add(tr("Select all visible", "Zaznacz wszystkie widoczne"));
         actions.add(() -> {
             for (Line line : review) if (visible(line) && line.canMark() && line.decision.action != BankImportCore.Action.STALE) line.selected = true;
@@ -1786,8 +1872,6 @@ public final class EnableBankingActivity extends PlusScreen {
             options.add(tr("Compare from: ", "Porównuj od: ") + (start.isEmpty() ? tr("90 days", "90 dni") : PlusUi.day(start)) + " · " + check.budgetAccount + "…");
             actions.add(() -> chooseStart(check.guid, check.budgetAccount, true));
         }
-        options.add(tr("Download now", "Pobierz teraz"));
-        actions.add(() -> fetchForImport(false, true, false));
         options.add(tr("Download the last 90 days…", "Pobierz 90 dni wstecz…"));
         actions.add(() -> confirm(tr("Download the last 90 days", "Pobierz 90 dni wstecz"), tr("Skips the checkpoint and downloads the last ", "Pomija punkt kontrolny i pobiera z banku ostatnie ") + (BankSync.SYNC_DAYS_BACK + 1)
             + tr(" days from the bank (not before “Compare from”). Older gaps go to the review, and “In YNAB but not at the bank” covers the whole period. ", " dni (nie wcześniej niż „Porównuj od”). Starsze braki trafią do przeglądu, a lista „W YNAB, ale nie w banku” obejmie cały ten okres. ")
@@ -1817,7 +1901,7 @@ public final class EnableBankingActivity extends PlusScreen {
             tr("Category for selected (", "Kategoria dla zaznaczonych (") + categorizable.size() + ")", category -> {
                 for (Line line : categorizable) line.categoryId = category;
                 render();
-                toast(tr("Category assigned to ", "Przypisano kategorię ") + categorizable.size() + tr(" transactions. Nothing is saved yet.", " operacjom. Nic jeszcze nie zapisano."));
+                toast(tr("Category assigned to ", "Przypisano kategorię ") + PlusLang.count(categorizable.size(), "transaction", "transactions", "operacji", "operacjom", "operacjom") + tr(". Nothing is saved yet.", ". Nic jeszcze nie zapisano."));
             }));
         if (!deferrable.isEmpty()) smallText(bar, tr("Defer", "Odłóż"), () -> deferAll(deferrable));
         smallText(bar, "✕", () -> {
@@ -1856,7 +1940,7 @@ public final class EnableBankingActivity extends PlusScreen {
 
     /** Suggested category from this payee's history first, then all categories; the search field filters both. */
     private void pickLineCategory(final Line line, final BankImportStore store) {
-        long suggested = line.anonymous() ? 0 : store.suggestCategory(line.payee, line.decision.amount > 0);
+        long suggested = line.anonymous() ? 0 : store.likelyCategory(line.payee, line.decision.amount, line.decision.row.date);
         String title = reviewName(line) + " · " + bankAmount(line.decision.row);
         pickCategory(store, title, suggested, category -> {
             line.categoryId = category;
@@ -1942,8 +2026,8 @@ public final class EnableBankingActivity extends PlusScreen {
                 if (chosen.isEmpty()) return;
                 line.payee = chosen;
                 if (line.onBudget) {
-                    long suggested = store.suggestCategory(chosen, line.decision.amount > 0);
-                    if (suggested > 0) line.categoryId = suggested;
+                    long suggested = store.suggestCategory(chosen, line.decision.amount, line.decision.row.date);
+                    if (suggested > 0 || takenForIncome(line, store)) line.categoryId = suggested;
                 }
                 line.selected = line.canSelect();
                 render();
@@ -2206,7 +2290,7 @@ public final class EnableBankingActivity extends PlusScreen {
             point(line, 0, null, null, null);
             line.confirmedNew = true;
             line.mistakesDismissed = true;
-            if (line.categoryId <= 0 && line.onBudget) line.categoryId = store.suggestCategory(line.payee, line.decision.amount > 0);
+            if (line.categoryId <= 0 && line.onBudget) line.categoryId = store.suggestCategory(line.payee, line.decision.amount, line.decision.row.date);
             reopen.run();
         });
         // A schedule or an existing transfer found under "Transfer between accounts…" is not on this list itself.
@@ -2262,12 +2346,12 @@ public final class EnableBankingActivity extends PlusScreen {
                 });
             }
         }
-        new AlertDialog.Builder(this).setTitle(tr("Save as", "Zapisz jako"))
+        PlusUi.airy(new PlusTheme.Plain(this).setTitle(tr("Save as", "Zapisz jako"))
             .setSingleChoiceItems(names.toArray(new CharSequence[0]), chosen, (d, which) -> {
                 d.dismiss();
                 actions.get(which).run();
             }).setNegativeButton(tr("Cancel", "Anuluj"), (d, w) -> showReviewDetails(line, store))
-            .setOnCancelListener(d -> showReviewDetails(line, store)).show();
+            .setOnCancelListener(d -> showReviewDetails(line, store)).show());
     }
 
     /** Exactly one of these says what the line becomes; all empty = a new entry. */
@@ -2407,7 +2491,7 @@ public final class EnableBankingActivity extends PlusScreen {
         TextView t = new TextView(this);
         t.setText(text);
         t.setTextSize(13);
-        t.setTextColor(0xFF2E9E5B);
+        t.setTextColor(PlusUi.good(this));
         t.setPadding(0, dp(6), 0, 0);
         return t;
     }
@@ -2479,7 +2563,10 @@ public final class EnableBankingActivity extends PlusScreen {
         if (chosen.isEmpty()) return;
         List<PayeeRules.Rule> local = RuleDialog.load(this);
         for (Learn l : chosen) local = PayeeRules.put(local, l.pattern, l.payee);
-        RuleDialog.save(this, local);
+        if (!RuleDialog.save(this, local)) {
+            toast(tr("Could not save the rule.", "Nie udało się zapisać reguły."));
+            return;
+        }
         for (Learn l : chosen) applyRuleToReview(new PayeeRules.Rule(l.pattern, l.payee), store);
         toast(tr("Remembered: ", "Zapamiętano: ") + chosen.size());
     }
@@ -2542,7 +2629,7 @@ public final class EnableBankingActivity extends PlusScreen {
             + money(l.moveFrom.amount, l) + " · " + PlusUi.day(l.moveFrom.date) + ").";
         else if (l.groupAccepted) {
             BankImportCore.Existing e = l.groupEntry;
-            status = tr("Together with ", "Razem z ") + (l.group.size() - 1) + tr(" other transaction(s) this is the YNAB entry ", " inną operacją (innymi) to wpis YNAB ")
+            status = tr("Together with ", "Razem z ") + PlusLang.count(l.group.size() - 1, "other transaction", "other transactions", "inną operacją", "innymi operacjami", "innymi operacjami") + tr(" this is the YNAB entry ", " to wpis YNAB ")
                 + PlusUi.day(e.date) + " · " + money(e.amount, l) + (e.payee == null ? "" : " · " + e.payee)
                 + tr(". Saved together: the entry keeps its amount, payee, category and date and is marked cleared.",
                 ". Zapis razem: wpis zachowa kwotę, płatnika, kategorię i datę, zostanie oznaczony jako rozliczony.");
@@ -2619,7 +2706,7 @@ public final class EnableBankingActivity extends PlusScreen {
         int ready = savable(false).size();
         int marked = 0;
         for (Line line : review) if (line.selected && line.canMark()) marked++;
-        save.setText(PlusUi.twoLines(marked == 0 ? tr("Save all ready (", "Zapisz wszystkie gotowe (") + ready + ")"
+        save.setText(PlusUi.twoLines(marked == 0 ? tr("Save all ready (", "Zapisz wszystkie gotowe\u00a0(") + ready + ")"
             : tr("Save selected (", "Zapisz zaznaczone (") + (marked == selected ? "" + selected : selected + tr(" of ", " z ") + marked) + ")",
             saveSummary(savable(marked > 0))));
         save.setEnabled(!busy && (marked == 0 ? ready > 0 : selected > 0) && store.writable());
@@ -2673,6 +2760,11 @@ public final class EnableBankingActivity extends PlusScreen {
         return header + "\n" + line.payee + source + (bank.isEmpty() || bank.equals(line.payee) ? "" : tr("\nBank: ", "\nBank: ") + bank);
     }
 
+    /** Money from a name the budget did not know counts as income; with the payee known now it may be a refund. */
+    private static boolean takenForIncome(Line line, BankImportStore store) {
+        return line.decision.amount > 0 && line.categoryId > 0 && line.categoryId == store.incomeCategory();
+    }
+
     /** A new rule renames the other lines in this review that still carry their original bank name. */
     private void applyRuleToReview(PayeeRules.Rule rule, BankImportStore store) {
         List<PayeeRules.Rule> one = java.util.Collections.singletonList(rule);
@@ -2681,9 +2773,9 @@ public final class EnableBankingActivity extends PlusScreen {
             other.payee = rule.payee;
             other.payeeFromRule = true;
             boolean plainNew = other.decision.action == BankImportCore.Action.NEW && other.matchId == 0 && other.schedule == null;
-            if (plainNew && other.categoryId <= 0 && store.onBudget(other.accountId)) {
-                other.categoryId = store.suggestCategory(other.payee, other.decision.amount > 0);
-
+            if (plainNew && (other.categoryId <= 0 || takenForIncome(other, store)) && store.onBudget(other.accountId)) {
+                other.categoryId = store.suggestCategory(other.payee, other.decision.amount, other.decision.row.date);
+                if (!other.canSelect()) other.selected = false;
             }
         }
     }
@@ -2725,9 +2817,8 @@ public final class EnableBankingActivity extends PlusScreen {
             android.R.layout.simple_list_item_1, new ArrayList<>(names));
         android.widget.ListView list = new android.widget.ListView(this);
         list.setAdapter(adapter);
-        box.addView(list, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
-            (int) (360 * getResources().getDisplayMetrics().density)));
-        final AlertDialog dialog = new AlertDialog.Builder(this).setTitle(title).setView(box).setNegativeButton(tr("Cancel", "Anuluj"), null).create();
+        box.addView(list, PlusUi.shrinking(dp(360)));
+        final AlertDialog dialog = new PlusTheme.Plain(this).setTitle(title).setView(box).setNegativeButton(tr("Cancel", "Anuluj"), null).create();
         filter.addTextChangedListener(new android.text.TextWatcher() {
             public void beforeTextChanged(CharSequence s, int a, int b, int c) {
             }
@@ -2838,7 +2929,7 @@ public final class EnableBankingActivity extends PlusScreen {
                 .append(r.payee == null || r.payee.isEmpty() ? "" : " · " + r.payee.trim());
         }
         text.append(tr("\n= ", "\n= ")).append(money(sum, l));
-        AlertDialog.Builder dialog = new AlertDialog.Builder(this).setTitle(tr("One entry for ", "Jeden wpis na ") + l.group.size() + tr(" transactions?", " operacje?"))
+        AlertDialog.Builder dialog = new PlusTheme.Plain(this).setTitle(tr("One entry for ", "Jeden wpis na ") + l.group.size() + tr(" transactions?", " operacje?"))
             .setMessage(text.toString()).setNegativeButton(tr("Cancel", "Anuluj"), null);
         if (l.groupAccepted) {
             dialog.setPositiveButton(tr("Separate transactions", "Osobne operacje"), (d, w) -> {
@@ -2950,41 +3041,43 @@ public final class EnableBankingActivity extends PlusScreen {
         pattern.setText(suggested);
         pattern.setHint(tr("Text from the bank line", "Tekst z linii z banku"));
         box.addView(pattern);
-        new AlertDialog.Builder(this).setTitle(tr("Always a transfer?", "Zawsze transfer?")).setView(box)
+        AlertDialog window = new PlusTheme.Plain(this).setTitle(tr("Always a transfer?", "Zawsze transfer?")).setView(box)
             .setNegativeButton(tr("Only this time", "Tylko tym razem"), null)
-            .setPositiveButton(tr("Always", "Zawsze"), (d, w) -> {
-                String text = pattern.getText().toString().trim();
-                if (!TransferRules.valid(text) || !PayeeRules.normalize(transferText(line)).contains(PayeeRules.normalize(text))) {
-                    toast(tr("The text must be part of this bank line (at least 3 characters).", "Tekst musi być częścią tej linii z banku (co najmniej 3 znaki)."));
-                    return;
+            .setPositiveButton(tr("Always", "Zawsze"), null).setOnDismissListener(d -> done.run()).show();
+        window.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            String text = pattern.getText().toString().trim();
+            if (!TransferRules.valid(text) || !PayeeRules.normalize(transferText(line)).contains(PayeeRules.normalize(text))) {
+                pattern.setError(tr("The text must be part of this bank line (at least 3 characters).", "Tekst musi być częścią tej linii z banku (co najmniej 3 znaki)."));
+                return;
+            }
+            List<TransferRules.Rule> updated = TransferRules.put(TransferRules.load(this),
+                new TransferRules.Rule(account.guid, text, peer.guid, line.decision.amount > 0 ? 1 : -1));
+            if (!TransferRules.save(this, updated)) {
+                toast(tr("Could not save the rule.", "Nie udało się zapisać reguły."));
+                return;
+            }
+            line.transferFromRule = true;
+            for (Line other : review) {
+                if (other != line && other.accountId == line.accountId && other.transferAccount == null) {
+                    // Keep the tick as it was: a tick set here would switch "Save all ready" to "Save selected (1)"
+                    // and leave out the lines the user has just completed by hand.
+                    boolean ticked = other.selected;
+                    List<Line> one = new ArrayList<>();
+                    one.add(other);
+                    transferLines(one, updated, store);
+                    other.selected = ticked && other.canSelect();
                 }
-                List<TransferRules.Rule> updated = TransferRules.put(TransferRules.load(this),
-                    new TransferRules.Rule(account.guid, text, peer.guid, line.decision.amount > 0 ? 1 : -1));
-                if (!TransferRules.save(this, updated)) {
-                    toast(tr("Could not save the rule.", "Nie udało się zapisać reguły."));
-                    return;
-                }
-                line.transferFromRule = true;
-                for (Line other : review) {
-                    if (other != line && other.accountId == line.accountId && other.transferAccount == null) {
-                        // Keep the tick as it was: a tick set here would switch "Save all ready" to "Save selected (1)"
-                        // and leave out the lines the user has just completed by hand.
-                        boolean ticked = other.selected;
-                        List<Line> one = new ArrayList<>();
-                        one.add(other);
-                        transferLines(one, updated, store);
-                        other.selected = ticked && other.canSelect();
-                    }
-                }
-            }).setOnDismissListener(d -> done.run()).show();
+            }
+            window.dismiss();
+        });
         return true;
     }
 
     private interface ItemChoice { void select(int index); }
 
     private void choose(String title, List<String> names, ItemChoice action) {
-        new AlertDialog.Builder(this).setTitle(title).setItems(names.toArray(new String[0]), (d,i) -> action.select(i))
-            .setNegativeButton(tr("Cancel", "Anuluj"), null).show();
+        PlusUi.airy(new PlusTheme.Plain(this).setTitle(title).setItems(names.toArray(new String[0]), (d,i) -> action.select(i))
+            .setNegativeButton(tr("Cancel", "Anuluj"), null).show());
     }
 
     /** Ticked lines; with nothing ticked, every line that needs no decision (a removal of a hold always needs a tick). */
@@ -3042,7 +3135,7 @@ public final class EnableBankingActivity extends PlusScreen {
             n.setTextSize(14);
             r.addView(n);
             TextView amount = new TextView(this);
-            amount.setText(line.decision.row.amount.replace('.', sep()));
+            amount.setText(bankAmount(line.decision.row));
             amount.setTextSize(14);
             amount.setGravity(android.view.Gravity.END);
             amount.setPadding(dp(8), 0, 0, 0);
@@ -3066,7 +3159,7 @@ public final class EnableBankingActivity extends PlusScreen {
         if (!learn.isEmpty()) {
             TextView ask = new TextView(this);
             ask.setText(learn.size() == 1 ? tr("Remember the bank name?", "Zapamiętać nazwę z banku?")
-                : tr("Remember ", "Zapamiętać ") + learn.size() + tr(" bank names?", " nazwy z banku?"));
+                : tr("Remember ", "Zapamiętać ") + PlusLang.count(learn.size(), "bank name", "bank names", "nazwę", "nazwy", "nazw") + tr("?", " z banku?"));
             ask.setTextSize(15);
             ask.setPadding(0, dp(12), 0, 0);
             content.addView(ask);
@@ -3078,7 +3171,7 @@ public final class EnableBankingActivity extends PlusScreen {
         }
         ScrollView scroll = new ScrollView(this);
         scroll.addView(content);
-        new AlertDialog.Builder(this).setTitle(tr("Save ", "Zapisać ") + chosen.size() + tr(" in “", " w „") + store.budgetName() + "”?")
+        new PlusTheme.Plain(this).setTitle(tr("Save ", "Zapisać ") + chosen.size() + tr(" in “", " w „") + store.budgetName() + "”?")
             .setView(scroll).setNegativeButton(tr("Back", "Wróć"), null)
             .setPositiveButton(tr("Save (", "Zapisz (") + chosen.size() + ")", (dialog, button) -> {
                 List<Learn> keep = new ArrayList<>();
@@ -3360,19 +3453,19 @@ public final class EnableBankingActivity extends PlusScreen {
                 if (isFinishing() || isDestroyed()) return;
                 render();
                 if (failed != null) error(failed);
-                else if (done != null) new AlertDialog.Builder(this).setMessage(done).setPositiveButton("OK", null).show();
+                else if (done != null) new PlusTheme.Plain(this).setMessage(done).setPositiveButton("OK", null).show();
             });
         }).start();
     }
 
     private void error(Exception e) {
         // Only our own diagnostics are shown; anything else gets a generic message without bank data.
-        String message = e instanceof EnableBankingCore.BankException ? e.getMessage() : tr("The operation failed (", "Operacja nie powiodła się (") + e.getClass().getSimpleName() + ").";
-        new AlertDialog.Builder(this).setTitle("Enable Banking").setMessage(message).setPositiveButton(tr("Close", "Zamknij"), null).show();
+        String message = BankSync.reason(e);
+        new PlusTheme.Plain(this).setTitle("Enable Banking").setMessage(message).setPositiveButton(tr("Close", "Zamknij"), null).show();
     }
 
     private void confirm(String title, String message, Runnable action) {
-        new AlertDialog.Builder(this).setTitle(title).setMessage(message)
+        new PlusTheme.Plain(this).setTitle(title).setMessage(message)
             .setPositiveButton(tr("Yes", "Tak"), (d, w) -> action.run()).setNegativeButton(tr("No", "Nie"), null).show();
     }
 
@@ -3432,22 +3525,44 @@ public final class EnableBankingActivity extends PlusScreen {
         return out;
     }
 
+    private static final String BALANCE_OPEN = "bank_balance_open";
+
     /** Above the list: bank balance against YNAB, and a way into the entries the bank has not confirmed. */
     private void renderAccountChecks(BankImportStore store) {
+        renderConsents();
         if (fetchedAt > 0) {
             TextView when = new TextView(this);
             when.setText(tr("Downloaded ", "Pobrano ") + PlusUi.time(fetchedAt)
                 + (fetchedFromCheckpoint ? tr(" · since the last matching check (⋯ → Download the last 90 days)", " · od ostatniego zgodnego sprawdzenia (⋯ → Pobierz 90 dni wstecz)") : ""));
             when.setTextSize(12);
             when.setTextColor(secondaryColor());
-            when.setPadding(0, dp(4), 0, dp(4));
-            page.addView(when);
+            // One line: how fresh the list is and the way to refresh it.
+            LinearLayout fresh = new LinearLayout(this);
+            fresh.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            fresh.addView(when, new LinearLayout.LayoutParams(0, -2, 1f));
+            Button again = PlusUi.button(this, tr("Refresh from the bank", "Odśwież z banku"), false, () -> fetchForImport(false, true, false));
+            again.setTextSize(14);
+            again.setEnabled(!busy);
+            if (busy) again.setAlpha(0.45f);
+            again.setPadding(dp(14), 0, dp(14), 0);
+            LinearLayout.LayoutParams beside = new LinearLayout.LayoutParams(-2, dp(48));
+            beside.leftMargin = dp(8);
+            fresh.addView(again, beside);
+            page.addView(fresh);
+            for (Map.Entry<String, String> failure : fetchFailed.entrySet()) {
+                TextView missing = new TextView(this);
+                missing.setText(tr("⚠ Not downloaded: ", "⚠ Nie pobrano: ") + failure.getKey() + "\n" + failure.getValue());
+                missing.setTextSize(14);
+                missing.setTextColor(PlusUi.warning(this));
+                missing.setPadding(0, dp(4), 0, dp(4));
+                PlusUi.id(missing, "bank-not-downloaded");
+                page.addView(missing);
+            }
             // A background download finished after this list: offer it without asking the bank again.
             long newest = BankSync.lastTime(this);
             if (newest > fetchedAt + 1000) {
                 button(tr("Show newer data (", "Pokaż nowsze dane (") + new SimpleDateFormat("HH:mm", Locale.ROOT).format(new Date(newest)) + ")", this::showSaved);
             }
-            button(tr("Refresh from the bank", "Odśwież z banku"), () -> fetchForImport(false, true, false));
         }
         for (final AccountCheck check : checks) {
             if (reviewAccount != 0 && check.accountId != reviewAccount) continue;
@@ -3464,34 +3579,58 @@ public final class EnableBankingActivity extends PlusScreen {
             card.setBackground(AddonTheme.cardSurface(this));
             card.setPadding(dp(14), dp(10), dp(14), dp(10));
             LinearLayout.LayoutParams cardParams = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-            cardParams.setMargins(0, dp(4), 0, dp(8));
+            cardParams.setMargins(0, dp(8), 0, 0);
+            // The verdict is what one looks for; the amounts and explanations open with a tap, so the operations start higher.
+            final SharedPreferences ui = getSharedPreferences("cb-plus-ui", 0);
+            final boolean openCard = ui.getBoolean(BALANCE_OPEN, false);
+            LinearLayout top = new LinearLayout(this);
+            top.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            LinearLayout head = new LinearLayout(this);
+            head.setOrientation(LinearLayout.VERTICAL);
+            top.addView(head, new LinearLayout.LayoutParams(0, -2, 1f));
+            TextView arrow = new TextView(this);
+            arrow.setTextSize(20); arrow.setText(openCard ? "▾" : "▸");
+            arrow.setTextColor(secondaryColor());
+            arrow.setPadding(dp(10), dp(10), dp(4), dp(10));
+            PlusUi.silent(arrow);
+            top.addView(arrow);
+            PlusUi.id(top, "bank-balance:" + check.budgetAccount);
+            PlusUi.opened(top, openCard);
+            top.setOnClickListener(v -> {
+                ui.edit().putBoolean(BALANCE_OPEN, !openCard).apply();
+                render();
+            });
+            card.addView(top);
             TextView name = new TextView(this);
             name.setText(check.budgetAccount);
             name.setTextSize(16);
             name.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
             name.setTextColor(AddonTheme.titleColor(this));
-            card.addView(name);
+            head.addView(name);
             TextView verdict = new TextView(this);
             verdict.setTextSize(14);
-            verdict.setPadding(0, dp(2), 0, dp(6));
+            verdict.setPadding(0, dp(2), 0, dp(openCard ? 6 : 0));
             if (balance != null && balance.diff == 0) {
                 verdict.setText(tr("✓ Matches the bank", "✓ Zgodne z bankiem"));
-                verdict.setTextColor(0xFF2E9E5B);
+                verdict.setTextColor(PlusUi.good(this));
             } else if (balance != null) {
                 verdict.setText(tr("⚠ Difference YNAB − bank: ", "⚠ Różnica YNAB − bank: ") + (balance.diff > 0 ? "+" : "") + money(check, balance.diff));
-                verdict.setTextColor(0xFFE08A00);
+                verdict.setTextColor(PlusUi.warning(this));
             } else {
                 verdict.setText(check.bank.isEmpty() ? tr("Bank balance: ", "Saldo z banku: ") + (check.bankProblem.isEmpty() ? tr("none", "brak") : check.bankProblem)
                     : tr("The bank balance has a different precision than the budget.", "Saldo banku ma inną precyzję niż budżet."));
                 verdict.setTextColor(secondaryColor());
             }
-            card.addView(verdict);
+            head.addView(verdict);
             boolean adjusted = balance != null && balance.ynab != ynab;
-            card.addView(amountRow(tr("YNAB", "YNAB"), money(check, ynab), balance != null && !adjusted));
-            if (adjusted) card.addView(amountRow(tr("YNAB without the ones still waiting", "YNAB bez czekających"), money(check, balance.ynab), true));
+            LinearLayout details = new LinearLayout(this);
+            details.setOrientation(LinearLayout.VERTICAL);
+            details.setVisibility(openCard ? View.VISIBLE : View.GONE);
+            details.addView(amountRow(tr("YNAB", "YNAB"), money(check, ynab), balance != null && !adjusted));
+            if (adjusted) details.addView(amountRow(tr("YNAB without the ones still waiting", "YNAB bez czekających"), money(check, balance.ynab), true));
             for (EnableBankingCore.Balance b : check.bank) {
                 boolean compared = balance != null && b.label.equals(balance.label);
-                card.addView(amountRow(tr("Bank · ", "Bank · ") + balanceLabel(b.label) + (b.date.length() >= 10 ? " (" + dayMonth(b.date) + ")" : "")
+                details.addView(amountRow(tr("Bank · ", "Bank · ") + balanceLabel(b.label) + (b.date.length() >= 10 ? " (" + dayMonth(b.date) + ")" : "")
                     + (check.feeds > 1 ? tr(" · sum of ", " · suma ") + check.feeds + tr(" accounts", " rachunków") : ""),
                     (PlusUi.grouped(b.amount.replace('.', sep())) + " " + PlusUi.unit(check.currency)).trim(), compared));
             }
@@ -3502,7 +3641,7 @@ public final class EnableBankingActivity extends PlusScreen {
                     + tr(" · older bank transactions and entries are not shown (⋯ → Compare from…)", " · starsze operacje i wpisy nie są pokazywane (⋯ → Porównuj od…)"));
                 since.setTextSize(12);
                 since.setTextColor(secondaryColor());
-                card.addView(since);
+                details.addView(since);
             }
             if (balance != null) {
                 StringBuilder why = new StringBuilder(tr("Compared with ", "Porównano z: ")).append(balanceLabel(balance.label));
@@ -3549,8 +3688,9 @@ public final class EnableBankingActivity extends PlusScreen {
                 small.setTextColor(secondaryColor());
                 small.setTextIsSelectable(true);
                 small.setPadding(0, dp(6), 0, 0);
-                card.addView(small);
+                details.addView(small);
             }
+            card.addView(details);
             page.addView(card, cardParams);
             final List<BankImportCore.Existing> open = unconfirmed(check, store);
             if (!open.isEmpty()) {
@@ -3619,7 +3759,7 @@ public final class EnableBankingActivity extends PlusScreen {
                 items[i] += tr("\n   possible duplicate: ", "\n   możliwy duplikat: ") + dayMonth(duplicate.date) + " · " + money(check, duplicate.amount) + tr(" from the bank", " z banku");
             }
         }
-        new AlertDialog.Builder(this).setTitle(tr("In YNAB but not at the bank · ", "W YNAB, ale nie w banku · ") + check.budgetAccount)
+        new PlusTheme.Plain(this).setTitle(tr("In YNAB but not at the bank · ", "W YNAB, ale nie w banku · ") + check.budgetAccount)
             .setItems(items, (d, i) -> showUnconfirmedEntry(check, open.get(i), store))
             .setNegativeButton(tr("Close", "Zamknij"), null).show();
     }
@@ -3713,7 +3853,7 @@ public final class EnableBankingActivity extends PlusScreen {
         }
         ScrollView scroll = new ScrollView(this);
         scroll.addView(box);
-        dialog[0] = new AlertDialog.Builder(this).setTitle(tr("Not confirmed by the bank", "Niepotwierdzone przez bank")).setView(scroll)
+        dialog[0] = new PlusTheme.Plain(this).setTitle(tr("Not confirmed by the bank", "Niepotwierdzone przez bank")).setView(scroll)
             .setNegativeButton(tr("Back", "Wróć"), (d, w) -> showUnconfirmed(check, store))
             .setNeutralButton(tr("Leave for later", "Zostaw na później"), (d, w) -> {
                 // As in Actual: the entry stays uncleared in YNAB and comes back with the next download from the bank.
@@ -3724,7 +3864,7 @@ public final class EnableBankingActivity extends PlusScreen {
 
     private void confirmRemoveUnconfirmed(AccountCheck check, BankImportCore.Existing entry, BankImportStore store) {
         String who = entry.payee == null || entry.payee.isEmpty() ? tr("no payee", "bez płatnika") : entry.payee;
-        new AlertDialog.Builder(this).setTitle(tr("Delete the entry from YNAB?", "Usunąć wpis z YNAB?"))
+        new PlusTheme.Plain(this).setTitle(tr("Delete the entry from YNAB?", "Usunąć wpis z YNAB?"))
             .setMessage(who + " · " + money(check, entry.amount) + " · " + PlusUi.day(entry.date) + tr("\n\nThe entry disappears from the budget “", "\n\nWpis zniknie z budżetu „")
                 + store.budgetName() + tr("” on all devices after sync.", "” na wszystkich urządzeniach po synchronizacji."))
             .setNegativeButton(tr("Cancel", "Anuluj"), (d, w) -> showUnconfirmedEntry(check, entry, store))
@@ -3733,27 +3873,29 @@ public final class EnableBankingActivity extends PlusScreen {
 
     private void askUnconfirmedAmount(AccountCheck check, BankImportCore.Existing entry, BankImportStore store) {
         final EditText input = new EditText(this);
-        input.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        PlusUi.amount(input);
         input.setText(plMoney(Math.abs(entry.amount), check.scale));
         input.setSelectAllOnFocus(true);
         LinearLayout box = new LinearLayout(this);
         box.setPadding(dp(16), dp(8), dp(16), 0);
         box.addView(input, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
-        new AlertDialog.Builder(this).setTitle((entry.amount < 0 ? tr("Expense", "Wydatek") : tr("Inflow", "Wpływ")) + " · " + PlusUi.day(entry.date))
+        final AlertDialog dialog = new PlusTheme.Plain(this).setTitle((entry.amount < 0 ? tr("Expense", "Wydatek") : tr("Inflow", "Wpływ")) + " · " + PlusUi.day(entry.date))
             .setMessage(tr("New amount without a sign. Date, payee and category stay.", "Nowa kwota bez znaku. Data, płatnik i kategoria zostaną.")).setView(box)
             .setNegativeButton(tr("Cancel", "Anuluj"), (d, w) -> showUnconfirmedEntry(check, entry, store))
-            .setPositiveButton(tr("Save", "Zapisz"), (d, w) -> {
-                long units;
-                try {
-                    units = new java.math.BigDecimal(input.getText().toString().trim().replace(" ", "").replace(',', '.'))
-                        .abs().movePointRight(check.scale).longValueExact();
-                } catch (RuntimeException bad) {
-                    toast(tr("Invalid amount.", "Nieprawidłowa kwota."));
-                    return;
-                }
-                if (units == 0 || units == Math.abs(entry.amount)) return;
-                fixUnconfirmed(check, entry, entry.amount < 0 ? -units : units);
-            }).show();
+            .setPositiveButton(tr("Save", "Zapisz"), null).create();
+        PlusUi.typing(dialog, input).show();
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            long units;
+            try {
+                units = TypedAmount.parse(input.getText().toString(), PlusLang.textLocale()).abs().movePointRight(check.scale).longValueExact();
+                if (units == 0) throw new ArithmeticException();
+            } catch (RuntimeException bad) {
+                input.setError(tr("Enter a positive amount", "Podaj dodatnią kwotę")); // the window stays, to correct it
+                return;
+            }
+            dialog.dismiss();
+            if (units != Math.abs(entry.amount)) fixUnconfirmed(check, entry, entry.amount < 0 ? -units : units);
+        });
     }
 
     /** Deletes (amount null) or re-amounts an unconfirmed entry in the budget at once, then refreshes the checks. */
@@ -3762,10 +3904,10 @@ public final class EnableBankingActivity extends PlusScreen {
             BankImportStore store = BankImportStore.open(this);
             if (!store.key.equals(reviewBudget)) throw new EnableBankingCore.BankException(tr("Another budget is open than in the review. Download again.", "Otwarty jest inny budżet niż w przeglądzie. Pobierz ponownie."));
             store.fixUnconfirmed(check.accountId, entry.id, entry.amount, amount);
+            String before = money(check, entry.amount);
             if (amount == null) entry.deleted = true;
             else entry.amount = amount;
             refreshSummary(store);
-            String before = money(check, entry.amount);
             return amount == null ? tr("Deleted the entry ", "Usunięto wpis ") + PlusUi.day(entry.date) + " · " + before + "."
                 : tr("Changed the amount of the entry ", "Zmieniono kwotę wpisu ") + PlusUi.day(entry.date) + ": " + before + " → " + money(check, amount) + ".";
         });
@@ -3778,7 +3920,7 @@ public final class EnableBankingActivity extends PlusScreen {
             + (diff == 0 ? "" : tr("\n\nThe amount in YNAB changes from ", "\n\nKwota w YNAB zmieni się z ") + money(check, entry.amount) + tr(" to ", " na ")
                 + money(check, line.decision.amount) + ".")
             + tr("\nThe entry's date, payee and category stay. The change reaches the budget only after “Save”.", "\nData, płatnik i kategoria wpisu zostaną. Zmiana trafi do budżetu dopiero po „Zapisz”.");
-        new AlertDialog.Builder(this).setTitle(tr("Match a YNAB entry", "Połącz z wpisem YNAB")).setMessage(text).setNegativeButton(tr("Cancel", "Anuluj"), null)
+        new PlusTheme.Plain(this).setTitle(tr("Match a YNAB entry", "Połącz z wpisem YNAB")).setMessage(text).setNegativeButton(tr("Cancel", "Anuluj"), null)
             .setPositiveButton(tr("Match", "Połącz"), (d, w) -> {
                 if (line.decision.existing(entry.id) == null) line.decision.candidates.add(entry);
                 line.matchId = entry.id;

@@ -101,13 +101,30 @@ public final class SafWriteAccessor implements z, TakeoverStorage {
     }
 
     byte[] read(File file) throws IOException {
-        String path = path(file); byte[] data = reader.bytes(file);
+        String path = path(file); byte[] data;
+        try { data = reader.bytes(file); }
+        catch (FileNotFoundException missing) {
+            // Killed between the two renames of a swap: every sync starts with this file, not with the list of devices.
+            if (!WritePolicy.devicePath(path)) throw missing;
+            restoreOwnRegistration(file.getParentFile());
+            data = reader.bytes(file);
+        }
         return WriteRecovery.readOwnMetadata(context, journal, writer, path, data);
     }
     public String a(File file) throws IOException { return new String(read(file), WritePolicy.UTF8); }
     public InputStream b(File file) throws IOException { return new ByteArrayInputStream(read(file)); }
     public i c(File file) throws IOException { load(); return reader.c(file); }
-    public List<File> c(File file, String suffix) throws IOException { load(); return reader.c(file, suffix); }
+    public List<File> c(File file, String suffix) throws IOException {
+        load();
+        if (".ydevice".equals(suffix)) restoreOwnRegistration(file);
+        return reader.c(file, suffix);
+    }
+    /** Runs before the devices of a budget are listed, because an unlisted own file means a new letter. */
+    private synchronized void restoreOwnRegistration(File devices) throws IOException {
+        path(new File(devices, "A.ydevice")); // selects this budget's write scope
+        if (!WritePolicy.DEVICES.equalsIgnoreCase(WritePolicy.logical(devices))) return;
+        writer.restoreOwnRegistration();
+    }
     public List<i> d(File file, String suffix) throws IOException { load(); return reader.d(file, suffix); }
 
     /** Only our own unpublished collision staging (returned by a(File,String)) may be deleted. */

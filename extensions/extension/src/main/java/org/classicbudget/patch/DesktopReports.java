@@ -139,7 +139,7 @@ final class DesktopReports {
             if(expanded)populate.run();
             final TextView title=(TextView)line.getChildAt(0);PlusUi.id(title, "income-expand:"+r.key);
             children.setVisibility(expanded?View.VISIBLE:View.GONE);
-            title.setOnClickListener(new View.OnClickListener(){public void onClick(View v){boolean on=children.getVisibility()!=View.VISIBLE;if(on)populate.run();children.setVisibility(on?View.VISIBLE:View.GONE);title.setText((on?"▾ ":"▸ ")+r.name);pref.edit().putBoolean("income.expanded."+r.key,on).apply();}});
+            title.setOnClickListener(new View.OnClickListener(){public void onClick(View v){boolean on=children.getVisibility()!=View.VISIBLE;if(on)populate.run();children.setVisibility(on?View.VISIBLE:View.GONE);title.setText((on?"▾ ":"▸ ")+r.name);pref.edit().putBoolean("income.expanded."+r.key,on).apply();PlusUi.reveal(line,children);}});
             table.addView(children);
         }
     }
@@ -198,78 +198,19 @@ final class DesktopReports {
         else phoneRanking(f, groups, categories);
     }
 
-    /** Pill switch Desktop | Phone instead of a dialog. */
+    /** Ring or list, with the switch of the other reports. */
     View styleToggle(boolean classic) {
-        LinearLayout pill = new LinearLayout(a);
-        PlusUi.id(pill, "donut-style");
-        pill.setPadding(a.px(3), a.px(3), a.px(3), a.px(3));
-        android.graphics.drawable.GradientDrawable track = new android.graphics.drawable.GradientDrawable();
-        track.setCornerRadius(a.px(20));
-        track.setColor(Color.rgb(236, 238, 239));
-        pill.setBackground(track);
-        pill.addView(pillButton(tr("Ring", "Koło"), "donut-style-desktop", classic, "classic"), new LinearLayout.LayoutParams(0, a.px(36), 1));
-        pill.addView(pillButton(tr("List", "Lista"), "donut-style-phone", !classic, "current"), new LinearLayout.LayoutParams(0, a.px(36), 1));
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-        lp.setMargins(0, a.px(8), 0, a.px(10));
-        pill.setLayoutParams(lp);
-        return pill;
-    }
-
-    TextView pillButton(String label, String desc, boolean selected, final String value) {
-        TextView t = a.text(label, 14, selected ? ReportsActivity.TEXT : ReportsActivity.MUTED);
-        t.setGravity(Gravity.CENTER);
-        StyleIcon icon = new StyleIcon("classic".equals(value), selected ? ReportsActivity.TEXT : ReportsActivity.MUTED);
-        icon.setBounds(0, 0, a.px(18), a.px(18));
-        t.setCompoundDrawables(icon, null, null, null);
-        t.setCompoundDrawablePadding(a.px(6));
-        t.setPadding(a.px(12), 0, a.px(8), 0);
-        PlusUi.id(t, desc);
-        if (selected) {
-            android.graphics.drawable.GradientDrawable knob = new android.graphics.drawable.GradientDrawable();
-            knob.setCornerRadius(a.px(18));
-            knob.setColor(Color.WHITE);
-            t.setBackground(knob);
-            t.setTypeface(null, Typeface.BOLD);
-        }
-        t.setOnClickListener(new View.OnClickListener() {
-            public void onClick(View v) {
-                a.prefs.edit().putString("donut.style", value).apply();
+        LinearLayout tabs = PlusUi.segments(a, new String[]{tr("Ring", "Koło"), tr("List", "Lista")},
+            new String[]{"donut-style-desktop", "donut-style-phone"}, classic ? 0 : 1, index -> {
+                a.prefs.edit().putString("donut.style", index == 0 ? "classic" : "current").apply();
                 a.drillGroup = ReportsActivity.NO_DRILL;
                 a.render();
-            }
-        });
-        return t;
-    }
-
-    static final class StyleIcon extends android.graphics.drawable.Drawable {
-        final boolean ring;
-        final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        StyleIcon(boolean ring, int color) {
-            this.ring = ring;
-            paint.setColor(color);
-        }
-        public void draw(Canvas canvas) {
-            android.graphics.Rect bounds = getBounds();
-            float width = bounds.width();
-            float height = bounds.height();
-            canvas.save();
-            canvas.translate(bounds.left, bounds.top);
-            if (ring) {
-                paint.setStyle(Paint.Style.STROKE);
-                paint.setStrokeWidth(width / 5);
-                canvas.drawCircle(width / 2, height / 2, width * 0.34f, paint);
-            } else {
-                paint.setStyle(Paint.Style.FILL);
-                for (int i = 0; i < 3; i++) {
-                    float top = height * (0.12f + i * 0.28f);
-                    canvas.drawRect(0, top, width * (1 - i * 0.2f), top + height * 0.16f, paint);
-                }
-            }
-            canvas.restore();
-        }
-        public void setAlpha(int alpha) { paint.setAlpha(alpha); }
-        public void setColorFilter(ColorFilter filter) { paint.setColorFilter(filter); }
-        public int getOpacity() { return PixelFormat.TRANSLUCENT; }
+            });
+        PlusUi.id(tabs, "donut-style");
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.setMargins(0, a.px(6), 0, a.px(8));
+        tabs.setLayoutParams(lp);
+        return tabs;
     }
 
     /** Groups the desktop app opens straight as a transaction list: Uncategorized and Hidden Categories. */

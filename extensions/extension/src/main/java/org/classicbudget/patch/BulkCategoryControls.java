@@ -60,7 +60,7 @@ final class BulkCategoryControls {
         picker.setAdapter(labels);
         int height = Math.min(activity.px(360),
             Math.max(activity.px(120), activity.getResources().getDisplayMetrics().heightPixels - activity.px(240)));
-        body.addView(picker, new LinearLayout.LayoutParams(-1, height));
+        body.addView(picker, PlusUi.shrinking(height));
         Runnable filter = () -> {
             labels.setNotifyOnChange(false);
             labels.clear();
@@ -103,7 +103,7 @@ final class BulkCategoryControls {
             + tr("Already in this category: ", "Już w tej kategorii: ") + plan.unchanged + "\n"
             + tr("Skipped: ", "Pominięte: ") + plan.excluded;
         if (plan.excluded > 0) message += "\n" + tr("This action skips splits, transfers, reconciled and tracking transactions, and special categories.",
-            "Ta akcja pomija podziały, przelewy, wpisy uzgodnione i pozabudżetowe oraz kategorie specjalne.");
+            "Ta akcja pomija podziały, transfery, wpisy uzgodnione i pozabudżetowe oraz kategorie specjalne.");
         AlertDialog.Builder dialog = new PlusTheme.Alert(activity)
             .setTitle(tr("Review category change", "Sprawdź zmianę kategorii")).setMessage(message);
         if (plan.changes.isEmpty()) {

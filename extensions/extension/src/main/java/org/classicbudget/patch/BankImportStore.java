@@ -24,6 +24,7 @@ final class BankImportStore {
     private static String tr(String en, String pl) { return PlusLang.tr(en, pl); }
     static final String C = "com.youneedabudget.ynab.core.";
     static final String INCOME_GUID = "Category/__ImmediateIncome__";
+    static final String NEXT_INCOME_GUID = "Category/__DeferredIncome__";
     private static final String REVIEW_CATEGORY = "c.deleted=0 AND COALESCE(c.guid,'')!='Category/__Split__'"
         + " AND (c.masterCategoryId IS NULL OR (m.deleted=0 AND m.name!='__Hidden__'"
         + " AND COALESCE(m.guid,'')!='MasterCategory/__Hidden__'))";
@@ -194,25 +195,36 @@ final class BankImportStore {
                 out.add(k);
             }
         }
-        long income = incomeCategory();
-        if (income > 0) {
+        int first = 0;
+        for (long income : new long[] {incomeCategory(), nextIncomeCategory()}) {
+            if (income <= 0) continue;
             Category k = new Category();
             k.id = income;
-            k.name = tr("Income for this month", "Dochód w tym miesiącu");
+            k.name = categoryName(income);
             k.group = tr("Income", "Dochód");
-            out.add(0, k);
+            out.add(first++, k);
         }
         return out;
     }
 
     long incomeCategory() {
-        try (Cursor c = db.rawQuery("SELECT _id FROM categoryTable WHERE guid = ? AND deleted = 0", new String[] {INCOME_GUID})) {
+        return special(INCOME_GUID);
+    }
+
+    /** "Income for next month": suggested only to a payee whose previous inflow was entered so. */
+    private long nextIncomeCategory() {
+        return special(NEXT_INCOME_GUID);
+    }
+
+    private long special(String guid) {
+        try (Cursor c = db.rawQuery("SELECT _id FROM categoryTable WHERE guid = ? AND deleted = 0", new String[] {guid})) {
             return c.moveToFirst() ? c.getLong(0) : 0;
         }
     }
 
     String categoryName(long id) {
-        if (id == incomeCategory()) return tr("Income for this month", "Dochód w tym miesiącu");
+        if (id == incomeCategory()) return tr("Income for this month", "Dochód na ten miesiąc");
+        if (id == nextIncomeCategory()) return tr("Income for next month", "Dochód na następny miesiąc");
         try (Cursor c = db.rawQuery("SELECT name FROM categoryTable WHERE _id = ?", new String[] {Long.toString(id)})) {
             return c.moveToFirst() ? c.getString(0) : "?";
         }
@@ -247,26 +259,74 @@ final class BankImportStore {
         return category == null && account == null ? null : new String[] {category, account};
     }
 
-    /** Payee rule first, then the category last used with this payee (the Plus/original suggestion). */
-    long suggestCategory(String payee, boolean inflow) {
+    /**
+     * Payee rule first, then the category last used with this payee (the Plus/original suggestion). Money coming in is
+     * income only from a payee this budget has never paid: the exact amount spent there lately is a refund and gets the
+     * category of that purchase, then counts the previous inflow, and another amount from a shop waits for the person (0).
+     * {@code units} is signed.
+     */
+    long suggestCategory(String payee, long units, String date) {
+        boolean inflow = units > 0;
+        if (payee == null || payee.isEmpty()) return inflow ? incomeCategory() : 0;
+        long[] usual = usualCategory(payee);
+        if (usual[1] == 1) return usual[0];
         if (inflow) {
-            long income = incomeCategory();
-            if (income > 0) return income;
+            long purchase = refundedCategory(payee, units, date);
+            if (purchase > 0) return purchase;
+            long before = previousCategory(payee, true);
+            return before > 0 ? before : knownFromSpending(payee) ? 0 : incomeCategory();
         }
-        if (payee == null || payee.isEmpty()) return 0;
+        // The last entry may be a salary or a refund booked as income: a purchase takes the last purchase.
+        if (usual[0] > 0 && (usual[0] == incomeCategory() || usual[0] == nextIncomeCategory())) return previousCategory(payee, false);
+        return usual[0];
+    }
+
+    /** The first choice of the category list for this payee, also when suggestCategory leaves the line for the person. */
+    long likelyCategory(String payee, long units, String date) {
+        long suggested = suggestCategory(payee, units, date);
+        return suggested > 0 || payee == null || payee.isEmpty() ? suggested : usualCategory(payee)[0];
+    }
+
+    /** {category of the payee's rule or of its last entry (0 = none), 1 when it comes from a rule}. */
+    private long[] usualCategory(String payee) {
         try (Cursor c = db.rawQuery(categoryQuery(), new String[] {payee})) {
             if (c.moveToFirst() && !c.isNull(0)) {
                 long id = c.getLong(0);
-                try (Cursor k = db.rawQuery("SELECT 1 FROM categoryTable WHERE _id = ? AND deleted = 0 AND COALESCE(guid,'') != 'Category/__Split__'",
-                    new String[] {Long.toString(id)})) {
-                    if (k.moveToFirst()) return id;
+                int rule = c.getColumnIndex("cb_remember");
+                try (Cursor k = db.rawQuery("SELECT 1 FROM categoryTable c LEFT JOIN masterCategoryTable m ON m._id=c.masterCategoryId"
+                    + " WHERE c._id=? AND " + REVIEW_CATEGORY, new String[] {Long.toString(id)})) {
+                    if (k.moveToFirst()) return new long[] {id, rule >= 0 && c.getInt(rule) == 1 ? 1 : 0};
                 }
             }
         } catch (RuntimeException malformed) {
             // A malformed rule must not stop the import; the user picks the category.
             skipped("import category", malformed);
         }
-        return 0;
+        return new long[] {0, 0};
+    }
+
+    private static final String PLAIN = " FROM txnTable t JOIN payeeTable p ON p._id=t.payeeId"
+        + " WHERE p.name=?1 COLLATE NOCASE AND p.deleted=0 AND t.deleted=0 AND t.parentId IS NULL"
+        + " AND t.targAccountId IS NULL AND COALESCE(t.transferGuid,'')=''";
+
+    /** Category of the newest plain entry of this payee in the given direction; 0 = none. */
+    private long previousCategory(String payee, boolean inflow) {
+        String sql = "SELECT c._id" + PLAIN.replace(" WHERE ", " JOIN categoryTable c ON c._id=t.categoryId"
+            + " LEFT JOIN masterCategoryTable m ON m._id=c.masterCategoryId WHERE ")
+            + " AND t.amount" + (inflow ? ">0" : "<0") + (inflow ? "" : " AND COALESCE(c.guid,'') NOT IN ('" + INCOME_GUID + "','" + NEXT_INCOME_GUID + "')")
+            + " AND " + REVIEW_CATEGORY + " ORDER BY t.date DESC,t._id DESC LIMIT 1";
+        try (Cursor c = db.rawQuery(sql, new String[] {payee})) {
+            return c.moveToFirst() ? c.getLong(0) : 0;
+        } catch (RuntimeException unreadable) {
+            skipped("previous category", unreadable);
+            return 0;
+        }
+    }
+
+    private boolean knownFromSpending(String payee) {
+        try (Cursor c = db.rawQuery("SELECT 1" + PLAIN + " AND t.amount<0 LIMIT 1", new String[] {payee})) {
+            return c.moveToFirst();
+        }
     }
 
     private static String categoryQuery() {
@@ -280,7 +340,9 @@ final class BankImportStore {
 
     /**
      * Reuse the owner's rule. An inflow of exactly the amount spent at this payee lately is taken for a refund and gets
-     * the category of that purchase. Then the previous accepted choice for the same kind of transaction.
+     * the category of that purchase. Then the previous choice for the same direction, whatever the account and also when
+     * it was never accepted in YNAB for Windows: most entries stay unaccepted, and leaving them out lost a third of the
+     * right suggestions (measured on a real budget, 24.12).
      * {@code units} is the amount without a sign.
      */
     long notificationCategory(String payee, Account account, boolean inflow, long units, String date) {
@@ -303,18 +365,7 @@ final class BankImportStore {
             long purchase = refundedCategory(payee, units, date);
             if (purchase > 0) return purchase;
         }
-        String sql = "SELECT c._id FROM txnTable t JOIN payeeTable p ON p._id=t.payeeId"
-            + " JOIN categoryTable c ON c._id=t.categoryId LEFT JOIN masterCategoryTable m ON m._id=c.masterCategoryId"
-            + " WHERE p.name=?1 COLLATE NOCASE AND p.deleted=0 AND t.accountId=?2 AND t.accepted=1 AND t.deleted=0"
-            + " AND t.amount!=0 AND (t.amount>0)=CAST(?3 AS INTEGER) AND t.parentId IS NULL"
-            + " AND t.targAccountId IS NULL AND COALESCE(t.transferGuid,'')='' AND " + REVIEW_CATEGORY
-            + " ORDER BY t.date DESC,t._id DESC LIMIT 1";
-        try (Cursor c = db.rawQuery(sql, new String[] {payee, Long.toString(account.id), inflow ? "1" : "0"})) {
-            return c.moveToFirst() ? c.getLong(0) : 0;
-        } catch (RuntimeException unreadable) {
-            skipped("previous category", unreadable);
-            return 0;
-        }
+        return previousCategory(payee, inflow);
     }
 
     /** Category of the newest purchase from this payee for the same amount, up to REFUND_DAYS before the refund; 0 = none. */
@@ -324,7 +375,8 @@ final class BankImportStore {
         String sql = "SELECT c._id FROM txnTable t JOIN payeeTable p ON p._id=t.payeeId"
             + " JOIN accountTable a ON a._id=t.accountId"
             + " JOIN categoryTable c ON c._id=t.categoryId LEFT JOIN masterCategoryTable m ON m._id=c.masterCategoryId"
-            + " WHERE p.name=?1 COLLATE NOCASE AND p.deleted=0 AND a.onBudget=1 AND t.accepted=1 AND t.deleted=0"
+            // Also a purchase not yet accepted in YNAB for Windows: entries saved here stay that way until it is opened.
+            + " WHERE p.name=?1 COLLATE NOCASE AND p.deleted=0 AND a.onBudget=1 AND t.deleted=0"
             + " AND t.amount=-CAST(?2 AS INTEGER) AND substr(t.date,1,10) BETWEEN ?3 AND ?4 AND t.parentId IS NULL"
             + " AND t.targAccountId IS NULL AND COALESCE(t.transferGuid,'')='' AND " + REVIEW_CATEGORY
             + " ORDER BY t.date DESC,t._id DESC LIMIT 1";
@@ -985,7 +1037,7 @@ final class BankImportStore {
             if (c.moveToFirst()) throw new EnableBankingCore.BankException(tr("This schedule occurrence is already in the register.", "To wystąpienie zlecenia jest już w rejestrze."));
         }
         if (amount != s.amount && !s.simple()) {
-            throw new EnableBankingCore.BankException(tr("The amount differs from the schedule (transfer or split): add it as new or fix the schedule.", "Kwota różni się od zlecenia (przelew lub podział): dodaj jako nową albo popraw zlecenie."));
+            throw new EnableBankingCore.BankException(tr("The amount differs from the schedule (transfer or split): add it as new or fix the schedule.", "Kwota różni się od zlecenia (transfer lub podział): dodaj jako nową albo popraw zlecenie."));
         }
         Class<?> adapterClass = Class.forName(C + "c.f");
         Class<?> dateClass = Class.forName("a.a.a");

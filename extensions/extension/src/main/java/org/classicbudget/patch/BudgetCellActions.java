@@ -59,7 +59,9 @@ final class BudgetCellActions {
         AlertDialog[] dialog = new AlertDialog[1];
         body.addView(BudgetUi.heading(activity, activity.monthLabel(activity.month)));
         item(body, dialog, tr("Change amount…", "Zmień kwotę…"), "amount", () -> activity.edit(row));
-        item(body, dialog, tr("Move money to another category…", "Przenieś pieniądze do innej kategorii…"), "move", () -> move(row));
+        if (row.balance > 0) item(body, dialog, tr("Move money to another category…", "Przenieś pieniądze do innej kategorii…"), "move", () -> move(row));
+        else item(body, dialog, row.balance < 0 ? tr("Cover the minus from another category…", "Pokryj minus z innej kategorii…")
+            : tr("Take money from another category…", "Weź pieniądze z innej kategorii…"), "take", () -> take(row));
         item(body, dialog, tr("Transactions", "Transakcje"), "transactions", () -> activity(row));
         item(body, dialog, tr("When money runs out…", "Gdy zabraknie pieniędzy…"), "overspending", () -> overspending(row));
         item(body, dialog, tr("Note for this month…", "Notatka do tego miesiąca…"), "month-note", () -> note(row));
@@ -91,25 +93,46 @@ final class BudgetCellActions {
         EditText input = amount(activity, "budget-input", amount);
         input.setTextSize(20);
         input.setTextColor(BudgetUi.text(activity));
-        body.addView(input);
+        // The line of the field starts 4 dp inside it: the amount stands right under the title.
+        input.setPadding(activity.px(4), input.getPaddingTop(), activity.px(4), input.getPaddingBottom());
+        LinearLayout field = new LinearLayout(activity);
+        field.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams wide = new LinearLayout.LayoutParams(0, -2, 1);
+        wide.setMargins(-activity.px(4), 0, activity.px(8), 0);
+        field.addView(input, wide);
+        body.addView(field);
         TextView after = BudgetUi.text(activity, "", 14, BudgetUi.text(activity), false);
-        after.setPadding(activity.px(4), activity.px(2), 0, activity.px(8));
+        after.setPadding(0, activity.px(2), 0, activity.px(6));
         PlusUi.id(after, "budget-after");
         body.addView(after);
-        ReportsActivity.Flow chips = new ReportsActivity.Flow(activity);
-        body.addView(chips, new LinearLayout.LayoutParams(-1, -2));
+        LinearLayout suggestions = BudgetUi.column(activity, 0);
+        suggestions.setPadding(0, 0, 0, 0);
+        body.addView(suggestions);
         ScrollView scroll = new ScrollView(activity);
         scroll.addView(body);
         AlertDialog dialog = new PlusTheme.Alert(activity).setTitle(row.name).setView(scroll)
             .setPositiveButton(tr("Save", "Zapisz"), (d, w) -> activity.save(Collections.singletonList(
-                new BudgetStore.Change(row, BudgetActivity.parse(input.getText().toString())))))
-            .setNegativeButton(tr("Cancel", "Anuluj"), null).create();
-        dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE | WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
-        dialog.show();
+                new BudgetStore.Change(row, activity.parse(input.getText().toString())))))
+            .setNegativeButton(tr("Cancel", "Anuluj"), null)
+            .setNeutralButton(tr("Next ›", "Następna ›"), null).create();
+        PlusUi.typing(dialog, input).show();
+        // A whole month at one go, like Enter on the desktop: save this amount and type the one below.
+        BudgetStore.Row below = activity.below(row);
+        android.widget.Button next = dialog.getButton(AlertDialog.BUTTON_NEUTRAL);
+        PlusUi.id(next, "budget-next-category");
+        next.setVisibility(below == null ? View.GONE : View.VISIBLE);
+        next.setOnClickListener(v -> {
+            if (!dialog.isShowing()) return;   // the second of two quick taps
+            long typed = activity.parse(input.getText().toString());
+            if (typed != row.budgeted) activity.save(Collections.singletonList(new BudgetStore.Change(row, typed)));
+            // First the new window, then away with this one: the keyboard stays.
+            activity.edit(below);
+            dialog.dismiss();
+        });
         Runnable update = () -> {
             Long left = null;
             try {
-                left = row.balance - row.budgeted + BudgetActivity.parse(input.getText().toString());
+                left = row.balance - row.budgeted + activity.parse(input.getText().toString());
             } catch (IllegalArgumentException | ArithmeticException invalid) {
                 // Half typed ("-") or too long: nothing to save yet.
             }
@@ -117,6 +140,7 @@ final class BudgetCellActions {
                 : tr("Available after saving: ", "Dostępne po zapisie: ") + activity.cash(left));
             after.setTextColor(left == null || left < 0 ? BudgetUi.red(activity) : BudgetUi.text(activity));
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(left != null);
+            next.setEnabled(left != null);
         };
         input.addTextChangedListener(new TextWatcher() {
             public void beforeTextChanged(CharSequence s, int start, int count, int after) { }
@@ -124,46 +148,71 @@ final class BudgetCellActions {
             public void afterTextChanged(Editable s) { update.run(); }
         });
         update.run();
+        // Two equal columns, the name above the amount: they fit above the keyboard also with a larger text.
+        LinearLayout line = null;
         for (BudgetSuggestions.Option option : BudgetSuggestions.options(activity.store.db, activity.month, row)) {
             // An empty history suggests nothing; "Available → 0" may well mean 0.00.
             if (option.amount == 0 && !option.zeroBalance) continue;
-            chip(chips, option.brief, activity.cash(option.amount), v -> {
+            TextView cell = suggestion(option.brief, activity.cash(option.amount), v -> {
                 input.setText(plain(activity, option.amount));
                 input.setSelection(input.length());
             });
+            boolean left = line == null || line.getChildCount() == 2;
+            if (left) {
+                line = new LinearLayout(activity);
+                suggestions.addView(line);
+            }
+            LinearLayout.LayoutParams place = new LinearLayout.LayoutParams(0, -1, 1);
+            place.setMargins(left ? 0 : activity.px(3), activity.px(3), left ? activity.px(3) : 0, activity.px(3));
+            line.addView(cell, place);
         }
-        chip(chips, tr("Calculator…", "Kalkulator…"), null, v -> {
+        if (line != null && line.getChildCount() == 1) {
+            // As high as the row: a fixed height here would become the height of the lone suggestion.
+            LinearLayout.LayoutParams rest = new LinearLayout.LayoutParams(0, -1, 1);
+            rest.setMargins(activity.px(3), 0, 0, 0);
+            line.addView(new android.widget.Space(activity), rest);
+        }
+        TextView calculator = activity.chip(tr("Calculator…", "Kalkulator…"), "budget-suggestion:calculator", v -> {
             long left = row.budgeted;
-            try { left = BudgetActivity.parse(input.getText().toString()); } catch (IllegalArgumentException | ArithmeticException keep) { }
+            try { left = activity.parse(input.getText().toString()); } catch (IllegalArgumentException | ArithmeticException keep) { }
             dialog.dismiss();
             calculator(row, left);
         });
+        calculator.setTextColor(BudgetUi.accent(activity));
+        field.addView(calculator);
     }
 
-    private void chip(ViewGroup chips, String name, String amount, View.OnClickListener click) {
-        android.text.SpannableStringBuilder text = new android.text.SpannableStringBuilder(name);
-        if (amount != null) {
-            int start = text.append(" · ").length();
-            text.append(amount);
-            text.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD), start, text.length(), 0);
-        }
-        TextView chip = activity.chip("", "budget-suggestion:" + name, click);
-        chip.setText(text);
-        chip.setTextColor(BudgetUi.accent(activity));
-        // Two in a row on a phone.
-        chip.setTextSize(12);
-        chip.setPadding(activity.px(9), activity.px(6), activity.px(9), activity.px(6));
-        android.widget.FrameLayout place = new android.widget.FrameLayout(activity);
-        place.setPadding(0, 0, activity.px(6), 0);
-        place.addView(chip);
-        chips.addView(place);
+    private TextView suggestion(String name, String amount, View.OnClickListener click) {
+        android.text.SpannableStringBuilder text = new android.text.SpannableStringBuilder(name).append("\n");
+        int start = text.length();
+        text.append(amount);
+        text.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD), start, text.length(), 0);
+        text.setSpan(new android.text.style.RelativeSizeSpan(15 / 12f), start, text.length(), 0);
+        text.setSpan(new android.text.style.ForegroundColorSpan(BudgetUi.accent(activity)), start, text.length(), 0);
+        TextView cell = BudgetUi.text(activity, text, 12, BudgetUi.muted(activity), false);
+        PlusUi.id(cell, "budget-suggestion:" + name);
+        cell.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        cell.setMaxLines(2);
+        cell.setMinHeight(activity.px(44));
+        cell.setBackground(activity.shape(BudgetUi.box(activity), 0, 10));
+        cell.setPadding(activity.px(10), activity.px(4), activity.px(6), activity.px(4));
+        cell.setOnClickListener(click);
+        return cell;
     }
 
     void activity(BudgetStore.Row row) {
+        transactions(row.categoryGuid, row.name);
+    }
+
+    void uncategorized() {
+        transactions(ReportTable.NO_CATEGORY, tr("No category", "Bez kategorii"));
+    }
+
+    private void transactions(String categoryGuid, String name) {
         Intent intent = new Intent(activity, ReportsActivity.class);
-        intent.putExtra("budget-activity-category", row.categoryGuid);
+        intent.putExtra("budget-activity-category", categoryGuid);
         intent.putExtra("budget-activity-month", activity.month);
-        intent.putExtra("budget-activity-title", row.name + " · " + activity.monthLabel(activity.month));
+        intent.putExtra("budget-activity-title", name + " · " + activity.monthLabel(activity.month));
         activity.startActivityForResult(intent, BudgetActivity.TRANSACTIONS);
     }
 
@@ -202,6 +251,7 @@ final class BudgetCellActions {
         String[] labels = {tr("Take it from To be budgeted next month", "W następnym miesiącu odejmij od „Do zabudżetowania”"),
             tr("Leave the minus in this category", "Zostaw minus w tej kategorii na następny miesiąc")};
         int[] selected = {row.confined ? 1 : 0};
+        if (row.balance < 0) { overspent(row, labels, selected); return; }
         new PlusTheme.Alert(activity).setTitle(row.name + " · " + tr("When money runs out", "Gdy zabraknie pieniędzy"))
             .setSingleChoiceItems(labels, selected[0], (d, which) -> selected[0] = which)
             .setNegativeButton(tr("Cancel", "Anuluj"), null)
@@ -209,54 +259,97 @@ final class BudgetCellActions {
                 activity.save(Collections.singletonList(BudgetStore.Change.overspending(row, selected[0] == 1)))).show();
     }
 
-    private void move(BudgetStore.Row source) {
-        if (!canEdit(source)) return;
-        if (source.balance <= 0) {
-            message(source.name, tr("Choose a source category with money available.", "Wybierz kategorię źródłową z dodatnim saldem."));
+    /** A category on minus: money for it first, then what happens with a minus that stays. */
+    private void overspent(BudgetStore.Row row, String[] labels, int[] selected) {
+        LinearLayout body = BudgetUi.column(activity, 24);
+        body.addView(BudgetUi.text(activity, tr("Available: ", "Dostępne: ") + activity.shown(row.balance), 15, BudgetUi.red(activity), true));
+        AlertDialog[] dialog = new AlertDialog[1];
+        body.addView(BudgetUi.heading(activity, tr("Cover it now", "Pokryj teraz")));
+        item(body, dialog, tr("From another category…", "Z innej kategorii…"), "take", () -> take(row));
+        item(body, dialog, tr("From “To be budgeted”…", "Z „Do zabudżetowania”…"), "cover", () -> activity.edit(row, row.budgeted - row.balance));
+        body.addView(BudgetUi.heading(activity, tr("If the minus stays", "Jeśli minus zostanie")));
+        android.widget.RadioGroup choices = new android.widget.RadioGroup(activity);
+        for (int i = 0; i < labels.length; i++) {
+            android.widget.RadioButton choice = new android.widget.RadioButton(activity);
+            choice.setId(View.generateViewId());
+            choice.setText(labels[i]);
+            choice.setTextSize(15);
+            choice.setTextColor(BudgetUi.text(activity));
+            choice.setMinHeight(activity.px(48));
+            final int which = i;
+            choices.addView(choice);
+            if (i == selected[0]) choices.check(choice.getId());
+            choice.setOnCheckedChangeListener((button, checked) -> { if (checked) selected[0] = which; });
+        }
+        body.addView(choices);
+        ScrollView scroll = new ScrollView(activity);
+        scroll.addView(body);
+        dialog[0] = new PlusTheme.Alert(activity).setTitle(row.name).setView(scroll)
+            .setNegativeButton(tr("Cancel", "Anuluj"), null)
+            .setPositiveButton(tr("Save", "Zapisz"), (d, w) ->
+                activity.save(Collections.singletonList(BudgetStore.Change.overspending(row, selected[0] == 1)))).show();
+    }
+
+    /** Money for this category from one that has some. */
+    private void take(BudgetStore.Row target) {
+        if (!canEdit(target)) return;
+        List<BudgetStore.Row> sources = new ArrayList<>();
+        for (BudgetStore.Row row : activity.rows) if (row.balance > 0 && !row.categoryGuid.equals(target.categoryGuid)) sources.add(row);
+        if (sources.isEmpty()) {
+            message(target.name, tr("No category has money left this month.", "W tym miesiącu żadna kategoria nie ma wolnych pieniędzy."));
             return;
         }
-        pick(activity, activity.rows, source, tr("Move to category", "Przenieś do kategorii"), target -> {
-            if (!canEdit(target)) return;
-            LinearLayout body = BudgetUi.column(activity, 24);
-            EditText input = amount(activity, "budget-move-amount", null);
-            input.setHint(tr("Amount", "Kwota"));
-            input.setTextSize(20);
-            input.setTextColor(BudgetUi.text(activity));
-            body.addView(input);
-            body.addView(BudgetUi.heading(activity, tr("Available", "Dostępne")));
-            LinearLayout preview = BudgetUi.column(activity, 0);
-            body.addView(preview);
-            // What both categories will have, while the amount is typed.
-            Runnable update = () -> {
-                long moved = 0;
-                try { moved = BudgetActivity.parse(input.getText().toString()); } catch (IllegalArgumentException | ArithmeticException typing) { }
-                if (moved < 0 || moved > source.balance) moved = 0;
-                String[] before = {activity.cash(source.balance), activity.cash(target.balance)};
-                String[] after = {activity.cash(source.balance - moved), activity.cash(target.balance + moved)};
-                int[] widths = {Math.max(BudgetUi.width(activity, before[0]), BudgetUi.width(activity, before[1])),
-                    Math.max(BudgetUi.width(activity, after[0]), BudgetUi.width(activity, after[1]))};
-                preview.removeAllViews();
-                preview.addView(BudgetUi.change(activity, source.name, before[0], after[0], false, widths));
-                preview.addView(BudgetUi.change(activity, target.name, before[1], after[1], target.balance + moved < 0, widths));
-            };
-            input.addTextChangedListener(new TextWatcher() {
-                public void beforeTextChanged(CharSequence s, int start, int count, int after) { }
-                public void onTextChanged(CharSequence s, int start, int before, int count) { }
-                public void afterTextChanged(Editable s) { update.run(); }
-            });
-            update.run();
-            AlertDialog dialog = new PlusTheme.Alert(activity).setTitle(source.name + " → " + target.name)
-                .setView(body).setNegativeButton(tr("Cancel", "Anuluj"), null).setPositiveButton(tr("Move", "Przenieś"), null).show();
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
-                try {
-                    List<BudgetStore.Change> changes = BudgetStore.move(source, target, BudgetActivity.parse(input.getText().toString()));
-                    dialog.dismiss();
-                    activity.save(changes);
-                } catch (IllegalArgumentException | ArithmeticException invalid) {
-                    input.setError(tr("Enter a positive amount within the available balance.",
-                        "Podaj dodatnią kwotę w granicach dostępnego salda."));
-                }
-            });
+        pick(activity, sources, target, tr("Take from category", "Weź z kategorii"), source -> { if (canEdit(source)) move(source, target); });
+    }
+
+    private void move(BudgetStore.Row source) {
+        if (!canEdit(source)) return;
+        pick(activity, activity.rows, source, tr("Move to category", "Przenieś do kategorii"), target -> { if (canEdit(target)) move(source, target); });
+    }
+
+    private void move(BudgetStore.Row source, BudgetStore.Row target) {
+        LinearLayout body = BudgetUi.column(activity, 24);
+        // A minus is what the money is for; the amount is selected, so typing replaces it.
+        EditText input = amount(activity, "budget-move-amount", target.balance < 0 ? Math.min(source.balance, -target.balance) : null);
+        input.setHint(tr("Amount", "Kwota"));
+        input.setTextSize(20);
+        input.setTextColor(BudgetUi.text(activity));
+        body.addView(input);
+        body.addView(BudgetUi.heading(activity, tr("Available", "Dostępne")));
+        LinearLayout preview = BudgetUi.column(activity, 0);
+        body.addView(preview);
+        // What both categories will have, while the amount is typed.
+        Runnable update = () -> {
+            long moved = 0;
+            try { moved = activity.parse(input.getText().toString()); } catch (IllegalArgumentException | ArithmeticException typing) { }
+            if (moved < 0 || moved > source.balance) moved = 0;
+            String[] before = {activity.cash(source.balance), activity.cash(target.balance)};
+            String[] after = {activity.cash(source.balance - moved), activity.cash(target.balance + moved)};
+            int[] widths = {Math.max(BudgetUi.width(activity, before[0]), BudgetUi.width(activity, before[1])),
+                Math.max(BudgetUi.width(activity, after[0]), BudgetUi.width(activity, after[1]))};
+            preview.removeAllViews();
+            preview.addView(BudgetUi.change(activity, source.name, before[0], after[0], false, widths));
+            preview.addView(BudgetUi.change(activity, target.name, before[1], after[1], target.balance + moved < 0, widths));
+        };
+        input.addTextChangedListener(new TextWatcher() {
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) { }
+            public void onTextChanged(CharSequence s, int start, int before, int count) { }
+            public void afterTextChanged(Editable s) { update.run(); }
+        });
+        update.run();
+        AlertDialog dialog = new PlusTheme.Alert(activity).setTitle(source.name + " → " + target.name)
+            .setView(body).setNegativeButton(tr("Cancel", "Anuluj"), null).setPositiveButton(tr("Move", "Przenieś"), null).create();
+        PlusUi.typing(dialog, input).show();
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            if (!dialog.isShowing()) return;
+            try {
+                List<BudgetStore.Change> changes = BudgetStore.move(source, target, activity.parse(input.getText().toString()));
+                dialog.dismiss();
+                activity.save(changes);
+            } catch (IllegalArgumentException | ArithmeticException invalid) {
+                input.setError(tr("Enter a positive amount within the available balance.",
+                    "Podaj dodatnią kwotę w granicach dostępnego salda."));
+            }
         });
     }
 
@@ -266,12 +359,17 @@ final class BudgetCellActions {
             .setItems(operators, (d, operation) -> {
                 EditText operand = amount(activity, "budget-calculator-operand", null);
                 AlertDialog dialog = new PlusTheme.Alert(activity)
-                    .setTitle(activity.cash(start) + " " + operators[operation]).setView(operand)
-                    .setNegativeButton(tr("Cancel", "Anuluj"), null).setPositiveButton(tr("Calculate", "Oblicz"), null).show();
+                    .setTitle(activity.cash(start) + " " + operators[operation])
+                    .setNegativeButton(tr("Cancel", "Anuluj"), null).setPositiveButton(tr("Calculate", "Oblicz"), null).create();
+                LinearLayout body = BudgetUi.column(activity, 20);
+                body.addView(operand);
+                dialog.setView(body);
+                PlusUi.typing(dialog, operand).show();
                 dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+                    if (!dialog.isShowing()) return;
                     try {
                         BigDecimal left = BigDecimal.valueOf(start, 2);
-                        BigDecimal right = BigDecimal.valueOf(BudgetActivity.parse(operand.getText().toString()), 2);
+                        BigDecimal right = BigDecimal.valueOf(activity.parse(operand.getText().toString()), 2);
                         BigDecimal result;
                         switch (operation) {
                             case 0: result = left.add(right); break;
@@ -297,9 +395,7 @@ final class BudgetCellActions {
 
     static EditText amount(BudgetActivity activity, String id, Long amount) {
         EditText input = new EditText(activity);
-        // The numeric keyboard, but a comma is accepted too: the amount is written as everywhere in the budget.
-        input.setKeyListener(android.text.method.DigitsKeyListener.getInstance("0123456789,.-"));
-        input.setRawInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL | InputType.TYPE_NUMBER_FLAG_SIGNED);
+        PlusUi.amount(input);
         input.setSingleLine(true);
         if (amount != null) input.setText(plain(activity, amount));
         input.setSelectAllOnFocus(true);
@@ -361,7 +457,7 @@ final class BudgetCellActions {
         list.setAdapter(adapter);
         int height = Math.min(activity.px(400), Math.max(activity.px(140),
             activity.getResources().getDisplayMetrics().heightPixels - activity.px(220)));
-        body.addView(list, new LinearLayout.LayoutParams(-1, height));
+        body.addView(list, PlusUi.shrinking(height));
         Runnable filter = () -> {
             visible.clear();
             SearchText.Query query = new SearchText.Query(search.getText());

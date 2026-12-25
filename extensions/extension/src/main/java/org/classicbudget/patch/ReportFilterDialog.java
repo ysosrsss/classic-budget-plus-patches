@@ -26,6 +26,7 @@ final class ReportFilterDialog {
         final ArrayList<String> groups = new ArrayList<String>();
         final ArrayList<List<ReportData.Item>> visible = new ArrayList<List<ReportData.Item>>();
         LinearLayout box = new LinearLayout(activity); box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(PlusUi.dp(activity, 12), 0, PlusUi.dp(activity, 12), 0);
         final EditText search = new EditText(activity); search.setSingleLine(true);
         search.setHint(tr("Search any part of a name…", "Szukaj fragmentu nazwy…")); PlusUi.id(search, "report-filter-search"); box.addView(search);
         final ExpandableListView list = new ExpandableListView(activity); list.setGroupIndicator(null);
@@ -40,7 +41,7 @@ final class ReportFilterDialog {
             }
         });
         int height = (int) (activity.getResources().getDisplayMetrics().heightPixels * .48f);
-        box.addView(list, new LinearLayout.LayoutParams(-1, height));
+        box.addView(list, PlusUi.shrinking(height));
         final BaseExpandableListAdapter adapter = new BaseExpandableListAdapter() {
             public int getGroupCount() { return groups.size(); }
             public int getChildrenCount(int g) { return visible.get(g).size(); }
@@ -108,15 +109,21 @@ final class ReportFilterDialog {
         });
         final AlertDialog dialog = new PlusTheme.Alert(activity).setTitle(title).setView(box)
             .setPositiveButton("OK", new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) { saved.apply(new TreeSet<String>(excluded)); } })
-            .setNeutralButton(tr("Select all", "Zaznacz wszystkie"), null)
-            .setNegativeButton(mine != null && !mine.isEmpty() ? tr("My accounts", "Moje konta") : tr("Select none", "Odznacz wszystkie"), null).create();
+            .setNegativeButton(tr("Cancel", "Anuluj"), null).create();
+        // Above the list, not three buttons at the bottom: with larger text those stacked up and ended under the keyboard.
+        final boolean preset = mine != null && !mine.isEmpty();
+        LinearLayout quick = new LinearLayout(activity);
+        Button every = PlusUi.textAction(activity, tr("Select all", "Zaznacz wszystkie"), () -> { excluded.clear(); adapter.notifyDataSetChanged(); });
+        Button other = PlusUi.textAction(activity, preset ? tr("My accounts", "Moje konta") : tr("Select none", "Odznacz wszystkie"), () -> {
+            excluded.clear();
+            if (preset) excluded.addAll(mine);
+            else for (ReportData.Item item : items) excluded.add(ReportsActivity.id(item, useKey));
+            adapter.notifyDataSetChanged();
+        });
+        PlusUi.id(every, "report-filter-all"); PlusUi.id(other, preset ? "report-filter-mine" : "report-filter-none");
+        for (Button action : new Button[]{every, other}) quick.addView(action, new LinearLayout.LayoutParams(0, -2, 1));
+        box.addView(quick, 1);
         dialog.setOnShowListener(new DialogInterface.OnShowListener() { public void onShow(DialogInterface d) {
-            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(new View.OnClickListener() { public void onClick(View v) { excluded.clear(); adapter.notifyDataSetChanged(); } });
-            dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setOnClickListener(new View.OnClickListener() { public void onClick(View v) {
-                excluded.clear(); if (mine != null && !mine.isEmpty()) excluded.addAll(mine);
-                else for (ReportData.Item item : items) excluded.add(ReportsActivity.id(item, useKey));
-                adapter.notifyDataSetChanged();
-            }});
             dialog.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
         }});
         dialog.show();

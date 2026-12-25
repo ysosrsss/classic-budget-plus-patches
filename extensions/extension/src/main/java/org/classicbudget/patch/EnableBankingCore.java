@@ -107,12 +107,15 @@ public final class EnableBankingCore {
     /** Our own explanation per status; the response body is never shown. */
     public static String httpMessage(int status, String path) {
         String hint = "";
-        if (status == 401) hint = tr(" This phone's key does not match the application with this ID (a different certificate in the panel?).", " Klucz tego telefonu nie pasuje do aplikacji o tym identyfikatorze (inny certyfikat w panelu?).");
+        if (status == 401) hint = tr(" This phone's key does not match the application with this ID (a different certificate in the panel?), or the bank's consent has ended: renew it.", " Klucz tego telefonu nie pasuje do aplikacji o tym identyfikatorze (inny certyfikat w panelu?) albo zgoda banku wygasła: odnów ją.");
         else if (status == 403 && path.startsWith("/aspsps")) hint = tr(" The application in the panel is inactive: link accounts via “Activate by linking accounts”.", " Aplikacja w panelu jest nieaktywna: połącz rachunki przez „Activate by linking accounts”.");
         else if (status == 403) hint = tr(" No access: the application is inactive or the account is not linked in the panel.", " Brak dostępu: aplikacja nieaktywna albo rachunek nie jest połączony w panelu.");
         else if (status == 422 && path.equals("/auth")) hint = tr(" The redirect URL is not added in the panel, or the bank rejected the consent parameters.", " Adres powrotu nie jest dodany w panelu albo bank odrzucił parametry zgody.");
         else if (status == 429) hint = tr(" The bank limited downloads (often about 4 background downloads a day). Try again in a few hours; background download once a day or only on demand leaves the limit for your own downloads.", " Bank ograniczył liczbę pobrań (często ok. 4 pobrania w tle na dobę). Spróbuj za kilka godzin; pobieranie w tle raz na dobę albo tylko na żądanie zostawia limit na Twoje pobrania.");
-        return "Enable Banking: HTTP " + status + "." + hint + tr(" Not retried automatically.", " Nie ponawiano automatycznie.");
+        // What happened first; the number is for a report ("HTTP 429" is also what BankSync looks for).
+        if (hint.isEmpty()) hint = status >= 500 ? tr("The bank or Enable Banking has a failure. Try again later.", "Awaria po stronie banku albo Enable Banking. Spróbuj później.")
+            : tr("Enable Banking refused the request.", "Enable Banking odrzucił zapytanie.");
+        return hint.trim() + tr(" Not retried automatically.", " Nie ponawiano automatycznie.") + " (HTTP " + status + ")";
     }
 
     // ---------------------------------------------------------------- consent
@@ -211,7 +214,7 @@ public final class EnableBankingCore {
         throw new BankException(tr("Page limit exceeded; partial result not shown.", "Przekroczono limit stron; nie pokazano częściowego wyniku."));
     }
 
-    /** Same rules as normalize() in tools/enable_banking.py: anything ambiguous stops the whole preview. */
+    /** Same rules as normalize() in tools/enable_banking.py: anything ambiguous stops the preview of that bank. */
     @SuppressWarnings("unchecked")
     public static BankRow normalize(Map<String, Object> tx, String accountHash) throws BankException {
         try {
@@ -267,7 +270,7 @@ public final class EnableBankingCore {
         } catch (BankException known) {
             throw known;
         } catch (Exception invalid) {
-            throw new BankException(tr("A transaction has incomplete or ambiguous data; preview stopped.", "Operacja ma niepełne lub niejednoznaczne dane; podgląd zatrzymany."));
+            throw new BankException(tr("The bank sent a transaction with incomplete data, so nothing from it is shown.", "Bank podał operację z niepełnymi danymi, więc nic z niego nie pokazano."));
         }
     }
 

@@ -24,8 +24,11 @@ public final class BackendChooserActivity extends PlusScreen {
             return;
         }
         boolean locked = BackendSelector.locked();
-        intro.setText(locked
-            ? tr("This phone already has a sync profile.", "Ten telefon ma już profil synchronizacji.")
+        final boolean again = locked && BackendSelector.DROPBOX.equals(chosen);   // a rejected or removed sign-in: the profile and the local budget stay
+        intro.setText(again
+            ? tr("This phone syncs with Dropbox. Sign in again to go on; the budget and unsent changes stay on the phone.",
+                "Ten telefon synchronizuje się przez Dropbox. Zaloguj się ponownie, aby kontynuować. Budżet i niewysłane zmiany zostają na telefonie.")
+            : locked ? tr("This phone already has a sync profile.", "Ten telefon ma już profil synchronizacji.")
             : tr("Choose where YNAB Plus should look for budgets.", "Wybierz, gdzie YNAB Plus ma szukać budżetów."));
         intro.setTextSize(17);
         layout.addView(intro);
@@ -48,18 +51,27 @@ public final class BackendChooserActivity extends PlusScreen {
             layout.addView(folder);
         } else {
             folderChoice = new DropboxFolderChoice(this, current, !locked, "dropbox-folder", state);
-            layout.addView(folderChoice);
+            // With a budget on the phone nothing here can be chosen: one line instead of greyed-out options.
+            if (!locked) layout.addView(folderChoice);
+            else if (current != null && !"/".equals(current)) {
+                TextView where = new TextView(this);
+                where.setText(tr("Dropbox folder: ", "Folder w Dropboxie: ") + current);
+                where.setPadding(0, pad / 2, 0, pad / 2);
+                layout.addView(where);
+            }
         }
-        String signIn = alternate ? "Dropbox" : tr("Continue with Dropbox", "Przejdź do Dropboxa");
+        String signIn = again ? tr("Sign in to Dropbox", "Zaloguj do Dropboxa") : alternate ? "Dropbox" : tr("Continue with Dropbox", "Przejdź do Dropboxa");
         add(layout, BackendSelector.DROPBOX, signIn, !locked || chosen == null || BackendSelector.DROPBOX.equals(chosen), "backend-dropbox", false);
         if (alternate) {
             add(layout, BackendSelector.WEBDAV, "Koofr", !locked || BackendSelector.WEBDAV.equals(chosen), "backend-koofr", true);
             add(layout, BackendSelector.WEBDAV, tr("Other WebDAV (Nextcloud, NAS…)", "Inny WebDAV (Nextcloud, NAS…)"), !locked || BackendSelector.WEBDAV.equals(chosen), "backend-webdav", false);
             add(layout, BackendSelector.FOLDER, "Folder (Syncthing)", !locked || BackendSelector.FOLDER.equals(chosen), "backend-folder", false);
+            if (!locked) {
             TextView localFolder = new TextView(this);
             localFolder.setText(tr("Folder (Syncthing) opens a folder on this phone.",
                 "Folder (Syncthing) otwiera folder w pamięci telefonu."));
             layout.addView(localFolder);
+            }
         }
         if (locked) {
             Button change = PlusUi.style(new Button(this), false);
@@ -81,7 +93,8 @@ public final class BackendChooserActivity extends PlusScreen {
     static String label(String kind) { return BackendSelector.DROPBOX.equals(kind) ? "Dropbox" : BackendSelector.FOLDER.equals(kind) ? "Folder (Syncthing)" : "WebDAV / Koofr"; }
 
     private void add(LinearLayout layout, final String kind, String text, boolean enabled, String desc, final boolean koofr) {
-        Button button = PlusUi.style(new Button(this), false); button.setText(text); button.setEnabled(enabled);
+        if (!enabled) return;   // another method of a profile that has one: "Change sync method…" below leads there
+        Button button = PlusUi.style(new Button(this), false); button.setText(text);
         PlusUi.id(button, desc);
         button.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { pick(kind, koofr); } });
         layout.addView(button);

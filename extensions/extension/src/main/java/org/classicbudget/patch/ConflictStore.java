@@ -13,7 +13,10 @@ import org.json.*;
 /** Preserves both transaction versions before the native importer skips a conflict. */
 public final class ConflictStore {
     private static String tr(String en, String pl) { return PlusLang.tr(en, pl); }
- static final int MAX_RECORDS=32,MAX_RECORD_BYTES=128*1024,MAX_BYTES=2*1024*1024,MENU=0x43424c;
+ static final int MAX_RECORDS=200,MAX_RECORD_BYTES=128*1024,MAX_BYTES=4*1024*1024,MENU=0x43424c;
+ /** Settled conflicts kept for comparison; older ones make room (until 1.0.8 the 33rd conflict stopped every later import). */
+ static final int SETTLED_KEPT=16;
+ static final String FULL=":conflictsFull";
  static WeakReference<Activity> foreground=new WeakReference<Activity>(null);
  static final WeakHashMap<Activity,String> shown=new WeakHashMap<Activity,String>();
  static File file(Context c){return new File(c.getFilesDir(),"conflicts.json");}
@@ -119,18 +122,32 @@ public final class ConflictStore {
    String localVersion=local.getString("version");if(!localVersion.matches(WritePolicy.SHORT_ID+"-[0-9]+")||localVersion.equals(remoteVersion))throw new IOException("CONFLICT_VERSION_IDENTITY");
    JSONObject root=load(file,identity),records=root.getJSONObject("records");String key=key(guid,localVersion,remoteVersion);
    if(records.has(key))return;
-   if(records.length()>=MAX_RECORDS)throw new IOException("CONFLICT_STORE_COUNT");
+   if(records.length()>=MAX_RECORDS||records.length()>=2*SETTLED_KEPT&&records.length()%SETTLED_KEPT==0)prune(db,records);
+   if(records.length()>=MAX_RECORDS){full(context,identity);return;}
    JSONObject localData=new JSONObject();localData.put("row",local);long parent=local.optLong("parentId",0),family=parent>0?parent:local.getLong("_id");
    if(parent>0)try(Cursor c=db.query("txnTable",null,"_id=?",new String[]{Long.toString(parent)},null,null,null)){if(c.moveToFirst())localData.put("parent",row(c));}
    JSONArray children=new JSONArray();try(Cursor c=db.query("txnTable",null,"parentId=?",new String[]{Long.toString(family)},null,null,"guid")){while(c.moveToNext())children.put(row(c));}localData.put("subTransactions",children);
    JSONObject payload=new JSONObject();payload.put("local",localData);payload.put("incoming",incoming);payload.put("display",display(db,local,incoming));
-   String body=payload.toString();if(body.getBytes(WritePolicy.UTF8).length>MAX_RECORD_BYTES)throw new IOException("CONFLICT_RECORD_SIZE");
+   String body=payload.toString();if(body.getBytes(WritePolicy.UTF8).length>MAX_RECORD_BYTES){full(context,identity);return;}
    JSONObject record=new JSONObject();record.put("payload",body);record.put("sha256",WritePolicy.sha(body.getBytes(WritePolicy.UTF8)));record.put("capturedAt",System.currentTimeMillis());records.put(key,record);
-   String text=root.toString();if(text.getBytes(WritePolicy.UTF8).length>MAX_BYTES)throw new IOException("CONFLICT_STORE_SIZE");
+   String text=root.toString();if(text.getBytes(WritePolicy.UTF8).length>MAX_BYTES){full(context,identity);return;}
    WriteJournal.atomic(file,text);
    PlusDiagnostics.record(context, PlusDiagnostics.Event.CONFLICT_CAPTURED);
    Activity activity=foreground.get();if(activity!=null)prompt(activity);
   }catch(IOException e){throw e;}catch(Exception e){throw new IOException("CONFLICT_CAPTURE_FAILED",e);}
+ }
+ /** No room for another unresolved conflict: the import goes on like in the original app (this phone's version stays) and the review screen says so. */
+ private static void full(Context context,String identity){
+  android.util.Log.w("ClassicBudgetPlus","CONFLICT_STORE_FULL");
+  SyncHealth.prefs(context).edit().putBoolean(identity+FULL,true).apply();
+ }
+ /** Removes the oldest settled conflicts beyond SETTLED_KEPT; unresolved ones are never removed. */
+ private static void prune(SQLiteDatabase db,JSONObject records)throws JSONException {
+  final Map<String,Long> settled=new HashMap<String,Long>();
+  for(Iterator<String> it=records.keys();it.hasNext();){String key=it.next();JSONObject record=records.getJSONObject(key);if(ConflictResolution.settled(db,key,record))settled.put(key,record.optLong("capturedAt"));}
+  List<String> oldest=new ArrayList<String>(settled.keySet());
+  Collections.sort(oldest,new Comparator<String>(){public int compare(String a,String b){return settled.get(a).compareTo(settled.get(b));}});
+  for(int i=0;i<oldest.size()-SETTLED_KEPT;i++)records.remove(oldest.get(i));
  }
  public static void resume(Activity activity){foreground=new WeakReference<Activity>(activity);prompt(activity);}
  public static void pause(Activity activity){if(foreground.get()==activity)foreground.clear();}

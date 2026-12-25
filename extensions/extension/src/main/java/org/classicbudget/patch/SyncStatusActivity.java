@@ -86,13 +86,13 @@ public final class SyncStatusActivity extends PlusScreen {
         verdict.setPadding(PlusUi.dp(this, 14), PlusUi.dp(this, 2), PlusUi.dp(this, 14), PlusUi.dp(this, 8));
         if (!issue.isEmpty()) {
             verdict.setText("⚠ " + issue);
-            verdict.setTextColor(0xFFE08A00);
+            verdict.setTextColor(PlusUi.warning(this));
         } else if (waiting > 0) {
             verdict.setText(tr("⚠ Waiting to be sent: ", "⚠ Czeka na wysłanie: ") + waiting);
-            verdict.setTextColor(0xFFE08A00);
+            verdict.setTextColor(PlusUi.warning(this));
         } else if (waiting == 0) {
             verdict.setText(tr("✓ Everything sent", "✓ Wszystko wysłane"));
-            verdict.setTextColor(0xFF2E9E5B);
+            verdict.setTextColor(PlusUi.good(this));
         }
         if (verdict.getText().length() > 0) card.addView(verdict);
         card.addView(PlusUi.keyValue(this, tr("Last attempt", "Ostatnia próba"), time(status.attempted)));
@@ -107,7 +107,7 @@ public final class SyncStatusActivity extends PlusScreen {
             title.setPadding(PlusUi.dp(this, 14), PlusUi.dp(this, 12), PlusUi.dp(this, 14), PlusUi.dp(this, 2));
             card.addView(title);
             card.addView(PlusUi.keyValue(this, tr("Transactions", "Transakcje"), String.valueOf(status.counts.transactions)));
-            card.addView(PlusUi.keyValue(this, tr("Budgeted amounts", "Budżetowanie"), String.valueOf(status.counts.budgeting)));
+            card.addView(PlusUi.keyValue(this, tr("Budgeting", "Budżetowanie"), String.valueOf(status.counts.budgeting)));
             card.addView(PlusUi.keyValue(this, tr("Scheduled transactions", "Zlecenia stałe"), String.valueOf(status.counts.schedules)));
             card.addView(PlusUi.keyValue(this, tr("Other", "Pozostałe"), String.valueOf(status.counts.other)));
         }
@@ -116,6 +116,15 @@ public final class SyncStatusActivity extends PlusScreen {
         content.addView(card, PlusUi.cardParams(this));
         boolean webdav = "webdav".equals(status.backend);
         boolean limited = webdav && "limit".equals(status.issue);
+        if ("reload".equals(status.issue)) {
+            TextView why = PlusUi.small(this, tr("The copy on this phone is older than what this phone already sent, for example after moving the app's data from another phone. "
+                + "YNAB blocked editing so that nothing gets overwritten. Loading again takes the current budget from the sync location and keeps the device letter.",
+                "Kopia na tym telefonie jest starsza niż to, co ten telefon już wysłał, np. po przeniesieniu danych aplikacji z innego telefonu. "
+                + "YNAB zablokował edycję, żeby niczego nie nadpisać. Ponowne wczytanie pobierze aktualny budżet i zachowa literę urządzenia."));
+            why.setPadding(PlusUi.dp(this, 14), PlusUi.dp(this, 10), PlusUi.dp(this, 14), PlusUi.dp(this, 6));
+            content.addView(why);
+            button(tr("Load the budget again", "Wczytaj budżet ponownie"), "sync-health-reload").setOnClickListener(v -> reload(status, waiting));
+        }
         Button retry = button(limited ? tr("Retry after the pause", "Ponów po przerwie")
             : tr("Sync now", "Synchronizuj teraz"), "sync-health-retry");
         retry.setOnClickListener(v -> {
@@ -140,6 +149,31 @@ public final class SyncStatusActivity extends PlusScreen {
         if (BackendSelector.hasActivity(this, ConflictReviewActivity.class)) {
             Button review = button(tr("Review conflicts", "Sprawdź konflikty"), "sync-health-conflicts");
             review.setOnClickListener(v -> startActivity(conflicts));
+        }
+    }
+
+    private void reload(SyncHealth.Snapshot status, int waiting) {
+        if (waiting == 0) {
+            startReload(status.id);
+            return;
+        }
+        new PlusTheme.Alert(this).setTitle(tr("Load the budget again?", "Wczytać budżet ponownie?"))
+            .setMessage(waiting < 0 ? tr("Plus could not check whether this phone has unsent changes. If it does, they will be lost.",
+                    "Nie udało się sprawdzić, czy na tym telefonie są niewysłane zmiany. Jeśli są, przepadną.")
+                : tr("Changes not sent from this phone will be lost: ", "Zmiany niewysłane z tego telefonu przepadną: ") + waiting + tr(". Write them down first.", ". Najpierw je zapisz."))
+            .setPositiveButton(tr("Load again", "Wczytaj"), (dialog, which) -> startReload(status.id))
+            .setNegativeButton(tr("Cancel", "Anuluj"), null).show();
+    }
+
+    private void startReload(String id) {
+        try {
+            if (!id.equals(SyncHealth.selected(this))) return;
+            startActivity(SyncHealth.reload(id));
+            finish();
+        } catch (Exception unavailable) {
+            android.widget.Toast.makeText(this, tr("Could not start. On the main screen tap Add transaction and choose Re-import now.",
+                "Nie udało się uruchomić. Na głównym ekranie dotknij dodawania transakcji i wybierz Re-import now."),
+                android.widget.Toast.LENGTH_LONG).show();
         }
     }
 

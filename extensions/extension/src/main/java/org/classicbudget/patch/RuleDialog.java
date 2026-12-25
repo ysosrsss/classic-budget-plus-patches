@@ -10,6 +10,7 @@ import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ListView;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 import java.util.ArrayList;
@@ -74,9 +75,8 @@ final class RuleDialog {
             box.addView(transfer);
         }
         list.setAdapter(adapter);
-        box.addView(list, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
-            (int) (360 * activity.getResources().getDisplayMetrics().density)));
-        final AlertDialog dialog = new AlertDialog.Builder(activity).setTitle(tr("Payee in the budget", "Płatnik w budżecie")).setView(box)
+        box.addView(list, PlusUi.shrinking(PlusUi.dp(activity, 360)));
+        final AlertDialog dialog = new PlusTheme.Plain(activity).setTitle(tr("Payee in the budget", "Płatnik w budżecie")).setView(box)
             .setNegativeButton(tr("Cancel", "Anuluj"), null).create();
         self[0] = dialog;
         filter.addTextChangedListener(new TextWatcher() {
@@ -192,27 +192,28 @@ final class RuleDialog {
                 chain(activity, next, s.toString());
             }
         });
-        AlertDialog.Builder builder = new AlertDialog.Builder(activity).setTitle(title).setView(box)
-            .setPositiveButton(tr("Save", "Zapisz"), (d, w) -> {
-                String text = pattern.getText().toString().trim();
-                String name = target.getText().toString().trim();
-                String problem = problem(source, text, name);
-                if (problem == null) problem = transferProblem(activity, name);
-                if (problem != null) {
-                    Toast.makeText(activity, problem, Toast.LENGTH_LONG).show();
-                    if (skip != null) skip.run();
-                    return;
-                }
-                save(activity, PayeeRules.put(load(activity), text, name));
-                Toast.makeText(activity, tr("Saved: ", "Zapamiętano: ") + text + " → " + name, Toast.LENGTH_SHORT).show();
-                if (after != null) after.run();
-            });
-        if (skip == null) {
-            builder.setNegativeButton(tr("Cancel", "Anuluj"), null).show();
-            return;
-        }
-        builder.setNegativeButton(tr("Skip", "Pomiń"), (d, w) -> skip.run())
-            .setOnCancelListener(d -> skip.run()).show();
+        ScrollView scroll = new ScrollView(activity); // the keyboard leaves little room for all of it
+        scroll.addView(box);
+        AlertDialog.Builder builder = new PlusTheme.Plain(activity).setTitle(title).setView(scroll)
+            .setPositiveButton(tr("Save", "Zapisz"), null);
+        if (skip == null) builder.setNegativeButton(tr("Cancel", "Anuluj"), null);
+        else builder.setNegativeButton(tr("Skip", "Pomiń"), (d, w) -> skip.run()).setOnCancelListener(d -> skip.run());
+        final AlertDialog dialog = builder.show();
+        // Closes only after saving: a text that is too short can be corrected without typing everything again.
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            String text = pattern.getText().toString().trim();
+            String name = target.getText().toString().trim();
+            String problem = problem(source, text, name);
+            if (problem == null) problem = transferProblem(activity, name);
+            if (problem == null && !save(activity, PayeeRules.put(load(activity), text, name))) problem = tr("Could not save the rule.", "Nie udało się zapisać reguły.");
+            if (problem != null) {
+                Toast.makeText(activity, problem, Toast.LENGTH_LONG).show();
+                return;
+            }
+            Toast.makeText(activity, tr("Saved: ", "Zapamiętano: ") + text + " → " + name, Toast.LENGTH_SHORT).show();
+            dialog.dismiss();
+            if (after != null) after.run();
+        });
     }
 
     /**
@@ -262,7 +263,7 @@ final class RuleDialog {
             Toast.makeText(activity, tr("Open the budget (budget screen) to choose an account.", "Otwórz budżet (ekran budżetu), aby wybrać konto."), Toast.LENGTH_LONG).show();
             return;
         }
-        new AlertDialog.Builder(activity).setTitle(tr("Transfer to the account", "Transfer na konto"))
+        new PlusTheme.Plain(activity).setTitle(tr("Transfer to the account", "Transfer na konto"))
             .setItems(names.toArray(new String[0]), (d, which) -> done.name(names.get(which)))
             .setNegativeButton(tr("Cancel", "Anuluj"), null).show();
     }
@@ -294,7 +295,10 @@ final class RuleDialog {
     static void changePayee(final Activity activity, final PayeeRules.Rule r, final Runnable after) {
         pickPayee(activity, name -> {
             if (name == null || name.trim().isEmpty() || name.equals(r.payee)) return;
-            save(activity, PayeeRules.put(load(activity), r.pattern, name));
+            if (!save(activity, PayeeRules.put(load(activity), r.pattern, name))) {
+                Toast.makeText(activity, tr("Could not save the rule.", "Nie udało się zapisać reguły."), Toast.LENGTH_LONG).show();
+                return;
+            }
             Toast.makeText(activity, tr("Saved: ", "Zapamiętano: ") + r.pattern + " → " + name, Toast.LENGTH_SHORT).show();
             if (after != null) after.run();
         });
@@ -309,7 +313,7 @@ final class RuleDialog {
         }
         String[] items = new String[rules.size()];
         for (int i = 0; i < rules.size(); i++) items[i] = AlertMappings.describe(rules.get(i));
-        new AlertDialog.Builder(activity).setTitle(tr("Bank names (tap to change or remove)", "Nazwy z banku (dotknij, aby zmienić lub usunąć)"))
+        new PlusTheme.Plain(activity).setTitle(tr("Bank names (tap to change or remove)", "Nazwy z banku (dotknij, aby zmienić lub usunąć)"))
             .setItems(items, (d, which) -> actions(activity, rules.get(which), after))
             .setNegativeButton(tr("Close", "Zamknij"), null).show();
     }
@@ -318,7 +322,7 @@ final class RuleDialog {
     static void actions(final Activity activity, final PayeeRules.Rule r, final Runnable after) {
         String message = tr("Remove the rule “", "Usunąć regułę „") + r.pattern + " → " + r.payee
             + tr("”? Saved transactions will not change.", "”? Zapisane transakcje się nie zmienią.");
-        new AlertDialog.Builder(activity).setMessage(message)
+        new PlusTheme.Plain(activity).setMessage(message)
             .setPositiveButton(tr("Remove", "Usuń"), (x, y) -> {
                 save(activity, PayeeRules.remove(load(activity), r.pattern));
                 if (after != null) after.run();

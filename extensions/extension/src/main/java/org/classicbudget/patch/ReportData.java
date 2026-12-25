@@ -272,11 +272,14 @@ public final class ReportData {
         Collections.sort(out, ORDER); return out;
     }
 
+    /** The name of transactions without a payee, for SQL text (no quotes inside). */
+    static String noPayee() { return PlusLang.tr("(no payee)", "(bez płatnika)"); }
+
     /** Spending by payee in the range (the payee of a split is the parent's). */
     public List<Group> byPayee(Filter f) {
         Where w = where(f, true, true);
         List<Group> out = new ArrayList<Group>();
-        Cursor c = db.rawQuery("SELECT COALESCE(p.name, '—'), -SUM(t.amount), COALESCE(p._id,-1),p.guid" + SPENT_FROM + " LEFT JOIN payeeTable p ON p._id = COALESCE(t.payeeId, pt.payeeId)"
+        Cursor c = db.rawQuery("SELECT COALESCE(p.name, '" + noPayee() + "'), -SUM(t.amount), COALESCE(p._id,-1),p.guid" + SPENT_FROM + " LEFT JOIN payeeTable p ON p._id = COALESCE(t.payeeId, pt.payeeId)"
             + w.sql + " GROUP BY COALESCE(t.payeeId, pt.payeeId)", w.args.toArray(new String[0]));
         try { while (c.moveToNext()) { if (c.getLong(1) == 0) continue; Group g = new Group(); g.name = c.getString(0); g.id=c.getLong(2); g.key="payee:"+c.getString(3); g.amount = c.getLong(1); out.add(g); } } finally { c.close(); }
         Collections.sort(out, ORDER); return out;
@@ -290,7 +293,7 @@ public final class ReportData {
         for (String m : months(f.first, f.last)) { Month x = new Month(); x.month = m; out.put(m, x); }
         Where w = where(f, true, true);
         Cursor c = db.rawQuery("SELECT substr(t.date, 1, 7), COALESCE(m.name,'Uncategorized'), -SUM(t.amount)" + SPENT_FROM + w.sql + " GROUP BY 1, m._id", w.args.toArray(new String[0]));
-        try { while (c.moveToNext()) { Month x = out.get(c.getString(0)); if (x == null) continue; x.spending += c.getLong(2); x.groups.put(c.getString(1), c.getLong(2)); } } finally { c.close(); }
+        try { while (c.moveToNext()) { Month x = out.get(c.getString(0)); if (x == null) continue; x.spending += c.getLong(2); Long same = x.groups.get(c.getString(1)); x.groups.put(c.getString(1), c.getLong(2) + (same == null ? 0 : same)); } } finally { c.close(); }
         // Income shares account, payee and last-editor filters with expense leaves.
         Where wi = where(f, true, true);
         // Remove expense-only category/transfer clause; income categories themselves are not in the expense selector.

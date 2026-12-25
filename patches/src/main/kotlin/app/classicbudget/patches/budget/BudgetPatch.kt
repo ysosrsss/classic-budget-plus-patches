@@ -47,9 +47,9 @@ internal val budgetResources = resourcePatch {
 @Suppress("unused")
 val budgetPatch = bytecodePatch(
     name = "Budget amounts from the phone",
-    description = "Experimental: set budgeted amounts, zero a month or quick-budget (last month / average) from the phone. " +
+    description = "Set budgeted amounts, move money between categories, zero a month or quick-budget (last month / average) from the phone. " +
         "Writes the same monthlyCategoryBudget items as YNAB 4 desktop, keeps budget notes, and refuses edits it cannot do " +
-        "safely. Limited to TEST and COPY budgets.",
+        "safely. The original app can only read the budget.",
     default = PRODUCTION_ONLY,
 ) {
     compatibleWith(COMPATIBILITY_YNAB_CLASSIC)

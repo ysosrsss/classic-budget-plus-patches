@@ -123,7 +123,7 @@ final class BankFormEntry {
             draft.saving = true;
             return true;
         } catch (Exception failure) {
-            new AlertDialog.Builder(activity).setMessage(error(failure)).setPositiveButton("OK", null).show();
+            new PlusTheme.Plain(activity).setMessage(error(failure)).setPositiveButton("OK", null).show();
             return false;
         }
     }

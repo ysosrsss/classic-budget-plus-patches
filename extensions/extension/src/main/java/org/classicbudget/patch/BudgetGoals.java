@@ -101,10 +101,11 @@ final class BudgetGoals {
             .setPositiveButton(tr("Save", "Zapisz"), null);
         if (stored != null) builder.setNeutralButton(tr("Remove goal", "Usuń cel"), (d, i) ->
             prefs.edit().remove(key(row)).apply());
-        AlertDialog dialog = builder.show();
+        AlertDialog dialog = PlusUi.typing(builder.create(), amount);
+        dialog.show();
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
             try {
-                long cents = BudgetActivity.parse(amount.getText().toString());
+                long cents = activity.parse(amount.getText().toString());
                 if (cents <= 0) throw new NumberFormatException();
                 String mode = modes.getCheckedRadioButtonId() == refill.getId() ? "R" : "M";
                 prefs.edit().putString(key(row), mode + cents).apply();

@@ -40,6 +40,10 @@ internal object PlusResources {
     fun ResourcePatchContext.currentPackage(): String =
         document("AndroidManifest.xml").use { (it.getElementsByTagName("manifest").item(0) as Element).getAttribute("package") }
 
+    /** For screens with typed or chosen data and a layout that fits any width: a split screen (or a tablet turned) keeps them as they are. */
+    val KEEP_ON_RESIZE = mapOf("android:configChanges" to
+        "orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden")
+
     /** Adds an <activity> (not exported) to the manifest once. */
     fun ResourcePatchContext.addActivity(name: String, label: String, extra: Map<String, String> = emptyMap()) {
         document("AndroidManifest.xml").use { doc ->

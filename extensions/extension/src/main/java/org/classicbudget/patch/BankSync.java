@@ -52,6 +52,8 @@ final class BankSync {
         long time;
         boolean wide;
         List<Raw> raws = new ArrayList<>();
+        /** Banks that could not be read in this download, with the reason shown to the person. */
+        Map<String, String> failed = new java.util.LinkedHashMap<>();
     }
 
     private static Snapshot last;
@@ -69,6 +71,34 @@ final class BankSync {
         int minutes = interval(context);
         for (int i = 0; i < INTERVALS.length; i++) if (INTERVALS[i] == minutes) return intervalLabels()[i];
         return minutes + " min";
+    }
+
+    /** When the last download started, also one that failed. */
+    private static final String TRIED = "sync_tried";
+    /** Names of the banks the last download could not read, for the drawer. */
+    static final String FAILED = "sync_failed";
+
+    /** The reason of a failure in words; bank data never gets into it. */
+    static String reason(Exception failure) {
+        if (failure instanceof EnableBankingCore.BankException) return failure.getMessage();
+        if (failure instanceof java.io.IOException) return tr("No connection. Check the internet and try again.",
+            "Brak połączenia. Sprawdź internet i spróbuj ponownie.");
+        return tr("The operation failed (", "Operacja nie powiodła się (") + failure.getClass().getSimpleName() + ").";
+    }
+
+    /** Days before its end when the person is told to renew a consent. */
+    private static final int CONSENT_WARNING = 7;
+
+    /** The last day of a bank consent, "" when the bank did not say. */
+    static String consentEnd(Object session) {
+        Object access = session instanceof Map ? ((Map<?, ?>) session).get("access") : null;
+        Object end = access instanceof Map ? ((Map<?, ?>) access).get("valid_until") : null;
+        return end instanceof String && ((String) end).matches("\\d{4}-\\d{2}-\\d{2}.*") ? ((String) end).substring(0, 10) : "";
+    }
+
+    static BankFetch.Consent consent(Object session) {
+        String today = BankImportStore.today(0);
+        return BankFetch.consent(consentEnd(session), today, BankImportStore.shift(today, CONSENT_WARNING));
     }
 
     private static String limitedKey(String bank) {
@@ -121,10 +151,9 @@ final class BankSync {
         try {
             if (EnableBankingStore.connections(app).isEmpty()) return;
             int minutes = interval(app);
-            if (minutes <= 0) return;
-            if (!limitedBanks(app).isEmpty()) minutes = Math.max(minutes, LIMITED_MINUTES);
-            long since = System.currentTimeMillis() - prefs(app).getLong("sync_time", 0);
-            if (since >= 0 && since < minutes * 60_000L) return;
+            // The last try counts too: a bank that refuses would otherwise be asked again at every opening of the app.
+            if (!BankFetch.due(System.currentTimeMillis(), prefs(app).getLong("sync_time", 0), prefs(app).getLong(TRIED, 0),
+                minutes, !limitedBanks(app).isEmpty(), LIMITED_MINUTES)) return;
             synchronized (BankSync.class) {
                 if (task != null && !task.isDone()) return;
                 final FutureTask<Snapshot> running = start(app, false, false);
@@ -163,70 +192,122 @@ final class BankSync {
 
     private static Snapshot fetch(Context context, boolean wide, boolean present) throws Exception {
         BankImportStore store = BankImportStore.open(context);
-        EnableBankingClient client = EnableBankingStore.client(context);
         SharedPreferences prefs = prefs(context);
+        prefs.edit().putLong(TRIED, System.currentTimeMillis()).apply();
+        EnableBankingClient client = EnableBankingStore.client(context);
         Snapshot snapshot = new Snapshot();
         snapshot.budgetKey = store.key;
         snapshot.wide = wide;
         String to = BankImportStore.today(0);
-        for (Map.Entry<String, Object> connection : EnableBankingStore.connections(context).entrySet()) {
-            Map<String, String> psu = null;
-            boolean psuAsked = false;
-            for (Map<String, Object> account : EnableBankingStore.accounts(connection.getValue())) {
-                String guid = prefs.getString(EnableBankingActivity.mapKey(store.key, account), "");
-                BankImportStore.Account target = guid.isEmpty() ? null : store.account(guid);
-                if (target == null) continue;
-                Object uid = account.get("uid");
-                Object hash = account.get("identification_hash");
-                if (!(uid instanceof String) || !(hash instanceof String)) {
-                    throw new EnableBankingCore.BankException(tr("No stable account identification: ", "Brak stabilnej identyfikacji rachunku: ") + connection.getKey());
+        Map<String, Object> connections = EnableBankingStore.connections(context);
+        // YNAB accounts of a bank that failed: another bank's part of the same account would show a false difference.
+        java.util.Set<String> incomplete = new java.util.HashSet<>();
+        Map<String, Exception> failed = BankFetch.each(connections.keySet(), bank -> {
+            Object session = connections.get(bank);
+            int before = snapshot.raws.size();
+            try {
+                read(store, client, prefs, snapshot, bank, session, to, wide, present);
+            } catch (Exception failure) {
+                while (snapshot.raws.size() > before) snapshot.raws.remove(snapshot.raws.size() - 1);
+                for (Map<String, Object> account : EnableBankingStore.accounts(session)) {
+                    incomplete.add(prefs.getString(EnableBankingActivity.mapKey(store.key, account), ""));
                 }
-                Raw raw = new Raw();
-                raw.bank = connection.getKey();
-                raw.account = account;
-                raw.uid = (String) uid;
-                raw.hash = (String) hash;
-                raw.guid = guid;
-                raw.to = to;
-                raw.from = window(store, prefs, target.id, raw, wide);
-                if (present && !psuAsked) {
-                    psuAsked = true;
-                    psu = PsuHeaders.forBank(context, client, raw.bank, connection.getValue());
-                }
-                try {
-                    try {
-                        raw.transactions = client.transactions(raw.uid, raw.from, to, psu);
-                    } catch (EnableBankingCore.BankException rejected) {
-                        // The bank or Enable Banking did not accept our PSU headers (HTTP 400/422): remember it for
-                        // this bank and ask once more as before, without them. Never after 429 or 401.
-                        String text = String.valueOf(rejected.getMessage());
-                        if (psu == null || !(text.contains("HTTP 422") || text.contains("HTTP 400"))) throw rejected;
-                        prefs.edit().putBoolean(PsuHeaders.offKey(raw.bank), true).apply();
-                        psu = null;
-                        raw.transactions = client.transactions(raw.uid, raw.from, to, null);
-                    }
-                } catch (EnableBankingCore.BankException refused) {
-                    if (String.valueOf(refused.getMessage()).contains("HTTP 429")) {
-                        prefs.edit().putBoolean(limitedKey(raw.bank), true).apply();
-                    }
-                    throw refused;
-                }
-                try {
-                    raw.balances = client.balances(raw.uid, psu);
-                } catch (Exception unavailable) {
-                    // The balance is a check only: the transactions are still reviewed without it.
-                    raw.balanceError = unavailable.getMessage() == null ? unavailable.getClass().getSimpleName() : unavailable.getMessage();
-                }
-                snapshot.raws.add(raw);
+                throw failure;
             }
-        }
+            return snapshot.raws.size() - before;
+        });
+        for (java.util.Iterator<Raw> it = snapshot.raws.iterator(); it.hasNext();) if (incomplete.contains(it.next().guid)) it.remove();
+        for (Map.Entry<String, Exception> failure : failed.entrySet()) snapshot.failed.put(failure.getKey(), reason(failure.getValue()));
         snapshot.time = System.currentTimeMillis();
-        prefs.edit().putLong("sync_time", snapshot.time).apply();
+        prefs.edit().putLong("sync_time", snapshot.time).putString(FAILED, android.text.TextUtils.join(", ", snapshot.failed.keySet())).apply();
         synchronized (BankSync.class) {
             last = snapshot;
         }
         save(context, snapshot);
         return snapshot;
+    }
+
+    /** The assigned accounts of one bank. */
+    private static void read(BankImportStore store, EnableBankingClient client, SharedPreferences prefs, Snapshot snapshot,
+                             String bank, Object session, String to, boolean wide, boolean present) throws Exception {
+        Context context = store.context;
+        // Banks end a consent after about 90 days; asking them then only returns HTTP 401, which looks like a wrong key.
+        if (consent(session) == BankFetch.Consent.ENDED) {
+            throw new EnableBankingCore.BankException(tr("The consent for “", "Zgoda dla banku „") + bank + tr("” ended on ", "” skończyła się ")
+                + PlusUi.day(consentEnd(session)) + tr(". Renew it to download again.", ". Odnów ją, aby znów pobierać."));
+        }
+        Map<String, String> psu = null;
+        boolean psuAsked = false;
+        for (Map<String, Object> account : EnableBankingStore.accounts(session)) {
+            String guid = prefs.getString(EnableBankingActivity.mapKey(store.key, account), "");
+            BankImportStore.Account target = guid.isEmpty() ? null : store.account(guid);
+            if (target == null) continue;
+            Object uid = account.get("uid");
+            Object hash = account.get("identification_hash");
+            if (!(uid instanceof String) || !(hash instanceof String)) {
+                throw new EnableBankingCore.BankException(tr("No stable account identification: ", "Brak stabilnej identyfikacji rachunku: ") + bank);
+            }
+            Raw raw = new Raw();
+            raw.bank = bank;
+            raw.account = account;
+            raw.uid = (String) uid;
+            raw.hash = (String) hash;
+            raw.guid = guid;
+            raw.to = to;
+            raw.from = window(store, prefs, target.id, raw, wide);
+            if (present && !psuAsked) {
+                psuAsked = true;
+                psu = PsuHeaders.forBank(context, client, raw.bank, session);
+            }
+            try {
+                try {
+                    raw.transactions = client.transactions(raw.uid, raw.from, to, psu);
+                } catch (EnableBankingCore.BankException rejected) {
+                    // The bank or Enable Banking did not accept our PSU headers (HTTP 400/422): remember it for
+                    // this bank and ask once more as before, without them. Never after 429 or 401.
+                    String text = String.valueOf(rejected.getMessage());
+                    if (psu == null || !(text.contains("HTTP 422") || text.contains("HTTP 400"))) throw rejected;
+                    prefs.edit().putBoolean(PsuHeaders.offKey(raw.bank), true).apply();
+                    psu = null;
+                    raw.transactions = client.transactions(raw.uid, raw.from, to, null);
+                }
+            } catch (EnableBankingCore.BankException refused) {
+                if (String.valueOf(refused.getMessage()).contains("HTTP 429")) {
+                    prefs.edit().putBoolean(limitedKey(raw.bank), true).apply();
+                }
+                throw refused;
+            }
+            try {
+                raw.balances = client.balances(raw.uid, psu);
+            } catch (Exception unavailable) {
+                // The balance is a check only: the transactions are still reviewed without it.
+                raw.balanceError = unavailable.getMessage() == null ? unavailable.getClass().getSimpleName() : unavailable.getMessage();
+            }
+            readable(raw);
+            snapshot.raws.add(raw);
+        }
+    }
+
+    /**
+     * Throws when a transaction of this download cannot be read without guessing. Asked here and not in the review:
+     * there one line of one bank would hide every bank for as long as it stays in the downloaded window.
+     */
+    private static void readable(Raw raw) throws EnableBankingCore.BankException {
+        for (Map<String, Object> transaction : raw.transactions) EnableBankingCore.normalize(transaction, raw.hash);
+    }
+
+    /** A saved download may be older than that check: a bank with an unreadable line is named and left out. */
+    private static void dropUnreadable(Snapshot snapshot) {
+        java.util.Set<String> incomplete = new java.util.HashSet<>();
+        for (Raw raw : snapshot.raws) {
+            try {
+                readable(raw);
+            } catch (EnableBankingCore.BankException unreadable) {
+                snapshot.failed.put(raw.bank, unreadable.getMessage());
+            }
+        }
+        for (Raw raw : snapshot.raws) if (snapshot.failed.containsKey(raw.bank)) incomplete.add(raw.guid);
+        for (java.util.Iterator<Raw> it = snapshot.raws.iterator(); it.hasNext();) if (incomplete.contains(it.next().guid)) it.remove();
     }
 
     // ---------------------------------------------------------------- the last download on the phone
@@ -255,6 +336,7 @@ final class BankSync {
                 raws.add(m);
             }
             out.put("raws", raws);
+            out.put("failed", new java.util.LinkedHashMap<String, Object>(snapshot.failed));
             java.io.File target = file(context), temp = new java.io.File(target.getPath() + ".tmp");
             try (java.io.FileOutputStream stream = new java.io.FileOutputStream(temp)) {
                 stream.write(EnableBankingCore.Json.write(out).getBytes(java.nio.charset.StandardCharsets.UTF_8));
@@ -293,6 +375,10 @@ final class BankSync {
                 r.balanceError = error == null ? "" : (String) error;
                 s.raws.add(r);
             }
+            Object failed = in.get("failed"); // not in downloads saved before 1.0.8-dev.6
+            if (failed instanceof Map) for (Map.Entry<?, ?> one : ((Map<?, ?>) failed).entrySet()) s.failed.put((String) one.getKey(), (String) one.getValue());
+            dropUnreadable(s);
+            if (s.raws.isEmpty() && !s.failed.isEmpty()) return null; // nothing to show: ask the bank again
             return s;
         } catch (Exception broken) {
             f.delete();
@@ -333,6 +419,7 @@ final class BankSync {
             last = null;
         }
         file(context).delete();
+        prefs(context).edit().remove(FAILED).apply();
     }
 
     /**

@@ -172,10 +172,11 @@ final class BudgetBulkWindow {
                 current = BudgetMath.compute(a.store.db, today);
                 later = BudgetMath.whatIf(a.store.db, today, a.month, amounts);
             }
-            int[] widths = widths(changed, now, difference, current, later);
+            // The month's sums are longer: with their width the names of the categories had room for half a word.
+            int[] own = widths(changed, null, 0, null, null), widths = widths(changed, now, difference, current, later);
             details.addView(BudgetUi.heading(a, tr("Budgeted in categories", "Budżet w kategoriach")));
             for (BudgetStore.Change change : changed)
-                details.addView(line(change.row.name, change.row.budgeted, change.amount, widths, "budget-change:" + change.row.categoryGuid));
+                details.addView(line(change.row.name, change.row.budgeted, change.amount, own, "budget-change:" + change.row.categoryGuid));
             details.addView(BudgetUi.heading(a, tr("Whole month", "Cały miesiąc")));
             details.addView(line(tr("Budgeted", "Zabudżetowano"), now.budgeted, now.budgeted + difference, widths, "budget-change-budgeted"));
             details.addView(line(tr("To be budgeted", "Do zabudżetowania"), now.available, now.available - difference, widths, "budget-change-available"));
@@ -218,8 +219,8 @@ final class BudgetBulkWindow {
     private int[] widths(List<BudgetStore.Change> changed, BudgetMath.Result now, long difference, BudgetMath.Result current, BudgetMath.Result later) {
         long[][] all = new long[changed.size() + 3][];
         for (int i = 0; i < changed.size(); i++) all[i] = new long[]{changed.get(i).row.budgeted, changed.get(i).amount};
-        all[changed.size()] = new long[]{now.budgeted, now.budgeted + difference};
-        all[changed.size() + 1] = new long[]{now.available, now.available - difference};
+        all[changed.size()] = now == null ? new long[2] : new long[]{now.budgeted, now.budgeted + difference};
+        all[changed.size() + 1] = now == null ? new long[2] : new long[]{now.available, now.available - difference};
         all[changed.size() + 2] = current == null ? new long[2] : new long[]{current.available, later.available};
         int[] widths = new int[2];
         // Longer amounts get a smaller text (fitAmount); the names keep some two fifths of the window.

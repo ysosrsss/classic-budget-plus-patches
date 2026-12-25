@@ -54,7 +54,7 @@ public final class SyncSwitchActivity extends PlusScreen {
                 SQLiteDatabase db = SQLiteDatabase.openDatabase(c.getDatabasePath(name).getPath(), null, SQLiteDatabase.OPEN_READONLY);
                 try {
                     int n = 0;
-                    for (String table : new String[]{"txnTable", "scheduledTxnTable", "payeeTable", "payeeLocationsTable", "cbBudgetOutbox"}) {
+                    for (String table : new String[]{"txnTable", "scheduledTxnTable", "payeeTable", "payeeLocationsTable", "cbBudgetOutbox", "cbCategoryOutbox"}) {
                         try (Cursor columns = db.rawQuery("PRAGMA table_info(" + table + ")", null)) {
                             if (!columns.moveToFirst()) continue;
                         }
@@ -108,13 +108,13 @@ public final class SyncSwitchActivity extends PlusScreen {
             : (chosen == null ? tr("not connected", "brak połączenia") : BackendChooserActivity.label(chosen))));
         l.addView(now);
         TextView info = new TextView(this);
-        info.setText(changeFolder ? tr("\nThe app reloads the budgets from the selected location. Your Dropbox sign-in is kept.",
-            "\nAplikacja wczyta budżety z wybranego położenia. Logowanie do Dropboxa zostanie.")
+        info.setText(changeFolder ? tr("\nThe app reloads the budgets from the selected location. Your Dropbox sign-in and Plus settings are kept.",
+            "\nAplikacja wczyta budżety z wybranego położenia. Logowanie do Dropboxa i ustawienia Plus zostają.")
             : tr("\nThis phone forgets its local copy of the budget and the current connection, then the app starts again and you choose a new sync method. "
-            + "The budget itself on the server or in the folder is not changed. Plus settings (language, display, rules, reports) are kept.\n\n"
+            + "The budget itself on the server or in the folder is not changed. Plus settings (language, display, rules, notifications, bank, reports) are kept.\n\n"
             + "Allowed only when everything has been sent.",
             "\nTelefon zapomni lokalną kopię budżetu i obecne połączenie, potem aplikacja uruchomi się od nowa i wybierzesz nowy sposób synchronizacji. "
-            + "Sam budżet na serwerze ani w folderze się nie zmienia. Ustawienia Plus (język, wygląd, reguły, raporty) zostają.\n\n"
+            + "Sam budżet na serwerze ani w folderze się nie zmienia. Ustawienia Plus (język, wygląd, reguły, powiadomienia, bank, raporty) zostają.\n\n"
             + "Możliwe tylko wtedy, gdy wszystko zostało wysłane."));
         l.addView(info);
         String staged = DropboxProfile.pendingFolder(this);
@@ -134,7 +134,9 @@ public final class SyncSwitchActivity extends PlusScreen {
             : tr("Change sync method", "Zmień synchronizację"));
         PlusUi.id(go, "switch-go"); go.setEnabled(pending.isEmpty());
         go.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { confirm(); } });
-        l.addView(go);
+        LinearLayout.LayoutParams apart = new LinearLayout.LayoutParams(-1, -2);
+        apart.topMargin = (int) (12 * getResources().getDisplayMetrics().density);
+        l.addView(go, apart);
         l.setFocusableInTouchMode(true);
         l.requestFocus();
         getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);

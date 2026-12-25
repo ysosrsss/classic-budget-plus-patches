@@ -143,6 +143,15 @@ final class MerchantStore {
         return guids;
     }
 
+    /** Skips many notifications at once ("Skip older…"), or opens them again ("Undo"; one found in the budget since stays closed). */
+    static synchronized void setReviewed(Context context, java.util.Collection<String> ids, boolean reviewed) {
+        List<MerchantNames.Seen> entries = list(context);
+        for (MerchantNames.Seen entry : entries) {
+            if (ids.contains(entry.id) && (reviewed || claimOf(context, entry.id) == null)) entry.reviewed = reviewed;
+        }
+        prefs(context).edit().putString("seen", MerchantNames.encode(entries)).apply();
+    }
+
     static synchronized void markReviewed(Context context, String id) {
         List<MerchantNames.Seen> entries = list(context);
         for (MerchantNames.Seen entry : entries) {

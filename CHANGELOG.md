@@ -4,6 +4,36 @@ For the full feature list and the menu paths, see the [user guide](docs/USER_GUI
 
 Releases before v1.0.0 are in the [early history](docs/EARLY_HISTORY.md).
 
+## [1.0.8-dev.6](https://github.com/ysosrsss/classic-budget-plus-patches/releases/tag/v1.0.8-dev.6) (2026-12-25)
+
+A pre-release about **speed and trust**: amounts in Budgeting save in the background, refunds from the bank are no longer proposed as income, and changing the sync method keeps your Plus settings.
+
+**Coming from 1.0.8-dev.5?** Update before you use **Change sync method** or **Dropbox folder**: that version could erase rules, notification profiles and the bank connection on the phone when you did.
+
+### Features
+
+- **Faster saving in Budgeting**: saving an amount, **Zero month**, **Available → 0** and **Undo** no longer freeze the screen on a large budget. **Search transactions** opens faster too.
+- **Fewer taps in the amount window**: the keyboard opens by itself, **✓** on it saves, and **Next ›** saves and goes to the next category.
+- **Cover overspending**: tap a red **Available** amount to cover it from another category or from **To be budgeted**. The category menu has it too.
+- **Skip older notifications**: when many cards wait in **To review**, skip those older than 7 days, before today or before a date you choose, with **Undo**. A newly imported profile asks only once whether it reads notifications correctly.
+- **Scheduled transactions**: choose **Outflow** or **Inflow** instead of typing a minus, and change the account of an existing schedule. Plus no longer picks the first category for you.
+- **Bank import**: when one bank fails, the others still download, and the screen names the bank and the reason. Plus reminds you 7 days before the consent ends and offers **Renew the consent**.
+- **Settings backup** now includes category goals, saved filters, Budgeting choices and bank options. Export a new file: older ones do not have them.
+- **One look for all windows**, including the questions, errors and calendar of the original app.
+- **Recover a device letter**: works with your own Dropbox folder, a synced folder and Koofr, and offers old letters when all 26 are taken.
+
+### Bug Fixes
+
+- **Refunds from the bank** were prepared as income for this month. Plus now proposes the category of the matching purchase, or asks.
+- **Change sync method** and **Dropbox folder** erased payee and transfer rules, the bank connection, notification profiles and Budgeting choices on the phone.
+- **Unsent category changes** (name, note, order, hiding) were not counted: **Sync status** said that everything was sent, and changing the sync method could lose them.
+- **Device letters**: a failed check, a conflicted copy or an unreadable device file could silently give the phone a new letter. Plus now stops and asks. With a synced folder, a phone interrupted while saving keeps its letter.
+- **Amount window**: on Android 16 it could stay under the keyboard together with **Save**. With larger text, some suggestions were cut off.
+- **Decimal comma** works in every amount field.
+- **More than 32 saved conflicts** stopped the import of further changes.
+- **A phone restored from an older backup** is told to load the budget again, with a button for it. **Sync now** could not help there.
+- Entered data stays when you split the screen, windows stay open after a wrong entry, and warnings are easier to read in the light theme.
+
 ## [1.0.8-dev.5](https://github.com/ysosrsss/classic-budget-plus-patches/releases/tag/v1.0.8-dev.5) (2026-12-23)
 
 A pre-release about **Budgeting**: groups that fold, a quicker way to another month, amounts that are never cut off, and windows that show the result before you save.

@@ -42,7 +42,7 @@ public final class ReportTable {
         ReportData.Where wi=data.where(filter,true,true);
         String incomeWhere=wi.sql.toString().replace(ReportData.EXPENSE,"");
         Map<Long,Row> payees=new LinkedHashMap<Long,Row>();
-        sql="SELECT substr(t.date,1,7),COALESCE(p._id,-1),COALESCE(p.name,'—'),SUM(t.amount)"+ReportData.JOINS
+        sql="SELECT substr(t.date,1,7),COALESCE(p._id,-1),COALESCE(p.name,'"+ReportData.noPayee()+"'),SUM(t.amount)"+ReportData.JOINS
             +" LEFT JOIN payeeTable p ON p._id=COALESCE(t.payeeId,pt.payeeId)"+incomeWhere
             +" AND c.guid IN ('Category/__ImmediateIncome__','Category/__DeferredIncome__')"+ReportData.LEAF+" GROUP BY 1,2 ORDER BY p.name COLLATE NOCASE";
         try(Cursor c=data.db.rawQuery(sql,wi.args.toArray(new String[0]))){while(c.moveToNext()){
@@ -97,7 +97,7 @@ public final class ReportTable {
             else if(scope.group!=Long.MIN_VALUE){w.sql.append(" AND COALESCE(m._id,-1)=CAST(? AS INTEGER)");w.args.add(String.valueOf(scope.group));}
             if(scope.payee!=Long.MIN_VALUE){w.sql.append(" AND COALESCE(t.payeeId,pt.payeeId,-1)=CAST(? AS INTEGER)");w.args.add(String.valueOf(scope.payee));}
         }
-        String sql="SELECT t.guid,t.date,a.name,COALESCE(p.name,'—'),COALESCE(c.name,'Uncategorized'),COALESCE(t.memo,''),t.amount,a.guid,p.guid,t._id,COALESCE(t.parentId,0)"+ReportData.JOINS
+        String sql="SELECT t.guid,t.date,a.name,COALESCE(p.name,'"+ReportData.noPayee()+"'),COALESCE(c.name,'Uncategorized'),COALESCE(t.memo,''),t.amount,a.guid,p.guid,t._id,COALESCE(t.parentId,0)"+ReportData.JOINS
             +" LEFT JOIN payeeTable p ON p._id=COALESCE(t.payeeId,pt.payeeId)"+w.sql+" ORDER BY t.date DESC,t._id DESC";
         List<Detail> out=new ArrayList<Detail>();
         try(Cursor c=data.db.rawQuery(sql,w.args.toArray(new String[0]))){while(c.moveToNext()){
@@ -112,7 +112,7 @@ public final class ReportTable {
      * like in the account registers. Report filters do not apply here.
      */
     public static List<Detail> allTransactions(ReportData data){
-        String sql="SELECT t.guid,t.date,a.name,COALESCE(p.name,'—'),c.name,c.guid,ta.name,COALESCE(t.memo,''),t.amount,a.guid,p.guid,t._id,COALESCE(t.parentId,0)"
+        String sql="SELECT t.guid,t.date,a.name,COALESCE(p.name,'"+ReportData.noPayee()+"'),c.name,c.guid,ta.name,COALESCE(t.memo,''),t.amount,a.guid,p.guid,t._id,COALESCE(t.parentId,0)"
             +",CASE WHEN pt._id IS NULL THEN t.cleared ELSE pt.cleared END"
             +",CASE WHEN a.onBudget=1 AND t.amount<>0 AND c._id IS NULL"
             +" AND (t.targAccountId IS NULL OR ta.onBudget=0) THEN 1 ELSE 0 END"
@@ -154,12 +154,17 @@ public final class ReportTable {
         return out;
     }
 
+    /** Instead of a category GUID: what the budget table counts as uncategorized (no transfers inside the budget). */
+    static final String NO_CATEGORY = "";
+
     /** Same ledger rows used for the Activity cell in the budget table, including refunds. */
     static List<Detail> budgetActivity(ReportData data, String month, String categoryGuid) {
-        String sql = "SELECT t.guid,t.date,a.name,COALESCE(p.name,'—'),c.name,COALESCE(t.memo,''),t.amount,a.guid,p.guid,t._id,COALESCE(t.parentId,0)"
-            + " FROM txnTable t JOIN accountTable a ON a._id=t.accountId JOIN categoryTable c ON c._id=t.categoryId"
+        String sql = "SELECT t.guid,t.date,a.name,COALESCE(p.name,'"+ReportData.noPayee()+"'),c.name,COALESCE(t.memo,''),t.amount,a.guid,p.guid,t._id,COALESCE(t.parentId,0)"
+            + " FROM txnTable t JOIN accountTable a ON a._id=t.accountId LEFT JOIN categoryTable c ON c._id=t.categoryId"
+            + " LEFT JOIN accountTable ta ON ta._id=t.targAccountId"
             + " LEFT JOIN txnTable pt ON pt._id=t.parentId LEFT JOIN payeeTable p ON p._id=COALESCE(t.payeeId,pt.payeeId)"
-            + " WHERE t.deleted=0 AND a.deleted=0 AND a.onBudget=1 AND c.guid=? AND substr(t.date,1,7)=?"
+            + " WHERE t.deleted=0 AND a.deleted=0 AND a.onBudget=1 AND COALESCE(c.guid,'')=?"
+            + (NO_CATEGORY.equals(categoryGuid) ? " AND c._id IS NULL AND t.amount<>0 AND COALESCE(ta.onBudget,0)=0" : "") + " AND substr(t.date,1,7)=?"
             + ReportData.LEAF + " ORDER BY t.date DESC,t._id DESC";
         List<Detail> details = new ArrayList<>();
         try (Cursor cursor = data.db.rawQuery(sql, new String[]{categoryGuid, month})) {
@@ -169,7 +174,7 @@ public final class ReportTable {
                 row.date = cursor.getString(1);
                 row.account = cursor.getString(2);
                 row.payee = cursor.getString(3);
-                row.category = cursor.getString(4);
+                row.category = localized(cursor.isNull(4) ? "Uncategorized" : cursor.getString(4));
                 row.memo = cursor.getString(5);
                 row.amount = cursor.getLong(6);
                 row.accountGuid = cursor.getString(7);
@@ -184,7 +189,7 @@ public final class ReportTable {
 
     /** Category text of a search row: transfer target, income, or the category name. */
     static String searchCategory(String name,String guid,String targetAccount){
-        if(targetAccount!=null)return PlusLang.tr("Transfer: ","Przelew: ")+targetAccount;
+        if(targetAccount!=null)return PlusLang.tr("Transfer: ","Transfer: ")+targetAccount;
         if("Category/__ImmediateIncome__".equals(guid)||"Category/__DeferredIncome__".equals(guid))return PlusLang.tr("Income","Przychód");
         return localized(name==null?"Uncategorized":name);
     }

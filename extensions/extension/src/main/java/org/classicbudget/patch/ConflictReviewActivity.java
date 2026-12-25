@@ -3,6 +3,7 @@ package org.classicbudget.patch;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
 import android.os.Bundle;
@@ -141,6 +142,13 @@ public final class ConflictReviewActivity extends PlusScreen {
             "W tym budżecie nie ma zapisanych konfliktów transakcji."), 16);
         else if (records.isEmpty()) text(tr("No conflicts need your choice.",
             "Żaden konflikt nie wymaga wyboru."), 16);
+        SharedPreferences health = SyncHealth.prefs(this);
+        if (health.getBoolean(id + ConflictStore.FULL, false)) {
+            // Shown until everything saved here is settled; then there is room for new conflicts again.
+            if (records.isEmpty()) health.edit().remove(id + ConflictStore.FULL).apply();
+            text(tr("⚠ There were more conflicts than Plus can save. The rest are not on this list: this phone kept its own version of those transactions.",
+                "⚠ Konfliktów było więcej, niż Plus może zapisać. Reszty nie ma na tej liście: na tym telefonie zostały jego własne wersje tych transakcji."), 15);
+        }
         for (Card card : records) {
             if (card.chosen != null) {
                 switch (card.sendState) {
@@ -255,6 +263,7 @@ public final class ConflictReviewActivity extends PlusScreen {
         head.setMinHeight(dp(48));
         PlusUi.id(head, "conflict-settled:" + card.key);
         head.setContentDescription(line + ", " + tr("tap to compare", "dotknij, aby porównać"));
+        PlusUi.opened(head, false);
         head.setOnClickListener(v -> {
             boolean open = box.getVisibility() != android.view.View.VISIBLE;
             if (open && box.getChildCount() == 0) {
@@ -268,6 +277,8 @@ public final class ConflictReviewActivity extends PlusScreen {
             }
             box.setVisibility(open ? android.view.View.VISIBLE : android.view.View.GONE);
             head.setText((open ? "▾ " : "▸ ") + line);
+            PlusUi.opened(head, open);
+            PlusUi.reveal(head, box);
         });
         page.addView(head);
         page.addView(box);
@@ -275,11 +286,11 @@ public final class ConflictReviewActivity extends PlusScreen {
 
     private static String groupTitle(GroupedConflictResolution.Kind kind) {
         switch (kind) {
-            case TRANSFER: return tr("Transfer conflict", "Konflikt przelewu");
+            case TRANSFER: return tr("Transfer conflict", "Konflikt transferu");
             case SPLIT: return tr("Split transaction conflict", "Konflikt podziału");
             case VERSION: return tr("Edited on two devices", "Edycja na dwóch urządzeniach");
             case TRANSFER_END: return tr("Transfer on one device, expense on the other",
-                "Przelew na jednym urządzeniu, wydatek na drugim");
+                "Transfer na jednym urządzeniu, wydatek na drugim");
             default: return tr("Deletion and edit conflict", "Usunięcie i równoległa edycja");
         }
     }
@@ -519,7 +530,7 @@ public final class ConflictReviewActivity extends PlusScreen {
         return tr("Note · ", "Notatka · ") + shownNote(memo) + "\n"
             + tr("Amount · ", "Kwota · ") + money + "\n"
             + displayField(names, side, "Account", tr("Account", "Konto"))
-            + displayField(names, side, "Payee", tr("Payee", "Odbiorca"))
+            + displayField(names, side, "Payee", tr("Payee", "Płatnik"))
             + displayField(names, side, "Category", tr("Category", "Kategoria"))
             + tr("Date · ", "Data · ") + PlusUi.day(row.optString("date"))
             + ((local ? row.optInt("deleted") != 0 : row.optBoolean("isTombstone")) ? tr("\nDeleted", "\nUsunięta") : "");

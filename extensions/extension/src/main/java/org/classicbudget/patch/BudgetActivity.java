@@ -76,6 +76,7 @@ public final class BudgetActivity extends PlusScreen {
         public void run() {
             showIndexState();
             showSyncState();
+            showNewData();
             // Not more often: constant redraws also keep accessibility tools from ever seeing an idle screen.
             poll.postDelayed(this, 1500);
         }
@@ -146,6 +147,94 @@ public final class BudgetActivity extends PlusScreen {
             render();
             new PlusTheme.Alert(this).setMessage(BudgetIndexService.result).setPositiveButton("OK", null).show();
         }
+    }
+
+    /** Time of the last write to the budget database this table has seen. */
+    private long seen;
+
+    private long written() {
+        String path = store.db.getPath();
+        return Math.max(new java.io.File(path).lastModified(), new java.io.File(path + "-wal").lastModified());
+    }
+
+    /** Amounts that came with a sync, also while this screen was in the background, without leaving it and coming back. */
+    private void showNewData() {
+        if (saving > 0 || reading) return;
+        long now = written(), quiet = System.currentTimeMillis() - now;
+        // A sync writes many times: read once, after it.
+        if (now == seen || quiet >= 0 && quiet < 1000) return;
+        seen = now;
+        reading = true;
+        final String at = month;
+        WORKER.execute(() -> {
+            BudgetStore.Table table = null;
+            String text = null;
+            try {
+                table = store.table(at);
+                text = state(table.rows, table.math);
+            } catch (RuntimeException closed) {
+                // The original adapter may close while the user switches or resets the budget.
+            }
+            final BudgetStore.Table fresh = table;
+            final String shown = text;
+            poll.post(() -> {
+                reading = false;
+                if (fresh != null && saving == 0 && at.equals(month) && !isDestroyed() && !shown.equals(drawn)) draw(fresh);
+            });
+        });
+    }
+
+    // ---- saving: the screen keeps answering while the budget is written --------------------------
+
+    /** Writes of the budget one after another, also when the screen is left or the phone is turned meanwhile. */
+    private static final java.util.concurrent.ExecutorService WORKER = java.util.concurrent.Executors.newSingleThreadExecutor();
+    private int saving;
+    private boolean reading;
+    private Runnable afterSaving;
+    /** The lines of the table by category GUID. */
+    private final java.util.Map<String, LinearLayout> lines = new java.util.HashMap<String, LinearLayout>();
+
+    /** Runs [action] now, or after the save that is still running: a window needs the amounts that save leaves. */
+    void settled(Runnable action) {
+        if (saving == 0) action.run();
+        else afterSaving = action;
+    }
+
+    /** The same for a window of one category, with its fresh row. */
+    void settled(BudgetStore.Row row, BudgetCellActions.Chosen window) {
+        if (saving == 0) { window.accept(row); return; }
+        afterSaving = () -> {
+            for (BudgetStore.Row now : rows) if (now.categoryGuid.equals(row.categoryGuid)) { window.accept(now); return; }
+        };
+    }
+
+    /** The new amounts of the changed lines at once; the sums follow when the save is done. */
+    private void preview(List<BudgetStore.Change> changes) {
+        for (BudgetStore.Change change : changes) {
+            LinearLayout line = lines.get(change.row.categoryGuid);
+            if (line == null || change.amount == change.row.budgeted) continue;
+            long left = change.row.balance - change.row.budgeted + change.amount;
+            TextView cell = (TextView) line.getChildAt(1), balance = (TextView) line.getChildAt(3);
+            cell.setText(shown(change.amount));
+            fitAmount(cell, columns[1]);
+            balance.setText(shown(left));
+            balance.setTextColor(left < 0 ? SPEND : TEXT);
+            fitAmount(balance, columns[3]);
+        }
+    }
+
+    interface Written { void done(int cells); }
+
+    /** Everything the table shows, to redraw only when it changed. */
+    private String drawn;
+
+    private String state(List<BudgetStore.Row> rows, BudgetMath.Result math) {
+        StringBuilder all = new StringBuilder();
+        all.append(math.previousAvailable).append(' ').append(math.carriedFromPrevious).append(' ').append(math.incomeForMonth()).append(' ')
+            .append(math.budgeted).append(' ').append(math.available).append(' ').append(BudgetMath.get(math.balance, BudgetMath.UNCATEGORIZED));
+        for (BudgetStore.Row r : rows) all.append('\n').append(r.categoryGuid).append(' ').append(r.version).append(' ').append(r.budgeted).append(' ')
+            .append(r.activity).append(' ').append(r.balance).append(' ').append(r.confined).append(' ').append(r.group).append('/').append(r.name);
+        return all.toString();
     }
 
     static final int TRANSACTIONS = 1;
@@ -309,6 +398,13 @@ public final class BudgetActivity extends PlusScreen {
     }
 
     void render() {
+        // The end of the save draws the table, with the month chosen by then.
+        if (saving > 0) return;
+        seen = written();
+        draw(store.table(month));
+    }
+
+    private void draw(BudgetStore.Table table) {
         hideAmounts = amountsHidden();
         root.removeAllViews();
         LinearLayout nav = new LinearLayout(this);
@@ -320,7 +416,7 @@ public final class BudgetActivity extends PlusScreen {
         title.setGravity(Gravity.CENTER); PlusUi.id(title, "budget-month:" + month);
         title.setMinHeight(px(48));
         title.setContentDescription(monthLabel(month) + ", " + tr("choose a month", "wybierz miesiąc"));
-        title.setOnClickListener(v -> new BudgetMonthPicker(this).show());
+        title.setOnClickListener(v -> settled(() -> new BudgetMonthPicker(this).show()));
         nav.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
         TextView after = arrow("›", "budget-next", v -> { month = BudgetStore.shift(month, 1); render(); });
         after.setContentDescription(tr("Next month", "Następny miesiąc"));
@@ -336,8 +432,10 @@ public final class BudgetActivity extends PlusScreen {
         root.addView(syncStatus, centred);
         showSyncState();
 
-        rows = store.rows(month);
-        BudgetMath.Result math = store.lastMath;
+        rows = table.rows;
+        lines.clear();
+        BudgetMath.Result math = table.math;
+        drawn = state(rows, math);
         String previous = monthShort(BudgetStore.shift(month, -1)), current = monthShort(month);
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
@@ -359,11 +457,11 @@ public final class BudgetActivity extends PlusScreen {
         actions.setPadding(0, px(4), 0, 0);
         LinearLayout.LayoutParams gap = new LinearLayout.LayoutParams(-2, -2);
         gap.setMarginEnd(px(8));
-        actions.addView(chip(tr("Quick budget", "Szybki budżet"), "budget-quick", v -> quick()), gap);
-        actions.addView(chip(tr("Zero month", "Wyzeruj"), "budget-zero", v -> confirm(BudgetStore.ZERO)), gap);
-        actions.addView(chip(tr("Available → 0", "Dostępne → 0"), "budget-balance-zero", v -> confirm(BudgetStore.BALANCE_ZERO)), gap);
-        actions.addView(chip(tr("Goals", "Cele"), "budget-goals", v -> goals.show()), gap);
-        actions.addView(chip(tr("Categories", "Kategorie"), "budget-categories", v -> categories.menu()), gap);
+        actions.addView(chip(tr("Quick budget", "Szybki budżet"), "budget-quick", v -> settled(this::quick)), gap);
+        actions.addView(chip(tr("Zero month", "Wyzeruj"), "budget-zero", v -> settled(() -> confirm(BudgetStore.ZERO))), gap);
+        actions.addView(chip(tr("Available → 0", "Dostępne → 0"), "budget-balance-zero", v -> settled(() -> confirm(BudgetStore.BALANCE_ZERO))), gap);
+        actions.addView(chip(tr("Goals", "Cele"), "budget-goals", v -> settled(goals::show)), gap);
+        actions.addView(chip(tr("Categories", "Kategorie"), "budget-categories", v -> settled(categories::menu)), gap);
         actions.addView(chip(hideAmounts ? tr("Show amounts", "Pokaż kwoty") : tr("Hide amounts", "Ukryj kwoty"), "budget-hide-amounts", v -> {
             getSharedPreferences(HIDE_PREFS, 0).edit().putBoolean(HIDE_KEY, !hideAmounts).apply();
             render();
@@ -416,7 +514,7 @@ public final class BudgetActivity extends PlusScreen {
                 PlusUi.id(g, "budget-group:" + group);
                 final String groupGuid = r.groupGuid, groupName = r.group;
                 g.setOnClickListener(v -> fold(groupGuid, !closed));
-                g.setOnLongClickListener(v -> { categories.group(groupGuid, groupName); return true; });
+                g.setOnLongClickListener(v -> { settled(() -> categories.group(groupGuid, groupName)); return true; });
                 g.getChildAt(0).setContentDescription(group + ", " + (closed ? tr("folded", "zwinięta") : tr("unfolded", "rozwinięta"))
                     + (minus == 0 ? "" : ", " + minus + tr(" overspent", " na minusie")));
                 if (minus > 0) minusUnder((TextView) g.getChildAt(0), minus);
@@ -433,24 +531,32 @@ public final class BudgetActivity extends PlusScreen {
                 pill(balance);
                 if (r.confined) balance.setText(shown(r.balance) + " →");
                 fitAmount(balance, columns[3]);
-                balance.setOnClickListener(v -> cellActions.overspending(r));
-            } else balance.setOnClickListener(v -> edit(r));
+                balance.setOnClickListener(v -> settled(r, cellActions::overspending));
+            } else balance.setOnClickListener(v -> settled(r, this::edit));
             PlusUi.id(balance, "budget-balance:" + r.categoryGuid + ":" + r.balance);
             PlusUi.id(line, "budget-row:" + r.categoryGuid);
+            lines.put(r.categoryGuid, line);
             PlusUi.id(line.getChildAt(1), "budget-cell:" + r.categoryGuid);
             line.getChildAt(1).setContentDescription(spoken(r.name, tr("budgeted", "zabudżetowano"), r.budgeted));
-            line.getChildAt(1).setOnClickListener(v -> edit(r));
+            line.getChildAt(1).setOnClickListener(v -> settled(r, this::edit));
             PlusUi.id(line.getChildAt(0), "budget-category-options:" + r.categoryGuid);
-            line.getChildAt(0).setOnClickListener(v -> cellActions.show(r));
+            line.getChildAt(0).setOnClickListener(v -> settled(r, cellActions::show));
             PlusUi.id(line.getChildAt(2), "budget-activity:" + r.categoryGuid);
             line.getChildAt(2).setContentDescription(spoken(r.name, tr("activity", "aktywność"), r.activity));
-            line.getChildAt(2).setOnClickListener(v -> cellActions.activity(r));
+            line.getChildAt(2).setOnClickListener(v -> settled(r, cellActions::activity));
             balance.setContentDescription(spoken(r.name, tr("available", "dostępne"), r.balance));
             root.addView(line);
             root.addView(divider());
         }
         long uncategorized = BudgetMath.get(math.balance, BudgetMath.UNCATEGORIZED);
-        if (uncategorized != 0) root.addView(line(tr("Uncategorized transactions", "Transakcje bez kategorii"), "", "", shown(uncategorized), false));
+        if (uncategorized != 0) {
+            LinearLayout none = line(tr("Uncategorized transactions", "Transakcje bez kategorii"), "", "", shown(uncategorized), false);
+            // Nothing to budget here: no field, a tap lists the transactions that wait for a category.
+            none.getChildAt(1).setBackground(null);
+            none.setOnClickListener(v -> settled(cellActions::uncategorized));
+            PlusUi.id(none, "budget-uncategorized");
+            root.addView(none);
+        }
         root.addView(line(tr("Total", "Razem"), shown(budgeted), shown(activity), shown(available), true));
 
         // The note index is a rare, technical matter: one small line with an explanation, at the bottom.
@@ -619,9 +725,13 @@ public final class BudgetActivity extends PlusScreen {
         if (n.getPaint().measureText(name) <= room) { n.setSingleLine(true); return; }
         n.setMaxLines(2);
         n.setIncludeFontPadding(false);
-        for (int size = 13; size >= 12; size--) {
-            n.setTextSize(size);
-            if (new android.text.StaticLayout(name, n.getPaint(), Math.max(1, room), android.text.Layout.Alignment.ALIGN_NORMAL, 1, 0, false).getLineCount() <= 2) return;
+        // Broken after a hyphen when that fits, else wherever Android cuts the word.
+        for (String text : new String[]{BudgetUi.breaking(name), name}) {
+            n.setText(text);
+            for (int size = 13; size >= 12; size--) {
+                n.setTextSize(size);
+                if (new android.text.StaticLayout(text, n.getPaint(), Math.max(1, room), android.text.Layout.Alignment.ALIGN_NORMAL, 1, 0, false).getLineCount() <= 2) return;
+            }
         }
     }
 
@@ -653,10 +763,20 @@ public final class BudgetActivity extends PlusScreen {
         return l;
     }
 
-    static long parse(String text) throws NumberFormatException {
-        String clean = text.trim().replace(" ", "").replace(" ", "").replace(",", ".");
-        if (clean.isEmpty()) return 0;
-        return new BigDecimal(clean).setScale(2, java.math.RoundingMode.HALF_UP).movePointRight(2).longValueExact();
+    /** A typed amount in cents, with the separators of this budget: "1,200" is 1200 in dollars and 1.20 in zlotys. */
+    long parse(String text) throws NumberFormatException {
+        return TypedAmount.cents(text, amountLocale);
+    }
+
+    /** The category under this one in the table, without the folded groups; null at the end. */
+    BudgetStore.Row below(BudgetStore.Row row) {
+        Set<String> folded = folded();
+        boolean found = false;
+        for (BudgetStore.Row r : rows) {
+            if (found && !folded.contains(r.groupGuid)) return r;
+            if (r.categoryGuid.equals(row.categoryGuid)) found = true;
+        }
+        return null;
     }
 
     void edit(final BudgetStore.Row r) {
@@ -762,24 +882,58 @@ public final class BudgetActivity extends PlusScreen {
     void confirm(int mode) { new BudgetBulkWindow(this, mode).show(); }
 
     void save(List<BudgetStore.Change> changes) {
-        write(changes, tr("Saved: ", "Zapisano: "), "");
-        render();
+        write(changes, tr("Saved: ", "Zapisano: "), "", null);
     }
 
-    /** True when written; an error is shown and nothing changes. */
-    private boolean write(List<BudgetStore.Change> changes, String done, String more) {
-        boolean written = false;
-        try {
-            int n = store.apply(month, changes);
-            written = true;
-            // Send right away, as the original does after a pull-down on the accounts screen.
-            boolean syncing = n > 0 && store.syncNow();
-            Toast.makeText(this, done + n + more + (n == 0 ? "" : syncing
-                ? tr(". Sending now.", ". Wysyłam.") : tr(". Sent with the next sync.", ". Wyślę przy synchronizacji.")), Toast.LENGTH_SHORT).show();
-        } catch (Exception e) {
-            new PlusTheme.Alert(this).setMessage(e.getMessage()).setPositiveButton("OK", null).show();
-        }
-        return written;
+    /** Shows the new amounts, saves them off the drawing thread and sends them; an error is shown and nothing changes. */
+    private void write(List<BudgetStore.Change> changes, String done, String more, Runnable then) {
+        // Two quick taps on Save, or a held Enter, reach a window that is about to close twice. The second save would be refused with
+        // "nothing was saved" although the first one worked.
+        boolean again = !changes.isEmpty();
+        for (BudgetStore.Change change : changes) again &= change.repeated();
+        if (again) return;
+        for (BudgetStore.Change change : changes) change.row.sent = change;
+        final String at = month;
+        final android.content.Context app = getApplicationContext();
+        saving++;
+        preview(changes);
+        // Another write (a sync that takes in data) may hold the budget for a while.
+        final Runnable slow = () -> Toast.makeText(app, tr("Saving…", "Zapisuję…"), Toast.LENGTH_SHORT).show();
+        poll.postDelayed(slow, 700);
+        WORKER.execute(() -> {
+            int count = 0;
+            Exception problem = null;
+            try { count = store.apply(at, changes); } catch (Exception e) { problem = e; }
+            final int n = count;
+            final Exception failed = problem;
+            final boolean syncing = n > 0 && store.syncing;
+            final long time = written();
+            BudgetStore.Table table = null;
+            // The original adapter may close while the user switches or resets the budget.
+            try { table = store.table(at); } catch (RuntimeException closed) { }
+            final BudgetStore.Table fresh = table;
+            poll.post(() -> {
+                poll.removeCallbacks(slow);
+                saving--;
+                if (failed != null) for (BudgetStore.Change change : changes) change.row.sent = null;
+                String result = failed != null ? failed.getMessage() : done + n + more + (n == 0 ? "" : syncing
+                    ? tr(". Sending now.", ". Wysyłam.") : tr(". Sent with the next sync.", ". Wyślę przy synchronizacji."));
+                if (failed == null && then != null && !isFinishing()) then.run();
+                if (failed == null || isDestroyed() || isFinishing())
+                    Toast.makeText(app, result, failed == null ? Toast.LENGTH_SHORT : Toast.LENGTH_LONG).show();
+                if (isDestroyed() || isFinishing()) return;
+                if (saving == 0 && fresh != null) {
+                    seen = time;
+                    if (at.equals(month)) draw(fresh); else render();
+                }
+                if (failed != null) new PlusTheme.Alert(this).setMessage(result).setPositiveButton("OK", null).show();
+                Runnable next = afterSaving;
+                if (saving == 0) {
+                    afterSaving = null;
+                    if (next != null && failed == null) next.run();
+                }
+            });
+        });
     }
 
     /** The last operation on a whole month: amounts before and after it, by category. Kept until the screen is left. */
@@ -800,21 +954,20 @@ public final class BudgetActivity extends PlusScreen {
         next.budget = budgetKey(); next.month = month; next.mode = mode;
         for (BudgetStore.Change change : changes)
             if (change.amount != change.row.budgeted) next.cells.put(change.row.categoryGuid, new long[]{change.row.budgeted, change.amount});
-        if (write(changes, tr("Saved: ", "Zapisano: "), "") && !next.cells.isEmpty()) undo = next;
-        render();
+        write(changes, tr("Saved: ", "Zapisano: "), "", () -> { if (!next.cells.isEmpty()) undo = next; });
     }
 
     private void undoMonth() {
         if (!undoHere()) return;
         List<BudgetStore.Change> back = new ArrayList<BudgetStore.Change>();
         // Fresh rows: an amount changed since then (here, on the desktop or another phone) is newer and stays.
-        for (BudgetStore.Row row : store.rows(month)) {
+        for (BudgetStore.Row row : store.table(month).rows) {
             long[] cell = undo.cells.get(row.categoryGuid);
             if (cell != null && row.budgeted == cell[1]) back.add(new BudgetStore.Change(row, cell[0]));
         }
         int newer = undo.cells.size() - back.size();
-        if (write(back, tr("Restored: ", "Przywrócono: "), newer == 0 ? "" : tr(", changed later and kept: ", ", zmienione później i zostawione: ") + newer)) undo = null;
-        render();
+        write(back, tr("Restored: ", "Przywrócono: "), newer == 0 ? "" : tr(", changed later and kept: ", ", zmienione później i zostawione: ") + newer,
+            () -> undo = null);
     }
 
     private View undoBar() {
@@ -831,7 +984,7 @@ public final class BudgetActivity extends PlusScreen {
         texts.addView(what);
         texts.addView(until);
         bar.addView(texts, new LinearLayout.LayoutParams(0, -2, 1));
-        bar.addView(chip(tr("Undo", "Cofnij"), "budget-undo", v -> undoMonth()));
+        bar.addView(chip(tr("Undo", "Cofnij"), "budget-undo", v -> settled(this::undoMonth)));
         PlusUi.id(bar, "budget-undo-bar");
         LinearLayout.LayoutParams place = new LinearLayout.LayoutParams(-1, -2);
         place.topMargin = px(4);

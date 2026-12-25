@@ -80,16 +80,18 @@ public final class ScheduledStore {
         String sql="SELECT p._id FROM payeeTable p JOIN accountTable a ON p.guid='Payee/Transfer:'||a.guid WHERE a._id=? AND p.deleted=0";
         try(Cursor c=db.rawQuery(sql,new String[]{Long.toString(account)})) {
             if(!c.moveToFirst())throw new Exception(PlusLang.tr("This account has no transfer payee yet. Create one transfer in the desktop app first.",
-                "To konto nie ma jeszcze płatnika przelewu. Utwórz najpierw jeden przelew w aplikacji komputerowej."));
+                "To konto nie ma jeszcze płatnika transferu. Utwórz najpierw jeden transfer w aplikacji komputerowej."));
             return c.getLong(0);
         }
     }
-    void checkExisting(Entry e) throws Exception {
-        if(e.id==0)return;
+    /** The definition as the budget has it now; null for a new one. */
+    Entry checkExisting(Entry e) throws Exception {
+        if(e.id==0)return null;
         Entry found=null;for(Entry row:entries())if(row.id==e.id)found=row;
         if(found==null || !Objects.equals(found.guid,e.guid) || !Objects.equals(found.version,e.version))throw new Exception(PlusLang.tr("The schedule changed during editing. Reopen it.","Zlecenie zmieniło się podczas edycji. Otwórz je ponownie."));
-        if(found.complex)throw new Exception(PlusLang.tr("Linked transfers and splits cannot be edited here.","Powiązanych przelewów i podziałów nie można tu edytować."));
-        if(found.transfer!=e.transfer || found.target!=e.target || found.account!=e.account)throw new Exception(PlusLang.tr("The schedule changed during editing. Reopen it.","Zlecenie zmieniło się podczas edycji. Otwórz je ponownie."));
+        if(found.complex)throw new Exception(PlusLang.tr("Linked transfers and splits cannot be edited here.","Powiązanych transferów i podziałów nie można tu edytować."));
+        if(found.transfer!=e.transfer || found.target!=e.target || found.transfer && found.account!=e.account)throw new Exception(PlusLang.tr("The schedule changed during editing. Reopen it.","Zlecenie zmieniło się podczas edycji. Otwórz je ponownie."));
+        return found;
     }
     /**
      * Enforces Plus end dates (ScheduleEnd) through the normal save path, so changes sync like a user edit:
@@ -117,7 +119,7 @@ public final class ScheduledStore {
             String name=(e.payeeName==null||e.payeeName.isEmpty())?ScheduleEnd.strip(e.memo):e.payeeName;
             if(ScheduleEnd.KEEP.equals(action))continue;
             if(e.complex){
-                report.add(PlusLang.tr("Not changed (linked transfer or split): ","Bez zmian (powiązany przelew lub podział): ")+name);
+                report.add(PlusLang.tr("Not changed (linked transfer or split): ","Bez zmian (powiązany transfer lub podział): ")+name);
                 continue;
             }
             try{
@@ -156,25 +158,31 @@ public final class ScheduledStore {
         if(remove && e.id==0)throw new Exception(PlusLang.tr("Nothing to remove.","Nie ma czego usunąć."));
         final Exception[] error=new Exception[1];
         Runnable operation=new Runnable(){ public void run(){try {
-            checkExisting(e);
+            Entry before=checkExisting(e);
             try(Cursor c=db.rawQuery("SELECT _id FROM accountTable WHERE _id=? AND deleted=0",new String[]{Long.toString(e.account)})) { if(!c.moveToFirst())throw new Exception(PlusLang.tr("This account no longer exists.","To konto już nie istnieje.")); }
             final boolean newTransfer=!remove && e.transfer && e.id==0;
             if(newTransfer){
                 if(e.target==e.account)throw new Exception(PlusLang.tr("Choose a different target account.","Wybierz inne konto docelowe."));
                 String rule=transferRule(onBudget(e.account),onBudget(e.target));
                 if(TRANSFER_UNSUPPORTED.equals(rule))throw new Exception(PlusLang.tr("A scheduled transfer must start in an on-budget account.",
-                    "Zaplanowany przelew musi wychodzić z konta budżetowego."));
+                    "Zaplanowany transfer musi wychodzić z konta budżetowego."));
                 if(TRANSFER_NO_CATEGORY.equals(rule))e.category=0;
                 if(TRANSFER_CATEGORY.equals(rule)){
                     try(Cursor c=db.rawQuery("SELECT _id FROM categoryTable WHERE _id=? AND deleted=0",new String[]{Long.toString(e.category)})){
                         if(!c.moveToFirst())throw new Exception(PlusLang.tr("Choose a category for a transfer to an off-budget account.",
-                            "Wybierz kategorię dla przelewu na konto poza budżetem."));
+                            "Wybierz kategorię dla transferu na konto poza budżetem."));
                     }
                 }
                 e.payee=transferPayee(e.target);
             }
-            if(!remove && !e.transfer){
+            // YNAB also keeps schedules without a payee or category, and accounts off budget have no categories. What such
+            // a schedule lacks (or lost, when its category was removed) does not stop a change of its date or amount.
+            boolean samePayee=before!=null && before.payee==e.payee, sameCategory=before!=null && before.category==e.category;
+            if(!remove && !e.transfer && !sameCategory && !onBudget(e.account))e.category=0;
+            if(!remove && !e.transfer && !samePayee){
                 try(Cursor c=db.rawQuery("SELECT _id FROM payeeTable WHERE _id=? AND deleted=0",new String[]{Long.toString(e.payee)})){if(!c.moveToFirst())throw new Exception(PlusLang.tr("Choose a payee.","Wybierz płatnika."));}
+            }
+            if(!remove && !e.transfer && !sameCategory && onBudget(e.account)){
                 try(Cursor c=db.rawQuery("SELECT _id FROM categoryTable WHERE _id=? AND deleted=0",new String[]{Long.toString(e.category)})){if(!c.moveToFirst())throw new Exception(PlusLang.tr("Choose a category.","Wybierz kategorię."));}
             }
             Object builder=Class.forName(C+"c.ai").newInstance();
@@ -184,9 +192,11 @@ public final class ScheduledStore {
             if(remove)set(builder,"c",boolean.class,true);
             else {
                 if(!e.transfer || newTransfer){
-                    set(builder,"a",long.class,e.account);set(builder,"c",long.class,e.payee);
+                    set(builder,"a",long.class,e.account);
+                    // The original builder updates only the columns it is given.
+                    if(!samePayee)set(builder,"c",long.class,e.payee);
                     // category 0 is stored as NULL by the original builder (transfer between on-budget accounts)
-                    call(builder,"b",new Class<?>[]{Class.forName(C+"c.f"),long.class},adapter,e.category);
+                    if(!sameCategory)call(builder,"b",new Class<?>[]{Class.forName(C+"c.f"),long.class},adapter,e.category);
                 }
                 if(newTransfer)call(builder,"c",new Class<?>[]{Class.forName(C+"c.f"),long.class},adapter,e.target);
                 // A transfer keeps its account, target, transfer payee and category: the original

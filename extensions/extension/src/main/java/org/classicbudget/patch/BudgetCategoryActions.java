@@ -17,17 +17,20 @@ final class BudgetCategoryActions {
 
     interface Edit { void run() throws Exception; }
 
-    /** Runs one change, sends it like a budget edit and redraws the month. */
-    void apply(Edit edit) {
+    /** Runs one change, sends it like a budget edit and redraws the month. False: nothing was saved and the reason is shown. */
+    boolean apply(Edit edit) {
+        boolean saved = false;
         try {
             edit.run();
-            boolean syncing = activity.store.syncNow();
+            saved = true;
+            boolean syncing = activity.store.syncing;
             Toast.makeText(activity, syncing ? tr("Saved. Sending now.", "Zapisano. Wysyłam.")
                 : tr("Saved. Sent with the next sync.", "Zapisano. Wyślę przy synchronizacji."), Toast.LENGTH_SHORT).show();
         } catch (Exception e) {
             new PlusTheme.Alert(activity).setMessage(e.getMessage()).setPositiveButton("OK", null).show();
         }
         activity.render();
+        return saved;
     }
 
     interface Text { void accept(String text) throws Exception; }
@@ -43,9 +46,16 @@ final class BudgetCategoryActions {
         input.setTextColor(BudgetUi.text(activity));
         android.widget.LinearLayout body = BudgetUi.column(activity, 20);
         body.addView(input);
-        new PlusTheme.Alert(activity).setTitle(title).setView(body)
+        android.app.AlertDialog dialog = new PlusTheme.Alert(activity).setTitle(title).setView(body)
             .setNegativeButton(tr("Cancel", "Anuluj"), null)
-            .setPositiveButton(tr("Save", "Zapisz"), (d, w) -> apply(() -> then.accept(input.getText().toString()))).show();
+            .setPositiveButton(tr("Save", "Zapisz"), null).create();
+        // In a longer note the keyboard's key starts a new line.
+        if (!multiLine) PlusUi.typing(dialog, input);
+        dialog.show();
+        // Stays open with the typed text when it cannot be saved, e.g. when the name is already used.
+        dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            if (dialog.isShowing() && apply(() -> then.accept(input.getText().toString()))) dialog.dismiss();
+        });
     }
 
     boolean allowed(CategoryStore.Item item) {

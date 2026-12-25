@@ -32,10 +32,10 @@ final class ReportExtensionViews {
             controls.addView(button, new LinearLayout.LayoutParams(0, -2, shift == 0 ? 3 : 1));
         }
         a.root.addView(controls);
-        note(ReportsActivity.tr("All budget accounts. Remaining includes category carryover; tap the month to return to today.",
-            "Wszystkie konta budżetowe. Pozostało uwzględnia przenoszenie sald kategorii; dotknij miesiąca, aby wrócić do bieżącego."), "analysis-scope");
+        note(ReportsActivity.tr("All budget accounts. Available includes category carryover; tap the month to return to today.",
+            "Wszystkie konta budżetowe. Dostępne obejmują saldo z poprzedniego miesiąca; dotknij miesiąca, aby wrócić do bieżącego."), "analysis-scope");
         BudgetMath.Result math = BudgetMath.compute(a.data.db, month);
-        note(ReportsActivity.tr("Available to budget: ", "Dostępne do budżetowania: ") + a.cash(math.available), "analysis-available");
+        note(ReportsActivity.tr("To be budgeted: ", "Do zabudżetowania: ") + a.cash(math.available), "analysis-available");
         List<ReportExtensions.BudgetRow> rows = ReportExtensions.budget(a.data, month);
         long budgeted = 0, spent = 0, balance = 0;
         for (ReportExtensions.BudgetRow row : rows) {
@@ -52,7 +52,7 @@ final class ReportExtensionViews {
                 group = row.group;
             }
             card(row.name, overspent(budgetLine(row.budgeted, row.spent, row.balance)
-                + "\n" + ReportsActivity.tr("Carried in: ", "Przeniesiono: ") + a.cash(row.prior), row.balance), "analysis-category:" + row.id, null);
+                + "\n" + ReportsActivity.tr("From the previous month: ", "Z poprzedniego miesiąca: ") + a.cash(row.prior), row.balance), "analysis-category:" + row.id, null);
         }
     }
 
@@ -66,9 +66,9 @@ final class ReportExtensionViews {
     }
 
     String budgetLine(long budgeted, long spent, long balance) {
-        return ReportsActivity.tr("Budgeted ", "Budżetowane ") + a.cash(budgeted)
-            + ReportsActivity.tr(" · Spent ", " · Wydane ") + a.cash(spent)
-            + ReportsActivity.tr("\nRemaining ", "\nPozostało ") + a.cash(balance);
+        return ReportsActivity.tr("Budgeted ", "Budżet ") + a.cash(budgeted)
+            + ReportsActivity.tr(" · Spent\u00a0", " · Wydatki\u00a0") + a.cash(spent)
+            + ReportsActivity.tr("\nAvailable ", "\nDostępne ") + a.cash(balance);
     }
 
     void comparison(ReportData.Filter filter) {

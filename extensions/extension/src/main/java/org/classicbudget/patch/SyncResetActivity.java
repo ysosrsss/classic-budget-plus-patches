@@ -12,12 +12,15 @@ import java.io.IOException;
 /**
  * Runs in its own process (":cbreset", manifest) after the main process ended, so no
  * in-memory state of the old profile can be written back. Removes everything the app
- * keeps locally except Plus settings (cb-plus-*), releases granted folder permissions
+ * keeps locally except Plus settings (KEEP_PREFS), releases granted folder permissions
  * and starts the app again. Equivalent to "Clear data" minus Plus settings.
  */
 public final class SyncResetActivity extends PlusScreen {
     static final String[] KEEP_PREFS = {"cb-plus-accounts.xml", "cb-plus-reports.xml", "cb-plus-ui.xml",
-        "cb-plus-budget-goals.xml", "cb-plus-transaction-filters.xml"};
+        "cb-plus-budget-goals.xml", "cb-plus-transaction-filters.xml",
+        // Settings with older names: payee and transfer rules with the bank connection, what was already reviewed,
+        // notification profiles, their accounts and the notifications still to review, choices of the Budgeting screen.
+        "cb-enable-banking.xml", "cb-bank-review.xml", "cb-alert-profiles-v1.xml", "cb-merchant-names.xml", "cb-budget-choices.xml"};
     static final String PROCESS_SUFFIX = ":cbreset";
 
     /**
@@ -90,7 +93,18 @@ public final class SyncResetActivity extends PlusScreen {
         return false;
     }
 
+    /** A recovered letter belongs to this phone and budget, not to the connection: without it the phone would ask for a letter again. */
+    private void keepRecoveredLetters() throws IOException {
+        android.content.SharedPreferences saved = getSharedPreferences(WritePolicy.DEVICE_TAKEOVER_PREFS, 0);
+        android.content.SharedPreferences.Editor kept = saved.edit().clear();
+        for (java.util.Map.Entry<String, ?> entry : saved.getAll().entrySet()) {
+            if (entry.getKey().startsWith("guid:") || entry.getKey().startsWith("history:")) kept.putString(entry.getKey(), String.valueOf(entry.getValue()));
+        }
+        if (!kept.commit()) throw new IOException("CANNOT_KEEP_DEVICE_LETTER");
+    }
+
     void reset(boolean keepDropbox) throws IOException {
+        keepRecoveredLetters();
         try { for (UriPermission p : getContentResolver().getPersistedUriPermissions())
             getContentResolver().releasePersistableUriPermission(p.getUri(), (p.isReadPermission() ? Intent.FLAG_GRANT_READ_URI_PERMISSION : 0) | (p.isWritePermission() ? Intent.FLAG_GRANT_WRITE_URI_PERMISSION : 0));
         } catch (RuntimeException ignored) { }
@@ -106,7 +120,7 @@ public final class SyncResetActivity extends PlusScreen {
                 for (File p : prefs) {
                     String name = p.getName();
                     if (name.endsWith(".bak")) name = name.substring(0, name.length() - 4);
-                    if (java.util.Arrays.asList(KEEP_PREFS).contains(name)) continue;
+                    if (java.util.Arrays.asList(KEEP_PREFS).contains(name) || name.equals(WritePolicy.DEVICE_TAKEOVER_PREFS + ".xml")) continue;
                     if (keepDropbox && ("dropboxSettings.xml".equals(name) || (BackendSelector.PREFS + ".xml").equals(name))) continue;
                     delete(p);
                 }

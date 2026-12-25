@@ -3,6 +3,7 @@ package app.classicbudget.patches.plus
 import app.classicbudget.patches.shared.Constants.COMPATIBILITY_YNAB_CLASSIC
 import app.classicbudget.patches.shared.PlusResources
 import app.classicbudget.patches.shared.scheduleEndPatch
+import app.classicbudget.patches.shared.PlusResources.KEEP_ON_RESIZE
 import app.classicbudget.patches.shared.PlusResources.addActivity
 import app.classicbudget.patches.shared.PlusResources.addSettingsEntry
 import app.classicbudget.patches.shared.PlusResources.addString
@@ -35,9 +36,9 @@ internal val plusSettingsResources = resourcePatch {
         val bundleVersion = checkNotNull(PlusResources::class.java.getResourceAsStream("/cb-plus-bundle-version.txt"))
             .bufferedReader().use { it.readText().trim() }
         addString("cb_plus_bundle_version", bundleVersion, bundleVersion)
-        addActivity(P + "ScheduledActivity", addString("cb_schedules", "Scheduled transactions", "Zlecenia stałe"))
-        addActivity(P + "PayeeRulesActivity", addString("cb_payee_rules", "Payee rules", "Reguły płatników"))
-        addActivity(P + "PlusSettingsActivity", addString("cb_plus_settings", "Plus settings", "Ustawienia Plus"))
+        addActivity(P + "ScheduledActivity", addString("cb_schedules", "Scheduled transactions", "Zlecenia stałe"), KEEP_ON_RESIZE)
+        addActivity(P + "PayeeRulesActivity", addString("cb_payee_rules", "Payee rules", "Reguły płatników"), KEEP_ON_RESIZE)
+        addActivity(P + "PlusSettingsActivity", addString("cb_plus_settings", "Plus settings", "Ustawienia Plus"), KEEP_ON_RESIZE)
         addActivity(P + "DiagnosticsActivity", addString("cb_diagnostics", "Diagnostics", "Diagnostyka"))
         addActivity(P + "PayeePlacesActivity", addString("cb_payee_places", "Payee places", "Miejsca płatników"))
         addActivity(P + "PayeePlaceEditorActivity", addString("cb_move_payee_place", "Move place", "Przenieś miejsce"))
@@ -227,9 +228,9 @@ val plusSettingsPatch = bytecodePatch(
 
 private val alertProfileResources = resourcePatch {
     execute {
-        addActivity(P + "AlertProfilesActivity", addString("cb_alert_profiles", "Notification profiles", "Profile powiadomień"))
-        addActivity(P + "NotificationReviewActivity", addString("cb_alert_inbox", "To review", "Do przejrzenia"))
-        addActivity(P + "EnableBankingActivity", "Enable Banking", mapOf("android:launchMode" to "singleTask"))
+        addActivity(P + "AlertProfilesActivity", addString("cb_alert_profiles", "Notification profiles", "Profile powiadomień"), KEEP_ON_RESIZE)
+        addActivity(P + "NotificationReviewActivity", addString("cb_alert_inbox", "To review", "Do przejrzenia"), KEEP_ON_RESIZE)
+        addActivity(P + "EnableBankingActivity", "Enable Banking", mapOf("android:launchMode" to "singleTask") + KEEP_ON_RESIZE)
         addActivity(P + "BankConsentReturn", "Enable Banking", mapOf("android:exported" to "true", "android:noHistory" to "true"))
         document("AndroidManifest.xml").use { doc ->
             val app = doc.getElementsByTagName("application").item(0) as Element
@@ -266,7 +267,7 @@ private val alertProfileResources = resourcePatch {
 @Suppress("unused")
 val alertProfilePatch = bytecodePatch(
     name = "Notification profiles",
-    description = "Profile-based notifications, native transaction drafts and optional Enable Banking import.",
+    description = "Reads payment notifications of the banks you choose and prepares transactions to review and save. Optionally downloads transactions from the bank through Enable Banking (EU).",
     default = true,
 ) {
     compatibleWith(COMPATIBILITY_YNAB_CLASSIC)
@@ -332,8 +333,9 @@ val recoverDeviceLetterPatch = bytecodePatch(
         "before writing a new one. The phone model is only a clue. Register with the new letter if " +
         "unsure. Recover a letter only if it belonged to your previous installation and that " +
         "installation will never sync this budget again. Plus checks synchronization before changing " +
-        "the registration. Available with Dropbox in the production edition and with supported " +
-        "TEST/COPY profiles in the TEST edition. The offer requires no other YNAB edition on this phone.",
+        "the registration. When all 26 letters are taken, it offers the letters of retired phones instead. " +
+        "Works with Dropbox, a synced folder and Koofr, not with other WebDAV servers. " +
+        "The offer requires no other YNAB edition on this phone.",
     default = false,
 ) {
     compatibleWith(COMPATIBILITY_YNAB_CLASSIC)
@@ -391,7 +393,7 @@ internal val reportsResources = resourcePatch {
 val reportsPatch = bytecodePatch(
     name = "Reports",
     description = "Read-only reports from the main menu: spending by category and payee (with trends), income vs expense, " +
-        "net worth, by person (device), upcoming scheduled payments. Filters like YNAB 4 desktop. " +
+        "net worth, by device, upcoming scheduled payments. Filters like YNAB 4 desktop. " +
         "Also a home-screen widget and an optional overspending alert. Never writes to the budget.",
     default = true,
 ) {
@@ -425,6 +427,15 @@ internal val displayResources = resourcePatch {
                     doc.documentElement.appendChild(popupStyle(doc, popup, null))
                 }
             }
+            // The original app's own questions, errors and calendar: the rounded window of the Plus screens instead of Holo.
+            for (name in DIALOG_THEMES) setItem(doc, theme, name, "@style/$DIALOG_STYLE")
+            if ((0 until styles.length).none { (styles.item(it) as Element).getAttribute("name") == DIALOG_STYLE }) {
+                addStyle(doc, DIALOG_STYLE, "@android:style/Theme.Material.Light.Dialog.Alert",
+                    "android:windowBackground" to "@drawable/$DIALOG_PANEL", "android:buttonBarButtonStyle" to "@style/$DIALOG_BUTTON_STYLE")
+                // Widget.Material.Light.Button.ButtonBar.AlertDialog is private: the phone ignored it and drew grey buttons.
+                addStyle(doc, DIALOG_BUTTON_STYLE, "@android:style/Widget.Material.Light.Button.Borderless.Colored",
+                    "android:textAllCaps" to "false", "android:minWidth" to "64dp", "android:minHeight" to "48dp")
+            }
             dayTheme = theme.cloneNode(true) as Element
             dayKeypad = (0 until styles.length).map { styles.item(it) as Element }.firstOrNull { it.getAttribute("name") == KEYPAD_STYLE }
                 ?.cloneNode(true) as Element?
@@ -440,6 +451,8 @@ internal val displayResources = resourcePatch {
         // longer darkens: light-blue digits on light grey keys. Night mode gives them a plain dark key instead.
         val keypadDrawable = get("res/drawable/$KEYPAD_NIGHT_DRAWABLE.xml", false)
         if (!keypadDrawable.exists()) keypadDrawable.writeText(KEYPAD_NIGHT_SELECTOR)
+        val panel = get("res/drawable/$DIALOG_PANEL.xml", false)
+        if (!panel.exists()) panel.writeText(DIALOG_PANEL_SHAPE)
         val night = get("res/values-night/styles.xml", false)
         if (!night.exists()) {
             night.parentFile.mkdirs()
@@ -468,7 +481,10 @@ internal val displayResources = resourcePatch {
             // A night copy of AppTheme (only Display edits AppTheme) that differs only in the dialog theme.
             if ("AppTheme" !in names) {
                 val theme = doc.importNode(dayTheme, true) as Element
-                setItem(doc, theme, "android:alertDialogTheme", "@android:style/Theme.DeviceDefault.Light.Dialog.Alert")
+                // The system's own accent would be its violet; force dark lightens this teal like the rest.
+                addStyle(doc, DIALOG_NIGHT_STYLE, "@android:style/Theme.DeviceDefault.Light.Dialog.Alert",
+                    "android:colorAccent" to "#ff00796b", "android:buttonBarButtonStyle" to "@style/$DIALOG_BUTTON_STYLE")
+                for (name in DIALOG_THEMES) setItem(doc, theme, name, "@style/$DIALOG_NIGHT_STYLE")
                 doc.documentElement.appendChild(theme)
             }
         }
@@ -478,6 +494,18 @@ private const val FORCE_DARK_ALLOWED = "r0x0101058c" // android:forceDarkAllowed
 private const val POPUP_NIGHT_BACKGROUND = "#ff2b2b2b"
 private const val KEYPAD_STYLE = "keypadButton"
 private const val KEYPAD_NIGHT_DRAWABLE = "cb_keypad_night"
+private const val DIALOG_STYLE = "CbDialog"
+private const val DIALOG_NIGHT_STYLE = "CbDialogNight"
+private const val DIALOG_BUTTON_STYLE = "CbDialogButton"
+private const val DIALOG_PANEL = "cb_dialog_panel"
+private val DIALOG_THEMES = listOf("android:alertDialogTheme", "android:datePickerDialogTheme")
+
+/** The same panel as PlusTheme.panel: 14 dp corners, 16 dp from the edges of the screen. */
+private val DIALOG_PANEL_SHAPE = """<?xml version="1.0" encoding="utf-8"?>
+<inset xmlns:android="http://schemas.android.com/apk/res/android" android:insetLeft="16dp" android:insetTop="16dp" android:insetRight="16dp" android:insetBottom="16dp">
+    <shape><solid android:color="#ffffffff" /><corners android:radius="14dp" /></shape>
+</inset>
+"""
 
 /** Dark key with a black outline (neighbours form a black grid like the stock keys); a lighter grey while pressed. */
 private val KEYPAD_NIGHT_SELECTOR = """<?xml version="1.0" encoding="utf-8"?>
@@ -508,6 +536,14 @@ private fun setItem(doc: org.w3c.dom.Document, theme: Element, name: String, val
         return
     }
     theme.appendChild(doc.createElement("item").also { it.setAttribute("name", name); it.textContent = value })
+}
+
+private fun addStyle(doc: org.w3c.dom.Document, name: String, parent: String, vararg items: Pair<String, String>) {
+    val style = doc.createElement("style")
+    style.setAttribute("name", name)
+    style.setAttribute("parent", parent)
+    for ((item, value) in items) style.appendChild(doc.createElement("item").also { it.setAttribute("name", item); it.textContent = value })
+    doc.documentElement.appendChild(style)
 }
 
 private fun popupStyle(doc: org.w3c.dom.Document, popup: Popup, background: String?): Element {

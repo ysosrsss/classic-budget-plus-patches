@@ -63,7 +63,7 @@ public final class BudgetWidget extends AppWidgetProvider {
                 }
                 line1 = tr("Spent this month: ", "Wydane w tym miesiącu: ") + (hide ? "•••" : money.format(spent / 100.0));
                 line2 = over == 0 ? tr("No overspent categories", "Brak przekroczonych kategorii") : tr("Overspent categories: ", "Przekroczone kategorie: ") + over;
-                line3 = complete ? tr("Next 7 days: ", "Najbliższe 7 dni: ") + soon.size() + tr(" operations", " operacji") + (hide || out == 0 ? "" : ", " + money.format(out / 100.0))
+                line3 = complete ? tr("Next 7 days: ", "Najbliższe 7 dni: ") + PlusLang.count(soon.size(), "transaction", "transactions", "operacja", "operacje", "operacji") + (hide || out == 0 ? "" : ", " + money.format(out / 100.0))
                     : tr("Complex schedules — open the preview", "Złożone zlecenia — otwórz podgląd");
             }
         } catch (RuntimeException error) { line1 = tr("Open the app to refresh", "Otwórz aplikację, aby odświeżyć"); }

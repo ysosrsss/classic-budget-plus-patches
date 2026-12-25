@@ -49,6 +49,8 @@ public final class ReportsActivity extends Activity {
 
     protected void onCreate(Bundle state) {
         super.onCreate(state); PlusEdition.mark(this); pendingExport=state==null?null:state.getString("pending-export"); setTitle(tr("Reports", "Raporty")); dp = getResources().getDisplayMetrics().density;
+        // "Upcoming" has a search field: it must not open the keyboard by itself.
+        getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
         data = ReportData.open(this);
         if (data == null) { TextView t = new TextView(this); t.setText(tr("No budget on this phone yet.", "Brak budżetu na tym telefonie.")); t.setPadding(px(20), px(20), px(20), px(20)); setContentView(t); return; }
         money = data.money(); prefs = ReportData.prefs(this);
@@ -84,9 +86,13 @@ public final class ReportsActivity extends Activity {
                 () -> ReportTable.budgetActivity(data, activityMonth, activityCategory), title, this::finish));
             return;
         }
-        render();
-        // 090: "Search transactions" from the Plus sheet opens straight into the search list.
-        if (state == null && getIntent().getBooleanExtra("search-all", false)) reportScroll.post(this::searchAll);
+        // 090: "Search transactions" from the Plus sheet opens straight into the search list, and closing it leads back there.
+        if (getIntent().getBooleanExtra("search-all", false)) {
+            listOnly = true;
+            reportScroll.post(() -> searchAll(this::finish));
+            return;
+        }
+        // onResume, which always follows, draws the report.
     }
 
     protected void onSaveInstanceState(Bundle state) {
@@ -321,7 +327,7 @@ public final class ReportsActivity extends Activity {
             if (active != null) scroller.scrollTo(Math.max(0, (active.getLeft() + active.getRight() - scroller.getWidth()) / 2), 0);
         });
         // 089: search across all transactions, independent of the report and its filters.
-        Button search = actionButton(tr("Search", "Szukaj"), "report-search-all", v -> searchAll());
+        Button search = actionButton(tr("Search", "Szukaj"), "report-search-all", v -> searchAll(null));
         search.setCompoundDrawablesWithIntrinsicBounds(null, actionIcon("search"), null, null);
         navigation.addView(search, new LinearLayout.LayoutParams(px(54), px(48)));
         Button options = actionButton(tr("More", "Opcje"), "report-view-menu", v -> reportOptions());
@@ -330,11 +336,11 @@ public final class ReportsActivity extends Activity {
     }
 
     /** All transactions of the budget in the report detail list (search, sort, account/payee/type). */
-    void searchAll() {
+    void searchAll(Runnable afterClose) {
         ReportTransactions list = new ReportTransactions(this, ReportTable.allTransactions(data));
         list.again = () -> ReportTable.allTransactions(data);
         list.enableSearch(new java.io.File(data.db.getPath()).getName());
-        list.open(tr("All transactions", "Wszystkie transakcje"));
+        list.open(tr("All transactions", "Wszystkie transakcje"), afterClose);
     }
 
     /**
@@ -577,7 +583,8 @@ public final class ReportsActivity extends Activity {
             render();
         }));
         LinearLayout line = new LinearLayout(this);
-        for (View view : row) line.addView(view, new LinearLayout.LayoutParams(0, -2, 1));
+        line.setPadding(0, px(4), 0, px(2));
+        for (View view : row) line.addView(view, apart(line, 0, 1));
         // 075: Reset only when there is something to reset, as a small text action.
         if (resettable()) {
             Button reset = chip(tr("Reset", "Resetuj"), "report-reset-filters", v -> resetFilters());
@@ -593,8 +600,10 @@ public final class ReportsActivity extends Activity {
     void grid(List<View> views) {
         for (int i = 0; i < views.size(); i += 2) {
             LinearLayout line = new LinearLayout(this);
-            for (int k = i; k < Math.min(i + 2, views.size()); k++) { View v = views.get(k); v.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1)); line.addView(v); }
-            if (views.size() - i == 1) { View pad = new View(this); pad.setLayoutParams(new LinearLayout.LayoutParams(0, 0, 1)); line.addView(pad); }
+            line.setBaselineAligned(false);
+            line.setPadding(0, px(2), 0, px(2));
+            for (int k = i; k < Math.min(i + 2, views.size()); k++) { View v = views.get(k); v.setLayoutParams(apart(line, 0, 1)); line.addView(v); }
+            if (views.size() - i == 1) { View pad = new View(this); pad.setLayoutParams(apart(line, 0, 1)); line.addView(pad); }
             root.addView(line);
         }
     }
@@ -696,7 +705,7 @@ public final class ReportsActivity extends Activity {
         else if (report.equals("comparison")) new ReportExtensionViews(this).comparison(f);
         else netWorth(f);
         if (!report.equals("networth")) root.addView(text(tr("\nSpending uses budget-account transactions, net of refunds. Transfers to off-budget accounts count as spending.",
-            "\nWydatki obejmują transakcje na kontach budżetowych po odjęciu zwrotów, w tym przelewy na konta poza budżetem."), 12, MUTED));
+            "\nWydatki obejmują transakcje na kontach budżetowych po odjęciu zwrotów, w tym transfery na konta poza budżetem."), 12, MUTED));
     }
 
     void category(ReportData.Filter f) {
@@ -909,7 +918,7 @@ public final class ReportsActivity extends Activity {
         if (rows.isEmpty()) { root.addView(text(tr("No spending in this range.", "Brak wydatków w tym zakresie."), 14, MUTED)); return; }
         TextView t = text(tr("Total: ", "Razem: ") + (hide ? "100%" : money.format(total / 100.0)), 16, TEXT); PlusUi.id(t, "report-total"); root.addView(t);
         root.addView(new Bars(this, rows, total, false));
-        root.addView(text(tr("Grouped by the device that last changed each transaction (an edit on the computer moves it there). Your devices: ", "Według urządzenia, które ostatnio zmieniło transakcję (edycja na komputerze ją tam przenosi). Twoje urządzenia: ") + mine
+        root.addView(text(tr("Grouped by the device that last changed each transaction (an edit on the computer moves it there). Your devices: ", "Według urządzenia, które ostatnio zmieniło transakcję (edycja na komputerze ją tam przenosi). Twoje urządzenia: ") + android.text.TextUtils.join(", ", mine)
             + tr(" (manage them in Plus settings, Devices).", " (zarządzanie w Ustawieniach Plus → Urządzenia)."), 12, MUTED));
     }
 
@@ -920,18 +929,13 @@ public final class ReportsActivity extends Activity {
     }
 
     void income(ReportData.Filter f) {
-        LinearLayout modes = new LinearLayout(this);
         boolean chart = prefs.getBoolean("income.chart", false);
-        for (boolean choice : new boolean[]{false, true}) {
-            Button button = chip(choice ? tr("Chart", "Wykres") : tr("Table", "Tabela"),
-                choice ? "income-chart" : "income-table", view -> {
-                    prefs.edit().putBoolean("income.chart", choice).apply();
-                    render();
-                });
-            button.setSelected(chart == choice);
-            modes.addView(button, new LinearLayout.LayoutParams(0, -2, 1));
-        }
-        root.addView(modes);
+        LinearLayout.LayoutParams place = new LinearLayout.LayoutParams(-1, -2);
+        place.setMargins(0, px(6), 0, px(8));
+        root.addView(PlusUi.segments(this, new String[]{tr("Table", "Tabela"), tr("Chart", "Wykres")}, new String[]{"income-table", "income-chart"}, chart ? 1 : 0, index -> {
+            prefs.edit().putBoolean("income.chart", index == 1).apply();
+            render();
+        }), place);
         if (!chart) {
             new DesktopReports(this).income(f);
             return;
@@ -1034,6 +1038,13 @@ public final class ReportsActivity extends Activity {
         }
         return color;
     }
+    /** Place of the next button in a row: a gap to the one before. */
+    LinearLayout.LayoutParams apart(LinearLayout row, int width, int weight) {
+        LinearLayout.LayoutParams place = new LinearLayout.LayoutParams(width, -2, weight);
+        if (row.getChildCount() > 0) place.leftMargin = px(6);
+        return place;
+    }
+
     Button chip(String s, String desc, View.OnClickListener listener) {
         Button button = new Button(this);
         button.setText(s);
@@ -1080,7 +1091,7 @@ public final class ReportsActivity extends Activity {
                 final LinearLayout kids = new LinearLayout(c); kids.setOrientation(VERTICAL); kids.setVisibility(GONE); kids.setPadding(px(16), 0, 0, 0);
                 for (ReportData.Group k : g.children) kids.addView(new Bar(c, k.name, k.amount, max, total, Color.argb(160, 205, 92, 72)));
                 addView(kids);
-                bar.setOnClickListener(new OnClickListener() { public void onClick(View v) { kids.setVisibility(kids.getVisibility() == GONE ? VISIBLE : GONE); } });
+                bar.setOnClickListener(new OnClickListener() { public void onClick(View v) { kids.setVisibility(kids.getVisibility() == GONE ? VISIBLE : GONE); PlusUi.reveal(bar, kids); } });
             }
         }
     }

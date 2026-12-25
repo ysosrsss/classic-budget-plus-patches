@@ -8,6 +8,7 @@ import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
+import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -45,6 +46,96 @@ final class PlusUi {
     /** Decoration such as "›" or "▾": a screen reader skips it. */
     static void silent(View view) {
         view.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+    }
+
+    /** After opening the part under a heading: brings it into view, for near the bottom it would open below the edge. */
+    static void reveal(View heading, View part) {
+        heading.post(() -> {
+            if (part.getVisibility() != View.VISIBLE || part.getParent() != heading.getParent()) return;
+            android.graphics.Rect area = new android.graphics.Rect();
+            if (!heading.getLocalVisibleRect(area)) return;
+            // Left and right stay: a wide table must not move sideways.
+            area.top = 0;
+            area.bottom = part.getBottom() - heading.getTop();
+            heading.requestRectangleOnScreen(area);
+        });
+    }
+
+    /** Whether the part under a heading is open, for a screen reader (the arrow is only a picture). */
+    static void opened(View heading, boolean open) {
+        if (android.os.Build.VERSION.SDK_INT >= 30) heading.setStateDescription(open
+            ? PlusLang.tr("expanded", "rozwinięte") : PlusLang.tr("collapsed", "zwinięte"));
+    }
+
+    /** Room above and below an option whose text takes several lines: without it neighbours read as one text. */
+    static void airy(android.widget.CompoundButton option) {
+        option.setPadding(option.getPaddingLeft(), dp(option.getContext(), 5), option.getPaddingRight(), dp(option.getContext(), 5));
+    }
+
+    /** The same for the options of a dialog. */
+    static void airy(android.app.AlertDialog dialog) {
+        android.widget.ListView list = dialog.getListView();
+        if (list == null) return;
+        list.setDivider(new ColorDrawable(android.graphics.Color.TRANSPARENT));
+        list.setDividerHeight(dp(dialog.getContext(), 8));
+    }
+
+    /** The numeric keyboard, but a comma is accepted too: Android's own number field drops it. */
+    static void amount(EditText input) {
+        input.setKeyListener(android.text.method.DigitsKeyListener.getInstance("0123456789,.- \u00a0\u202f"));
+        input.setRawInputType(android.text.InputType.TYPE_CLASS_NUMBER | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
+            | android.text.InputType.TYPE_NUMBER_FLAG_SIGNED);
+    }
+
+    /**
+     * A window made to type in: the keyboard comes with it, and its ✓ does what the main button does.
+     * For a dialog that is created and not shown yet.
+     */
+    static android.app.AlertDialog typing(android.app.AlertDialog dialog, EditText input) {
+        dialog.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE
+            | android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        input.requestFocus();
+        // The window's own request is not always kept (the amount window on Android 16): ask again once it has the focus.
+        input.getViewTreeObserver().addOnWindowFocusChangeListener(new android.view.ViewTreeObserver.OnWindowFocusChangeListener() {
+            private boolean asked;
+            @Override public void onWindowFocusChanged(boolean focused) {
+                if (!focused || asked) return;
+                asked = true;
+                input.post(() -> {
+                    if (input.isFocused()) ((android.view.inputmethod.InputMethodManager) input.getContext()
+                        .getSystemService(Context.INPUT_METHOD_SERVICE)).showSoftInput(input, 0);
+                });
+            }
+        });
+        input.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
+        input.setOnEditorActionListener((v, action, event) -> {
+            boolean enter = event != null && event.getKeyCode() == android.view.KeyEvent.KEYCODE_ENTER
+                && event.getAction() == android.view.KeyEvent.ACTION_DOWN;
+            if (action != android.view.inputmethod.EditorInfo.IME_ACTION_DONE && !enter) return false;
+            // A held key repeats, and a window that is closing still gets keys: one confirmation is one click.
+            if (event != null && event.getRepeatCount() > 0 || !dialog.isShowing()) return true;
+            Button main = dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE);
+            if (main != null && main.isEnabled()) main.performClick();
+            return true;
+        });
+        return dialog;
+    }
+
+    /** The same for a window with this one field, which gets the margins of a window. */
+    static android.app.AlertDialog typing(android.app.AlertDialog.Builder window, EditText input) {
+        input.setSingleLine(true);
+        LinearLayout box = new LinearLayout(window.getContext());
+        int side = dp(window.getContext(), 20);
+        box.setPadding(side, dp(window.getContext(), 4), side, 0);
+        box.addView(input, new LinearLayout.LayoutParams(-1, -2));
+        android.app.AlertDialog dialog = typing(window.setView(box).create(), input);
+        dialog.show();
+        return dialog;
+    }
+
+    /** A list of this height that gives way when the keyboard leaves less room, so that its end can still be scrolled into view. */
+    static LinearLayout.LayoutParams shrinking(int height) {
+        return new LinearLayout.LayoutParams(-1, height, 1f);
     }
 
     static int dp(Context context, int value) {
@@ -165,6 +256,10 @@ final class PlusUi {
         return row;
     }
 
+    /** Text of a warning and of "all is well", readable on the light background too (contrast of at least 4.5). */
+    static int warning(Context context) { return AddonTheme.dark(context) ? 0xFFE08A00 : 0xFF8A5A00; }
+    static int good(Context context) { return AddonTheme.dark(context) ? 0xFF2E9E5B : 0xFF1E7A43; }
+
     static final int PILL_OK = 0, PILL_OFF = 1, PILL_WARN = 2;
 
     static TextView pill(Context context, String text, int kind) {
@@ -201,8 +296,36 @@ final class PlusUi {
         v.setTextColor(AddonTheme.titleColor(context));
         v.setGravity(Gravity.END);
         v.setTextIsSelectable(true);
-        r.addView(v, new LinearLayout.LayoutParams(-2, -2));
+        LinearLayout.LayoutParams apart = new LinearLayout.LayoutParams(-2, -2);
+        apart.setMarginStart(dp(context, 10));
+        r.addView(v, apart);
         return r;
+    }
+
+    /** The magnifier as a line drawing in the text colour (the emoji has its own colours); a dot says a search is on. */
+    static android.graphics.drawable.Drawable searchIcon(Context context, int color, boolean on) {
+        final int size = dp(context, 22);
+        final android.graphics.Paint paint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        paint.setColor(color);
+        return new android.graphics.drawable.Drawable() {
+            public int getIntrinsicWidth() { return size; }
+            public int getIntrinsicHeight() { return size; }
+            public void draw(android.graphics.Canvas canvas) {
+                canvas.save();
+                canvas.translate(getBounds().left, getBounds().top);
+                canvas.scale(getBounds().width() / 24f, getBounds().height() / 24f);
+                paint.setStyle(android.graphics.Paint.Style.STROKE);
+                paint.setStrokeWidth(2f);
+                canvas.drawCircle(10, 10, 6, paint);
+                canvas.drawLine(14.5f, 14.5f, 20, 20, paint);
+                paint.setStyle(android.graphics.Paint.Style.FILL);
+                if (on) canvas.drawCircle(20, 5, 3, paint);
+                canvas.restore();
+            }
+            public void setAlpha(int alpha) { paint.setAlpha(alpha); }
+            public void setColorFilter(android.graphics.ColorFilter filter) { paint.setColorFilter(filter); }
+            public int getOpacity() { return android.graphics.PixelFormat.TRANSLUCENT; }
+        };
     }
 
     /** Card heading: bold title and a grey line below (no action). */
@@ -234,6 +357,53 @@ final class PlusUi {
         t.setTextColor(secondary(context));
         t.setPadding(dp(context, 14), dp(context, 4), dp(context, 14), dp(context, 8));
         return t;
+    }
+
+    interface Pick { void at(int index); }
+    interface Day { void chosen(String iso); }
+
+    /** One of a few views of the same screen: equal parts in one frame, the chosen one tinted. The same switch on every Plus screen. */
+    static LinearLayout segments(Context context, String[] labels, String[] ids, int chosen, Pick pick) {
+        LinearLayout tabs = new LinearLayout(context);
+        tabs.setBackground(AddonTheme.cardSurface(context));
+        tabs.setPadding(dp(context, 3), dp(context, 3), dp(context, 3), dp(context, 3));
+        for (int i = 0; i < labels.length; i++) {
+            final int index = i;
+            TextView tab = new TextView(context);
+            tab.setText(labels[i]);
+            tab.setTextSize(14);
+            tab.setGravity(Gravity.CENTER);
+            tab.setMinHeight(dp(context, 42));
+            tab.setPadding(dp(context, 4), dp(context, 4), dp(context, 4), dp(context, 4));
+            segment(tab, i == chosen);
+            id(tab, ids[i]);
+            tab.setOnClickListener(v -> pick.at(index));
+            tabs.addView(tab, new LinearLayout.LayoutParams(-2, -1, 1f)); // The longest label gets the most room.
+        }
+        return tabs;
+    }
+
+    static void segment(TextView tab, boolean chosen) {
+        Context context = tab.getContext();
+        tab.setSelected(chosen);
+        tab.setTypeface(null, chosen ? Typeface.BOLD : Typeface.NORMAL);
+        tab.setTextColor(chosen ? AddonTheme.actionColor(context) : secondary(context));
+        GradientDrawable fill = new GradientDrawable();
+        fill.setCornerRadius(dp(context, 10));
+        fill.setColor(chosen ? AddonTheme.actionColor(context) & 0x00FFFFFF | 0x24000000 : 0);
+        tab.setBackground(fill);
+    }
+
+    /** A date window with the calendar in the colours of the other windows; [iso] or today when it is not a date. [none]: a button for "no date" ("" is chosen then). */
+    static void pickDate(Context context, String iso, String none, Day chosen) {
+        java.util.Calendar c;
+        try { c = ReportData.day(iso); } catch (Exception today) { c = java.util.Calendar.getInstance(); }
+        android.app.DatePickerDialog dialog = new android.app.DatePickerDialog(context, PlusTheme.alertTheme(context),
+            (picker, year, month, day) -> chosen.chosen(String.format(java.util.Locale.ROOT, "%04d-%02d-%02d", year, month + 1, day)),
+            c.get(java.util.Calendar.YEAR), c.get(java.util.Calendar.MONTH), c.get(java.util.Calendar.DAY_OF_MONTH));
+        if (none != null) dialog.setButton(android.content.DialogInterface.BUTTON_NEUTRAL, none, (d, w) -> chosen.chosen(""));
+        PlusTheme.prepareDate(dialog.getWindow(), context);
+        dialog.show();
     }
 
     /** Full-width button: filled for the main action, outlined for the others. */
@@ -483,10 +653,17 @@ final class PlusUi {
         header.addView(close, new LinearLayout.LayoutParams(dp(activity, 48), dp(activity, 48)));
         android.widget.ScrollView scroll = new android.widget.ScrollView(activity);
         scroll.addView(body);
-        android.app.AlertDialog shown = new android.app.AlertDialog.Builder(activity).setCustomTitle(header).setView(scroll).create();
+        android.app.AlertDialog shown = new PlusTheme.Plain(activity).setCustomTitle(header).setView(scroll).create();
         close.setOnClickListener(v -> shown.cancel());
         shown.show();
         return shown;
+    }
+
+    /** Before a question without a text field: the keyboard of the form under it would only stand around it. */
+    static void hideKeyboard(Activity activity) {
+        View field = activity.getCurrentFocus();
+        android.view.inputmethod.InputMethodManager keyboard = (android.view.inputmethod.InputMethodManager) activity.getSystemService(Context.INPUT_METHOD_SERVICE);
+        if (field != null && keyboard != null) keyboard.hideSoftInputFromWindow(field.getWindowToken(), 0);
     }
 
     static LinearLayout.LayoutParams buttonParams(Context context) {

@@ -80,30 +80,30 @@ public class PlusSettingsActivity extends PlusScreen {
         if (BackendSelector.hasActivity(this, SyncSwitchActivity.class)) {
             boolean alternate = BackendSelector.alternateBackends(this);
             String backend = BackendSelector.chosen();
-            String registers = tr("Opening a linked budget can register this phone and send its device metadata.",
-                "Otwarcie powiązanego budżetu może zarejestrować ten telefon i wysłać jego metadane.");
+            String registers = tr("Connecting another budget registers this phone in it.",
+                "Połączenie innego budżetu rejestruje w nim ten telefon.");
             if (!PlusEdition.TEST_ONLY && (backend == null || BackendSelector.DROPBOX.equals(backend))) {
-                link(layout, tr("Dropbox folder…", "Folder Dropbox…"), alternate ? null : registers, "plus-dropbox-folder",
+                link(layout, tr("Dropbox folder", "Folder Dropbox"), alternate ? null : registers, "plus-dropbox-folder",
                     () -> startActivity(SyncSwitchActivity.dropboxFolderIntent(this)));
             }
-            if (alternate) link(layout, tr("Change sync method…", "Zmień synchronizację…"), registers, "plus-switch-sync", () -> startActivity(sw));
+            if (alternate) link(layout, tr("Change sync method", "Zmień synchronizację"), registers, "plus-switch-sync", () -> startActivity(sw));
         }
         if (BackendSelector.hasActivity(this,EnableBankingActivity.class)) {
-            shortcut(layout,tr("Bank transactions…","Operacje z banku…"),"plus-enable-banking",EnableBankingActivity.class.getName());
-            shortcut(layout,tr("To review…","Do przejrzenia…"),"plus-notification-inbox",NotificationReviewActivity.class.getName());
+            shortcut(layout,tr("Bank transactions","Operacje z banku"),"plus-enable-banking",EnableBankingActivity.class.getName());
+            shortcut(layout,tr("To review","Do przejrzenia"),"plus-notification-inbox",NotificationReviewActivity.class.getName());
         }
         if (BackendSelector.hasActivity(this, AlertProfilesActivity.class))
-            shortcut(layout,tr("Notification profiles…","Profile powiadomień…"),"plus-alert-profiles",AlertProfilesActivity.class.getName());
+            shortcut(layout,tr("Notification profiles","Profile powiadomień"),"plus-alert-profiles",AlertProfilesActivity.class.getName());
         layout = group(page, tr("Entering transactions", "Wpisywanie transakcji"), true);
         // Payee rules left the overflow menu in 076 (destinations moved to the drawer); this is their entry now.
-        link(layout, tr("Payee rules…", "Reguły płatników…"), null, "settings-payee-rules",
+        link(layout, tr("Payee rules", "Reguły płatników"), null, "settings-payee-rules",
             () -> startActivity(new android.content.Intent(this, PayeeRulesActivity.class)));
         // Notifications and Enable Banking add their own rules (bank names, transfers, bank accounts): one place for them.
-        if (BackendSelector.hasActivity(this, AlertProfilesActivity.class)) link(layout, tr("Payees and accounts…", "Płatnicy i konta…"),
+        if (BackendSelector.hasActivity(this, AlertProfilesActivity.class)) link(layout, tr("Payees and accounts", "Płatnicy i konta"),
             tr("Bank names, transfer rules and bank accounts (notifications, Enable Banking)", "Nazwy z banku, reguły transferów i rachunki banku (powiadomienia, Enable Banking)"),
             "settings-payees-accounts", () -> startActivity(new android.content.Intent(this, AlertProfilesActivity.class).putExtra(AlertProfilesActivity.EXTRA_MAPPINGS, true)));
         String places = tr("Payee places (GPS)…", "Miejsca płatników (GPS)…");
-        shortcut(layout, places, places, "org.classicbudget.patch.PayeePlacesActivity");
+        shortcut(layout, tr("Payee places (GPS)", "Miejsca płatników (GPS)"), places, "org.classicbudget.patch.PayeePlacesActivity");
         layout=section(page,"suggestions",tr("Account suggestions","Podpowiadanie kont"),tr("Default account and payee suggestions","Konto domyślne i podpowiedzi płatników"));
         note(layout, tr("These settings apply to this phone only. They do not change the budget or other devices.", "Ustawienia dotyczą tylko tego telefonu. Nie zmieniają budżetu ani innych urządzeń."));
         SharedPreferences display = getSharedPreferences(Display.PREFS, 0);
@@ -127,12 +127,12 @@ public class PlusSettingsActivity extends PlusScreen {
         accounts(layout);
         group(page, tr("Look and alerts", "Wygląd i alerty"), false);
         layout = section(page, "reports", tr("Reports", "Raporty"), tr("Optional reports in the report tabs", "Dodatkowe raporty na pasku"));
-        reportVisibility(layout, "upcoming", tr("Show Upcoming", "Pokazuj Nadchodzące"));
-        reportVisibility(layout, "person", tr("Show By device", "Pokazuj Według urządzenia"));
-        reportVisibility(layout, "analysis", tr("Show Budget analysis", "Pokazuj Analizę budżetu"));
-        reportVisibility(layout, "comparison", tr("Show Period comparison", "Pokazuj Porównanie okresów"));
-        note(layout, tr("By device identifies the last editor of a transaction, not who spent the money.",
-            "Według urządzenia pokazuje ostatniego edytora transakcji, nie osobę wydającą pieniądze."));
+        reportVisibility(layout, "upcoming", tr("Upcoming", "Nadchodzące"));
+        reportVisibility(layout, "person", tr("Devices", "Urządzenia"));
+        reportVisibility(layout, "analysis", tr("Budget analysis", "Analiza budżetu"));
+        reportVisibility(layout, "comparison", tr("Comparison", "Porównanie"));
+        note(layout, tr("Ticked reports have a tab next to Categories, Payees and the others. Devices shows who edited a transaction last, not who spent the money.",
+            "Zaznaczone raporty mają zakładkę obok Kategorii, Płatników i pozostałych. Urządzenia pokazują, kto ostatnio edytował transakcję, a nie kto wydał pieniądze."));
         layout=section(page,"display",tr("Display","Wygląd"),tr("Theme, animations and balance messages","Motyw, animacje i komunikaty salda"));
         choice(layout, Display.DARK, tr("Dark theme", "Ciemny motyw"), Display.dark(this), new String[][]{
             {Display.SYSTEM, tr("Follow the phone", "Jak w telefonie")}, {Display.ON, tr("Always dark", "Zawsze ciemny")}, {Display.OFF, tr("Off (light)", "Wyłączony (jasny)")}});
@@ -172,12 +172,12 @@ public class PlusSettingsActivity extends PlusScreen {
         layout.addView(lang);
         note(layout, tr("Applies to the screens added by Plus (sync choice, Plus settings, Reports). The original app, including its first screen and Settings, stays in English.", "Dotyczy ekranów dodanych przez Plus (wybór synchronizacji, Ustawienia Plus, Raporty). Oryginalna aplikacja, łącznie z pierwszym ekranem i Ustawieniami, zostaje po angielsku."));
         layout = group(page, tr("Phone and data", "Telefon i dane"), true);
-        shortcut(layout, tr("Diagnostics…", "Diagnostyka…"), "plus-diagnostics", "org.classicbudget.patch.DiagnosticsActivity");
+        shortcut(layout, tr("Diagnostics", "Diagnostyka"), "plus-diagnostics", "org.classicbudget.patch.DiagnosticsActivity");
         layout=section(page,"devices",tr("Devices","Urządzenia"),tr("Names, my devices and account counts","Nazwy, moje urządzenia i liczniki kont"));
         devices(layout);
         layout = section(page, "backup", tr("Settings backup", "Kopia ustawień"), tr("Export or import a file", "Eksport lub import pliku"));
-        note(layout, tr("The file contains Plus preferences, including payee rules and local device names. Sync credentials, registrations and budget data stay on this phone.",
-            "Plik zawiera ustawienia Plus, w tym reguły płatników i lokalne nazwy urządzeń. Dane logowania, rejestracje i dane budżetu pozostają na telefonie."));
+        note(layout, tr("The file contains Plus preferences, including payee rules, category goals, saved filters and local device names. Sync credentials, registrations and budget data stay on this phone.",
+            "Plik zawiera ustawienia Plus, w tym reguły płatników, cele kategorii, zapisane filtry i lokalne nazwy urządzeń. Dane logowania, rejestracje i dane budżetu pozostają na telefonie."));
         backupButton(layout, "plus-export-settings", tr("Export settings…", "Eksportuj ustawienia…"), PlusSettingsBackup.EXPORT);
         backupButton(layout, "plus-import-settings", tr("Import settings…", "Importuj ustawienia…"), PlusSettingsBackup.IMPORT);
         layout=section(page,"reset",tr("Restore defaults","Przywróć domyślne"),tr("Reset local Plus preferences","Przywrócenie lokalnych ustawień Plus"));
@@ -280,7 +280,7 @@ public class PlusSettingsActivity extends PlusScreen {
         TextView t = new TextView(this); t.setText(title); t.setTextSize(16); t.setPadding(0, 16, 0, 0); layout.addView(t);
         RadioGroup group = new RadioGroup(this);
         for (final String[] o : options) {
-            RadioButton b = new RadioButton(this); b.setId(View.generateViewId()); b.setMinHeight((int) (44 * getResources().getDisplayMetrics().density)); b.setText(o[1]); PlusUi.id(b, key + "-" + o[0]);
+            RadioButton b = new RadioButton(this); b.setId(View.generateViewId()); b.setMinHeight((int) (44 * getResources().getDisplayMetrics().density)); b.setText(o[1]); PlusUi.airy(b); PlusUi.id(b, key + "-" + o[0]);
             group.addView(b); if (o[0].equals(current)) b.setChecked(true);
             final String was = current;
             b.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
@@ -301,6 +301,38 @@ public class PlusSettingsActivity extends PlusScreen {
         page.addView(card, PlusUi.cardParams(this));
         return card;
     }
+    /** What is set in a closed section now, so that one sees it without opening; "" where there is nothing to say. */
+    private String state(String key) {
+        SharedPreferences ui = getSharedPreferences(Display.PREFS, 0);
+        if ("language".equals(key)) return PlusLang.EN.equals(PlusLang.choice()) ? "English" : PlusLang.PL.equals(PlusLang.choice()) ? "Polski"
+            : tr("Automatic", "Automatycznie") + (PlusLang.polish() ? " · Polski" : " · English");
+        if ("alerts".equals(key)) return Alerts.enabled(this) ? tr("Overspent categories, once a day", "Przekroczone kategorie, raz dziennie") : tr("Off", "Wyłączone");
+        if ("display".equals(key)) {
+            String dark = Display.dark(this);
+            String theme = Display.OFF.equals(dark) ? tr("Light theme", "Motyw jasny") : Display.ON.equals(dark) ? tr("Dark theme", "Motyw ciemny") : tr("Theme as in the phone", "Motyw jak w telefonie");
+            if (!Display.OFF.equals(dark)) theme += PlusTheme.BLACK.equals(PlusTheme.darkStyle(this)) ? tr(" · black", " · czarny") : tr(" · gray", " · szary");
+            return theme + ("compact".equals(ui.getString("entry_layout", "original")) ? tr(" · compact form", " · formularz kompaktowy") : "");
+        }
+        if ("reports".equals(key)) {
+            SharedPreferences reports = getSharedPreferences("cb-plus-reports", 0);
+            String[] kinds = {"upcoming", "person", "analysis", "comparison"};
+            String[] names = {tr("Upcoming", "Nadchodzące"), tr("Devices", "Urządzenia"), tr("Budget analysis", "Analiza budżetu"), tr("Comparison", "Porównanie")};
+            StringBuilder shown = new StringBuilder();
+            for (int i = 0; i < kinds.length; i++) if (reports.getBoolean("visible." + kinds[i], false)) shown.append(shown.length() == 0 ? "" : ", ").append(names[i]);
+            return shown.length() == 0 ? tr("No additional reports", "Bez dodatkowych raportów") : tr("Additional: ", "Dodatkowe: ") + shown;
+        }
+        if ("suggestions".equals(key)) {
+            String mode = AccountSuggest.mode("payee_mode");
+            return AccountSuggest.MY_ACCOUNTS.equals(mode) ? tr("My entries, my accounts only", "Moje wpisy, tylko moje konta")
+                : AccountSuggest.MINE.equals(mode) ? tr("My entries first", "Najpierw moje wpisy") : tr("As in the original", "Jak w oryginale");
+        }
+        if ("accounts".equals(key)) {
+            int skipped = prefs.getStringSet("excluded", Collections.<String>emptySet()).size();
+            return skipped == 0 ? tr("All accounts are suggested", "Podpowiadane są wszystkie konta") : tr("Not suggested: ", "Bez podpowiadania: ") + skipped;
+        }
+        return "";
+    }
+
     LinearLayout section(LinearLayout page,final String key,final String title,final String summary) {
         final SharedPreferences ui=getSharedPreferences("cb-plus-ui",0);
         final boolean requested = key.equals(getIntent().getStringExtra("section"));
@@ -318,7 +350,7 @@ public class PlusSettingsActivity extends PlusScreen {
         name.setTextColor(AddonTheme.titleColor(this)); texts.addView(name);
         TextView sub = new TextView(this); sub.setText(summary); sub.setTextSize(12.5f); sub.setTextColor(PlusUi.secondary(this)); texts.addView(sub);
         heading.addView(texts, new LinearLayout.LayoutParams(0, -2, 1));
-        final TextView arrow = new TextView(this); arrow.setTextSize(16); arrow.setTextColor(PlusUi.secondary(this)); heading.addView(arrow);
+        final TextView arrow = new TextView(this); arrow.setTextSize(20); arrow.setTextColor(PlusUi.secondary(this)); heading.addView(arrow);
         android.util.TypedValue selectable = new android.util.TypedValue();
         if (getTheme().resolveAttribute(android.R.attr.selectableItemBackground, selectable, true)) heading.setBackgroundResource(selectable.resourceId);
         final View rule = new View(this); rule.setBackgroundColor(AddonTheme.dark(this) ? 0xFF2E3336 : 0xFFECEFF1);
@@ -330,6 +362,9 @@ public class PlusSettingsActivity extends PlusScreen {
             boolean closed=collapsed[0];
             arrow.setText(closed ? "▸" : "▾");
             PlusUi.silent(arrow);
+            PlusUi.opened(heading, !closed);
+            String now = closed ? state(key) : "";
+            sub.setText(now.isEmpty() ? summary : now);
             body.setVisibility(closed?View.GONE:View.VISIBLE);
             rule.setVisibility(closed?View.GONE:View.VISIBLE);
         }};
@@ -337,6 +372,7 @@ public class PlusSettingsActivity extends PlusScreen {
             collapsed[0] = !collapsed[0];
             ui.edit().putBoolean(preference, collapsed[0]).apply();
             refresh.run();
+            PlusUi.reveal(heading, body);
         });
         card.addView(heading, new LinearLayout.LayoutParams(-1, -2));
         card.addView(rule, new LinearLayout.LayoutParams(-1, 1));
@@ -379,7 +415,7 @@ public class PlusSettingsActivity extends PlusScreen {
         RadioGroup group = new RadioGroup(this);
         for (int i = 0; i < values.length; i++) {
             final String value = values[i];
-            RadioButton b = new RadioButton(this); b.setId(View.generateViewId()); b.setMinHeight((int) (44 * getResources().getDisplayMetrics().density)); b.setText(labels[i]); PlusUi.id(b, key + "-" + value);
+            RadioButton b = new RadioButton(this); b.setId(View.generateViewId()); b.setMinHeight((int) (44 * getResources().getDisplayMetrics().density)); b.setText(labels[i]); PlusUi.airy(b); PlusUi.id(b, key + "-" + value);
             group.addView(b); if (value.equals(current)) b.setChecked(true);
             b.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
                 public void onCheckedChanged(CompoundButton v, boolean on) { if (on) prefs.edit().putString(key, value).apply(); }
@@ -500,10 +536,10 @@ public class PlusSettingsActivity extends PlusScreen {
             if (c.length() > 0 && position(cats, c) == 0) cats.add(new String[]{c, tr("(hidden or deleted category)", "(ukryta lub usunięta kategoria)")});
         }
         // Material dialog and controls (14.12): the title, the line under it and the radio buttons were still Holo.
-        PlusTheme.Alert builder = new PlusTheme.Alert(this, true);
+        PlusTheme.Alert builder = new PlusTheme.Alert(this);
         final android.content.Context ui = builder.getContext();
         LinearLayout f = new LinearLayout(ui); f.setOrientation(LinearLayout.VERTICAL); int pad = (int) (16 * getResources().getDisplayMetrics().density); f.setPadding(pad, 0, pad, 0);
-        final EditText text = new EditText(ui); text.setSingleLine(true); text.setHint(tr("Payee name or part of it", "Nazwa płatnika lub jej fragment")); PlusUi.id(text, "rule-text"); f.addView(text);
+        final EditText text = new EditText(ui); text.setSingleLine(true); text.setHint(tr("Payee or part of it", "Płatnik lub fragment")); PlusUi.id(text, "rule-text"); f.addView(text);
         final RadioGroup match = new RadioGroup(ui); match.setOrientation(LinearLayout.HORIZONTAL);
         RadioButton is = new RadioButton(ui); is.setId(View.generateViewId()); is.setText(tr("is", "to")); PlusUi.id(is, "rule-is"); match.addView(is);
         RadioButton contains = new RadioButton(ui); contains.setId(View.generateViewId()); contains.setText(tr("contains", "zawiera")); PlusUi.id(contains, "rule-contains"); match.addView(contains);
@@ -619,7 +655,7 @@ public class PlusSettingsActivity extends PlusScreen {
     private void pickChoice(String title, final Choice choice) {
         final List<Integer> shown = new ArrayList<Integer>();
         for (int i = 0; i < choice.labels.size(); i++) shown.add(i);
-        PlusTheme.Alert builder = new PlusTheme.Alert(this, true);
+        PlusTheme.Alert builder = new PlusTheme.Alert(this);
         final android.content.Context ui = builder.getContext();
         LinearLayout box = new LinearLayout(ui);
         box.setOrientation(LinearLayout.VERTICAL);
@@ -631,7 +667,7 @@ public class PlusSettingsActivity extends PlusScreen {
         final ArrayAdapter<String> adapter = new ArrayAdapter<String>(ui, android.R.layout.simple_list_item_1, new ArrayList<String>(choice.labels));
         android.widget.ListView list = new android.widget.ListView(ui);
         list.setAdapter(adapter);
-        box.addView(list, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, PlusUi.dp(this, 360)));
+        box.addView(list, PlusUi.shrinking(PlusUi.dp(this, 360)));
         final android.app.AlertDialog dialog = builder.setTitle(title).setView(box)
             .setNegativeButton(tr("Cancel", "Anuluj"), null).create();
         filter.addTextChangedListener(new android.text.TextWatcher() {
@@ -691,9 +727,8 @@ public class PlusSettingsActivity extends PlusScreen {
         String next = DeviceLetters.nextNew(used);
         // Plus fills gaps too (099), so every unused letter of A–Z is a place for a new device.
         int left = 26 - taken;
-        String text = tr("Device letters: ", "Litery urządzeń: ") + taken + tr(" used", " zajętych")
-            + tr(", new devices left: ", ", zostało dla nowych urządzeń: ") + left
-            + (next == null ? "" : tr(" (next: ", " (następna: ") + next + ")") + ". "
+        String text = tr("Device letters: ", "Litery urządzeń: ") + tr(taken + " of 26 used", "zajęte " + taken + " z 26")
+            + (next == null ? "" : tr(", next: ", ", następna: ") + next) + ". "
             + tr("YNAB 4 for Windows sees only letters A–Z.", "YNAB 4 na Windows widzi tylko litery A–Z.");
         TextView summary = new TextView(this);
         summary.setText(text);
@@ -825,7 +860,7 @@ public class PlusSettingsActivity extends PlusScreen {
                     try {
                         while (c.moveToNext()) {
                             String d = c.getString(0); if (d == null || !d.matches("[A-Z]{1,3}")) continue;
-                            String hint = c.getInt(1) + tr(" transactions, last ", " transakcji, ostatnia ") + PlusUi.day(c.getString(2));
+                            String hint = PlusLang.count(c.getInt(1), "transaction", "transactions", "transakcja", "transakcje", "transakcji") + tr(", last ", ", ostatnia ") + PlusUi.day(c.getString(2));
                             Cursor p = db.rawQuery("SELECT p.name FROM txnTable t JOIN payeeTable p ON p._id = t.payeeId WHERE t.deleted = 0 AND substr(t.version, 1, instr(t.version, '-') - 1) = ? AND p.name NOT LIKE '%:%' GROUP BY p.name ORDER BY COUNT(*) DESC LIMIT 3", new String[]{d});
                             try { StringBuilder s = new StringBuilder(); while (p.moveToNext()) s.append(s.length() == 0 ? "" : ", ").append(p.getString(0)); if (s.length() > 0) hint += tr(" — e.g. ", " — np. ") + s; } finally { p.close(); }
                             Cursor accountCounts = db.rawQuery("SELECT a.name,COUNT(*) FROM txnTable t JOIN accountTable a ON a._id=t.accountId WHERE t.deleted=0 AND t.parentId IS NULL AND substr(t.version,1,instr(t.version,'-')-1)=? GROUP BY a._id,a.name ORDER BY COUNT(*) DESC,a.name COLLATE NOCASE",new String[]{d});
@@ -886,9 +921,9 @@ public class PlusSettingsActivity extends PlusScreen {
         name.setText((label==null?tr("Name device","Nazwij urządzenie"):label)+" ("+device+")");PlusUi.id(name, "device-name:"+device);layout.addView(name);
         name.setOnClickListener(new View.OnClickListener(){public void onClick(View v){
             final EditText input=new EditText(PlusSettingsActivity.this);input.setSingleLine(true);input.setHint(tr("Device name","Nazwa urządzenia"));input.setText(DeviceNames.all(PlusSettingsActivity.this).get(device));PlusUi.id(input, "device-name-input");
-            new PlusTheme.Alert(PlusSettingsActivity.this).setTitle(tr("Device ","Urządzenie ")+device).setView(input)
+            PlusUi.typing(new PlusTheme.Alert(PlusSettingsActivity.this).setTitle(tr("Device ","Urządzenie ")+device)
                 .setPositiveButton(tr("Save","Zapisz"),new android.content.DialogInterface.OnClickListener(){public void onClick(android.content.DialogInterface d,int which){DeviceNames.set(PlusSettingsActivity.this,device,input.getText().toString());String label=DeviceNames.all(PlusSettingsActivity.this).get(device);name.setText((label==null?tr("Name device","Nazwij urządzenie"):label)+" ("+device+")");}})
-                .setNegativeButton(tr("Cancel","Anuluj"),null).show();
+                .setNegativeButton(tr("Cancel","Anuluj"),null), input);
         }});
     }
 
