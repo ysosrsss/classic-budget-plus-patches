@@ -1,7 +1,7 @@
 {
-  "version": "1.0.8-dev.6",
-  "download_url": "https://github.com/ysosrsss/classic-budget-plus-patches/releases/download/v1.0.8-dev.6/classic-budget-plus-v1.0.8-dev.6-production.mpp",
-  "created_at": "2026-12-25T10:04:21",
-  "description": "Classic Budget Plus 1.0.8-dev.6 (pre-release). Faster saving in Budgeting, refunds from the bank no longer proposed as income, changing the sync method keeps Plus settings.",
-  "page_url": "https://github.com/ysosrsss/classic-budget-plus-patches/releases/tag/v1.0.8-dev.6"
+  "version": "1.0.8-dev.7",
+  "download_url": "https://github.com/ysosrsss/classic-budget-plus-patches/releases/download/v1.0.8-dev.7/classic-budget-plus-v1.0.8-dev.7-production.mpp",
+  "created_at": "2026-12-26T06:33:23",
+  "description": "Classic Budget Plus 1.0.8-dev.7 (pre-release). Entries changed during a sync are sent, folder, Koofr and WebDAV sync recover after an interruption, and a sync no longer closes or freezes reports and Budgeting.",
+  "page_url": "https://github.com/ysosrsss/classic-budget-plus-patches/releases/tag/v1.0.8-dev.7"
 }
