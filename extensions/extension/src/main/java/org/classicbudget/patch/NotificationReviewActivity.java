@@ -685,7 +685,7 @@ public final class NotificationReviewActivity extends PlusScreen {
             + tr("\nMatched rule number · ", "\nNumer dopasowanej reguły · ") + store.getString("last_fields", tr("none", "brak"))
             + tr("\nManual check · ", "\nRęczne sprawdzenie · ") + diagnosticRescan(store)
             + recentSkips();
-        AlertDialog.Builder dialog = new PlusTheme.Plain(this).setTitle(tr("Notification status", "Stan odbioru")).setMessage(report)
+        AlertDialog.Builder dialog = new PlusTheme.Plain(this).setTitle(tr("Notification diagnostics", "Diagnostyka odbioru")).setMessage(report)
             .setNegativeButton(tr("Cancel", "Anuluj"), null)
             .setPositiveButton(tr("Copy status", "Kopiuj stan odbioru"), (shown, button) -> copyStatus(report));
         dialog.show();

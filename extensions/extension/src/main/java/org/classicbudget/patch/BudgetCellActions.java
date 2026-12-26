@@ -248,8 +248,8 @@ final class BudgetCellActions {
 
     void overspending(BudgetStore.Row row) {
         if (!canEdit(row)) return;
-        String[] labels = {tr("Take it from To be budgeted next month", "W następnym miesiącu odejmij od „Do zabudżetowania”"),
-            tr("Leave the minus in this category", "Zostaw minus w tej kategorii na następny miesiąc")};
+        String[] labels = {tr("The debt is paid from To be budgeted next month", "Dług spłaci „Do zabudżetowania” w następnym miesiącu"),
+            tr("The debt goes on in this category", "Dług przechodzi dalej w tej kategorii")};
         int[] selected = {row.confined ? 1 : 0};
         if (row.balance < 0) { overspent(row, labels, selected); return; }
         new PlusTheme.Alert(activity).setTitle(row.name + " · " + tr("When money runs out", "Gdy zabraknie pieniędzy"))

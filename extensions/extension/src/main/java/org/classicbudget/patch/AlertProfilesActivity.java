@@ -1058,7 +1058,7 @@ public final class AlertProfilesActivity extends PlusScreen {
             "Przechwyć kolejne powiadomienie tej aplikacji, aby przez pięć minut zobaczyć jego pola Androida."));
         AlertDialog.Builder box = new PlusTheme.Plain(this).setTitle(tr("Received fields","Odebrane pola")).setMessage(text)
             .setNegativeButton(tr("Cancel", "Anuluj"),null);
-        if (enabled(p.source) && AlertProfileListener.connected) box.setPositiveButton(tr("Capture next","Przechwyć kolejny"),(d,n) -> {
+        if (enabled(p.source) && AlertProfileListener.connected) box.setPositiveButton(tr("Capture next","Przechwyć kolejne"),(d,n) -> {
             AlertProfileListener.request(p.source);
             info(tr("Waiting for one notification","Oczekiwanie na jedno powiadomienie"));
         });

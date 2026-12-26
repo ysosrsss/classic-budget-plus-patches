@@ -386,13 +386,21 @@ public final class BudgetStore {
         return out;
     }
 
+    /**
+     * "Available -> 0" and a skipped category: its surplus stays (money put aside for a bill) and a minus is covered, unless the
+     * category carries a minus to the next month (a fixed allowance whose debt goes on).
+     */
+    static boolean coveredWhenSkipped(Row row) {
+        return row.balance < 0 && !row.confined;
+    }
+
     /** Exclusions affect explicit bulk operations, by stable category GUID, never by display name. */
     public List<Change> quick(String month, List<Row> rows, int mode, Set<String> excluded) {
         if (mode < BUDGETED_LAST_MONTH || mode > EMPTY_BALANCE_ZERO) throw new IllegalArgumentException("Unknown budget operation");
         List<Change> out = new ArrayList<Change>();
         if (mode == BALANCE_ZERO || mode == EMPTY_BALANCE_ZERO) {
             for (Row row : rows) {
-                if (excluded.contains(row.categoryGuid)) continue;
+                if (excluded.contains(row.categoryGuid) && (mode != BALANCE_ZERO || !coveredWhenSkipped(row))) continue;
                 if (mode == EMPTY_BALANCE_ZERO && row.budgeted != 0) continue;
                 // Same as desktop MonthColumnSubCategoryRenderer's Balance to 0.00, applied to selected rows.
                 out.add(new Change(row, row.budgeted - row.balance, true));

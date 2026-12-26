@@ -207,6 +207,9 @@ public final class SyncHealth {
             } else {
                 Object value = result.getSerializableExtra(EXCEPTION);
                 String kind = problem(value instanceof Throwable ? (Throwable) value : null);
+                // Reading says it in words for the setup screen, so the kind comes from the stop itself.
+                if (kind == null && "webdav".equals(backend) && DavProvider.authenticationBlocked())
+                    kind = DavProvider.authenticationStatus() == 429 ? "limit" : "auth";
                 if (kind == null) kind = state.getBoolean(key(backend, id, "sendFailed"), false) ? "send" : "receive";
                 update.putString(key(backend, id, "problem"), kind);
                 switch (kind) {
@@ -276,6 +279,9 @@ public final class SyncHealth {
         }
         String problem = state.getString(key(backend, id, "problem"), null);
         List<Missing> missing = missing(context, id, state.getString(key(backend, id, "skipped"), null));
+        // The original importer leaves out a change set the server refused and calls the sync successful.
+        if (problem == null && "webdav".equals(backend) && DavProvider.authenticationBlocked())
+            problem = DavProvider.authenticationStatus() == 429 ? "limit" : "auth";
         if (problem == null && !missing.isEmpty()) problem = "incoming";
         try {
             if (problem == null && ConflictResolution.unresolved(context, id, ConflictStore.active(context, id), BudgetFile.PATIENCE) > 0)
@@ -319,7 +325,8 @@ public final class SyncHealth {
             case "reload": return PlusLang.tr("The budget on this phone must be loaded again.",
                 "Budżet na tym telefonie wymaga ponownego wczytania.");
             case "auth": return PlusLang.tr("The sync service needs a new sign-in.", "Usługa synchronizacji wymaga ponownego logowania.");
-            case "limit": return PlusLang.tr("The sync service limited requests. Try again later.", "Usługa ograniczyła liczbę żądań. Spróbuj później.");
+            case "limit": return PlusLang.tr("Too many requests for the server. Sync will start again by itself after a pause.",
+                "Za dużo żądań dla serwera. Synchronizacja ruszy sama po przerwie.");
             case "send": return PlusLang.tr("Changes could not be sent. Check synchronization.", "Nie udało się wysłać zmian. Sprawdź synchronizację.");
             case "receive": return PlusLang.tr("Could not check for incoming changes.", "Nie udało się sprawdzić zmian z innych urządzeń.");
             default: return PlusLang.tr("Local changes still wait to sync.", "Zmiany na telefonie nadal czekają na synchronizację.");

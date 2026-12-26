@@ -936,7 +936,7 @@ public class PlusSettingsActivity extends PlusScreen {
             layout.addView(deviceCard);
         }
         }
-        if (shown == 0) note(layout, self == null ? tr("No budget on this phone yet.", "Brak otwartego budżetu na tym telefonie.") : tr("No other devices have entered transactions yet.", "Żadne inne urządzenie nie wpisało jeszcze transakcji."));
+        if (shown == 0) note(layout, self == null ? tr("No budget on this phone yet.", "Brak budżetu na tym telefonie.") : tr("No other devices have entered transactions yet.", "Żadne inne urządzenie nie wpisało jeszcze transakcji."));
     }
 
     void deviceName(LinearLayout layout,final String device){
@@ -981,6 +981,6 @@ public class PlusSettingsActivity extends PlusScreen {
                 return;
             } catch (RuntimeException error) { note(layout, tr("Could not read the budget accounts.", "Nie udało się odczytać kont budżetu.")); }
         }
-        if (shown == 0) note(layout, tr("No budget on this phone yet.", "Brak otwartego budżetu na tym telefonie."));
+        if (shown == 0) note(layout, tr("No budget on this phone yet.", "Brak budżetu na tym telefonie."));
     }
 }

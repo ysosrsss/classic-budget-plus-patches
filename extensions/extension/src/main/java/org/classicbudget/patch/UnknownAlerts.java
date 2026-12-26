@@ -12,7 +12,7 @@ import org.json.JSONObject;
 
 /**
  * Notifications of an app with a switched-on profile that no rule read, kept so the user can learn a rule from them
- * later ("Create a rule") or dismiss them ("Ignore"). Only texts with a non-zero amount are kept: adverts, login
+ * later ("Create a rule") or dismiss them ("Ignore"). Only texts with a non-zero amount are kept: login
  * confirmations and BLIK codes stay out. Stored on the phone only, at most MAX entries for KEEP_DAYS.
  * Notifications a rule did read are kept likewise in a second list (READ) for the learn wizard.
  */
@@ -24,6 +24,9 @@ final class UnknownAlerts {
     private static final String AMOUNT = "(?<![\\d.,])(\\d{1,3}(?:[ \u00a0\u202f.,]?\\d{3})*[.,]\\d{2})(?![\\d.,]\\d)";
     private static final String CURRENCY = "(?:[A-Z]{3}(?![A-Za-z])|z\u0142|[$\u20ac\u00a3\u00a5\u20b9]|kr|K\u010d)";
     private static final Pattern MONEY = Pattern.compile("(?:(?<![A-Za-z])" + CURRENCY + "\\s?" + AMOUNT + ")|(?:" + AMOUNT + "\\s?" + CURRENCY + ")");
+    /** 50 · 1 200 · 12,000 — no decimals, so not the end of a card number, a date or a longer number. */
+    private static final String WHOLE = "(?<![\\d.,*•…/])(\\d{1,3}(?:[ \u00a0\u202f.,']\\d{3})+|\\d{1,7})(?![.,/]?\\d)";
+    private static final Pattern WHOLE_MONEY = Pattern.compile("(?:(?<![A-Za-z])(" + CURRENCY + ")\\s?" + WHOLE + ")|(?:" + WHOLE + "\\s?(" + CURRENCY + ")(?![A-Za-z]))");
 
     private UnknownAlerts() {
     }
@@ -45,8 +48,25 @@ final class UnknownAlerts {
         return false;
     }
 
+    /** An amount without decimals ("50 zł", "HUF 12 000"). Any three capitals may stand next to a number ("PIN 1234"), so only a real currency counts. */
+    static boolean hasWholeAmount(String text) {
+        if (text == null) return false;
+        Matcher m = WHOLE_MONEY.matcher(text);
+        while (m.find()) {
+            String currency = m.group(1) != null ? m.group(1) : m.group(4), value = m.group(2) != null ? m.group(2) : m.group(3);
+            if (value.matches(".*[1-9].*") && (!currency.matches("[A-Z]{3}") || AlertMoney.supported(currency))) return true;
+        }
+        return false;
+    }
+
     /** The fullest text variant, as the learn wizard uses: expanded text, short text, lines, sub text. */
     static Entry from(String source, long at, String[] titles, String[] bodies) {
+        Entry e = from(source, at, titles, bodies, false);
+        return e != null ? e : from(source, at, titles, bodies, true);
+    }
+
+    /** [whole]: the second look, for amounts without decimals. A text with the exact amount goes first ("13,61 PLN" before "limit 500 PLN"). */
+    private static Entry from(String source, long at, String[] titles, String[] bodies, boolean whole) {
         int[] order = {1, 0, 2, 3};
         for (int k : order) {
             String body = AlertProfile.clean(bodies[k]);
@@ -58,7 +78,8 @@ final class UnknownAlerts {
             if (e.title.length() > 240) return null;
             e.body = body;
             e.kind = AlertProfile.BODIES[k + 1];
-            if (!hasAmount(e.title + "\n" + e.body)) continue; // the amount may be in another field (text, not bigText)
+            String all = e.title + "\n" + e.body;
+            if (!(whole ? hasWholeAmount(all) : hasAmount(all))) continue; // the amount may be in another field (text, not bigText)
             try {
                 e.id = EnableBankingCore.sha256Hex(source + "|" + e.title + "|" + e.body).substring(0, 16);
             } catch (Exception unavailable) {

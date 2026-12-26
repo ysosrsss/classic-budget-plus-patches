@@ -3716,7 +3716,7 @@ public final class EnableBankingActivity extends PlusScreen {
                 if (!check.downloadDay.equals(BankImportStore.today(0))) {
                     // The bank's balance has moved on since; an adjustment to the old one would only add a mistake.
                     TextView old = new TextView(this);
-                    old.setText(tr("These bank data are from ", "Te dane z banku są z ") + PlusUi.day(check.downloadDay)
+                    old.setText(tr("This bank data is from ", "Te dane z banku są z ") + PlusUi.day(check.downloadDay)
                         + tr(". Refresh from the bank to adjust the balance.", ". Odśwież z banku, aby wyrównać saldo."));
                     old.setTextSize(13);
                     old.setTextColor(secondaryColor());

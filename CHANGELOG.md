@@ -4,6 +4,24 @@ For the full feature list and the menu paths, see the [user guide](docs/USER_GUI
 
 Releases before v1.0.0 are in the [early history](docs/EARLY_HISTORY.md).
 
+## [1.0.8-dev.8](https://github.com/ysosrsss/classic-budget-plus-patches/releases/tag/v1.0.8-dev.8) (2026-12-26)
+
+A pre-release about **Available → 0** in Budgeting and **WebDAV sync**.
+
+**Check your skipped categories.** The list for **Available → 0** now works differently: a checked category still keeps the money left in it, but its overspending is covered. Until now nothing in a checked category changed. A category set to carry its debt to the next month keeps the debt, as before.
+
+### Features
+
+- **Available → 0 covers overspending in skipped categories.** Example: you put money aside every month for a bill that comes every three months. The category keeps its savings, and when the bill is higher, the app adds what is missing. To let a debt go on in a category, tap the category in the table and choose **When money runs out…**.
+- **The list of skipped categories** marks the checked ones whose debt goes on. **ⓘ** in its title explains what the list does.
+- **WebDAV servers that tell upper and lower case apart**, for example Nextcloud on Linux: a budget made on the computer now opens. Checked with a test server so far, not with a real Nextcloud. Try it on a copy of your budget first.
+
+### Bug Fixes
+
+- **Koofr and WebDAV: too many requests.** When the server asked for a pause (HTTP 429), sync stopped until you started it yourself. It now waits and goes on by itself. **Sync status** shows the time of the next attempt and **Try now**. After a refused download it no longer says that everything was sent.
+- **Payment notifications with an amount without decimals**, such as “100 zł”, now appear under **Not recognized** when no profile reads them. Some advertisements with an amount can appear there too.
+- **Clearer texts**, among them the two choices under **When money runs out…**.
+
 ## [1.0.8-dev.7](https://github.com/ysosrsss/classic-budget-plus-patches/releases/tag/v1.0.8-dev.7) (2026-12-26)
 
 A pre-release about **reliable sync**: an entry changed while a sync is running is no longer marked as sent, folder, Koofr and WebDAV sync recover after an interrupted upload, and opening a Plus screen during a sync no longer freezes or closes the app.

@@ -848,10 +848,23 @@ public final class BudgetActivity extends PlusScreen {
         android.widget.ListView list = new android.widget.ListView(themed);
         list.setDivider(null);
         String action = mode == BudgetStore.ZERO || mode == BudgetStore.BALANCE_ZERO ? operation(mode) : tr("Quick budget", "Szybki budżet");
-        TextView hint = label(tr("“" + action + "” leaves the checked categories as they are. This phone remembers the choice.",
-            "„" + action + "” nie zmieni zaznaczonych kategorii. Ten telefon zapamięta wybór."), 14, MUTED, false);
-        hint.setPadding(px(24), px(8), px(24), px(8));
-        list.addHeaderView(hint, null, false);
+        // The explanation stays closed until the "i" in the title is tapped.
+        final LinearLayout about = new LinearLayout(themed);
+        about.setOrientation(LinearLayout.VERTICAL);
+        about.setPadding(px(14), px(8), px(14), px(8));
+        about.setBackground(shape(BudgetUi.box(this), 0, 10));
+        if (mode == BudgetStore.BALANCE_ZERO) {
+            about.addView(about(tr("Checked", "Zaznaczone"), tr(" categories keep what is left in them. When money runs out, the app adds it.",
+                " kategorie zachowają to, co w nich zostało. Gdy zabraknie, aplikacja dołoży.")));
+            about.addView(about(tr("Should the debt go on?", "Dług ma przechodzić dalej?"), tr(" Tap the category in the table, then “When money runs out…”.",
+                " Stuknij kategorię w tabeli, potem „Gdy zabraknie pieniędzy…”.")));
+        } else about.addView(about(tr("Checked", "Zaznaczone"), tr(" categories stay as they are after “" + action + "”. This phone remembers the choice.",
+            " kategorie zostaną bez zmian po „" + action + "”. Ten telefon zapamięta wybór.")));
+        about.setVisibility(View.GONE);
+        LinearLayout top = new LinearLayout(themed);
+        top.setPadding(px(20), 0, px(20), 0);
+        top.addView(about, new LinearLayout.LayoutParams(-1, -2));
+        list.addHeaderView(top, null, false);
         final android.widget.BaseAdapter adapter = new android.widget.BaseAdapter() {
             public int getCount() { return items.size(); }
             public Object getItem(int i) { return items.get(i); }
@@ -871,10 +884,17 @@ public final class BudgetActivity extends PlusScreen {
                 android.widget.CheckedTextView line = (android.widget.CheckedTextView) (old != null ? old
                     : getLayoutInflater().cloneInContext(themed).inflate(android.R.layout.select_dialog_multichoice, parent, false));
                 line.setTextSize(16);
-                line.setPadding(px(24), 0, px(20), 0);
+                line.setPadding(px(24), px(6), px(20), px(6));
                 line.setMinimumHeight(px(48));
-                line.setText(row.name);
-                line.setChecked(excluded.contains(row.categoryGuid));
+                boolean checked = excluded.contains(row.categoryGuid);
+                CharSequence text = row.name;
+                if (checked && mode == BudgetStore.BALANCE_ZERO && row.confined) { // the exception to the rule above the list
+                    android.text.SpannableString both = new android.text.SpannableString(PlusUi.twoLines(row.name, tr("its debt goes on", "dług przechodzi dalej")));
+                    both.setSpan(new android.text.style.ForegroundColorSpan(BudgetUi.muted(BudgetActivity.this)), row.name.length(), both.length(), 0);
+                    text = both;
+                }
+                line.setText(text);
+                line.setChecked(checked);
                 PlusUi.id(line, "budget-skip:" + row.categoryGuid);
                 return line;
             }
@@ -887,13 +907,56 @@ public final class BudgetActivity extends PlusScreen {
             if (!excluded.remove(guid)) excluded.add(guid);
             adapter.notifyDataSetChanged();
         });
-        builder.setTitle(tr("Skipped categories", "Pomijane kategorie")).setView(list)
-            .setPositiveButton(tr("Remember", "Zapamiętaj"), (dialog, which) -> {
+        final String title = tr("Skipped categories", "Pomijane kategorie");
+        LinearLayout header = new LinearLayout(themed);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setPadding(px(24), px(10), px(11), px(2));
+        TextView heading = BudgetUi.text(themed, title, 20, BudgetUi.text(this), false);
+        heading.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        header.addView(heading, new LinearLayout.LayoutParams(0, -2, 1));
+        final TextView info = BudgetUi.text(themed, "i", 15, BudgetUi.accent(this), false);
+        info.setTypeface(Typeface.create(Typeface.SERIF, Typeface.BOLD));
+        info.setGravity(Gravity.CENTER);
+        info.setContentDescription(tr("What does this list do?", "Co robi ta lista?"));
+        PlusUi.id(info, "budget-skip-info");
+        final Runnable mark = () -> {
+            boolean open = about.getVisibility() == View.VISIBLE;
+            int accent = BudgetUi.accent(this);
+            // A span: PlusTheme lightens every dark text colour of a dark window, also one on a light circle.
+            android.text.SpannableString letter = new android.text.SpannableString("i");
+            if (open) letter.setSpan(new android.text.style.ForegroundColorSpan(BudgetUi.dark(this) ? 0xff101416 : 0xffffffff), 0, 1, 0);
+            info.setText(letter);
+            // The circle has 26 dp; the whole 48 dp can be tapped.
+            info.setBackground(new android.graphics.drawable.InsetDrawable(shape(open ? accent : 0, accent, 13), px(11)));
+            info.setPadding(0, 0, 0, 0);
+            PlusUi.opened(info, open);
+        };
+        mark.run();
+        info.setOnClickListener(v -> {
+            boolean open = about.getVisibility() != View.VISIBLE;
+            about.setVisibility(open ? View.VISIBLE : View.GONE);
+            mark.run();
+            if (open) list.setSelection(0); // the explanation is above the first category
+        });
+        header.addView(info, new LinearLayout.LayoutParams(px(48), px(48)));
+        AlertDialog dialog = builder.setCustomTitle(header).setView(list)
+            .setPositiveButton(tr("Remember", "Zapamiętaj"), (window, which) -> {
                 // Local preference only: do not add phone-specific choices to the synchronized budget.
                 getSharedPreferences("cb-budget-choices", MODE_PRIVATE).edit().putStringSet(exclusionKey(mode), excluded).apply();
                 done.run();
             })
-            .setNegativeButton(tr("Cancel", "Anuluj"), (dialog, which) -> done.run()).show();
+            .setNegativeButton(tr("Cancel", "Anuluj"), (which, button) -> done.run()).create();
+        dialog.setTitle(title); // spoken by a screen reader when the window opens
+        dialog.show();
+    }
+
+    /** One paragraph of an explanation, with its beginning in bold. */
+    private TextView about(String bold, String rest) {
+        android.text.SpannableString text = new android.text.SpannableString(bold + rest);
+        text.setSpan(new android.text.style.StyleSpan(Typeface.BOLD), 0, bold.length(), 0);
+        TextView t = BudgetUi.text(this, text, 14, BudgetUi.text(this), false);
+        t.setPadding(0, px(3), 0, px(3));
+        return t;
     }
 
     void confirm(int mode) { new BudgetBulkWindow(this, mode).show(); }

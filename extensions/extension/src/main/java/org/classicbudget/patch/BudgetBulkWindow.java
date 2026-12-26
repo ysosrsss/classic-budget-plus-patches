@@ -193,7 +193,10 @@ final class BudgetBulkWindow {
             }
         }
         List<BudgetStore.Row> skipped = new ArrayList<>();
-        for (BudgetStore.Row row : a.rows) if (excluded.contains(row.categoryGuid)) skipped.add(row);
+        for (BudgetStore.Row row : a.rows) {
+            boolean covered = mode == BudgetStore.BALANCE_ZERO && BudgetStore.coveredWhenSkipped(row);
+            if (excluded.contains(row.categoryGuid) && !covered) skipped.add(row);
+        }
         if (!skipped.isEmpty()) {
             details.addView(BudgetUi.heading(a, tr("Skipped, stay as they are (", "Pomijane, zostają bez zmian (") + skipped.size() + ")"));
             for (BudgetStore.Row row : skipped) {

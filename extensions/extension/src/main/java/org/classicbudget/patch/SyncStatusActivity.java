@@ -98,6 +98,12 @@ public final class SyncStatusActivity extends PlusScreen {
         }
         if (verdict.getText().length() > 0) card.addView(verdict);
         card.addView(PlusUi.keyValue(this, tr("Last attempt", "Ostatnia próba"), time(status.attempted)));
+        long pause = "webdav".equals(status.backend) ? DavProvider.pausedUntil() : 0;
+        if (pause > 0) {
+            View next = PlusUi.keyValue(this, tr("Next attempt", "Następna próba"), time(pause));
+            PlusUi.id(next, "sync-health-pause");
+            card.addView(next);
+        }
         card.addView(PlusUi.keyValue(this, folder ? tr("Last successful folder sync", "Ostatnia udana synchronizacja")
             : tr("Last successful sync", "Ostatnia udana synchronizacja"), time(status.synced)));
         card.addView(PlusUi.keyValue(this, folder ? tr("Last write to shared folder", "Ostatni zapis do folderu")
@@ -145,7 +151,7 @@ public final class SyncStatusActivity extends PlusScreen {
             PlusUi.id(why, "sync-health-missing");
             content.addView(why);
         }
-        Button retry = button(limited ? tr("Retry after the pause", "Ponów po przerwie")
+        Button retry = button(limited ? tr("Try now", "Spróbuj teraz")
             : tr("Sync now", "Synchronizuj teraz"), "sync-health-retry");
         retry.setOnClickListener(v -> {
             if (limited && status.id.equals(SyncHealth.selected(this)) && "webdav".equals(BackendSelector.chosen())

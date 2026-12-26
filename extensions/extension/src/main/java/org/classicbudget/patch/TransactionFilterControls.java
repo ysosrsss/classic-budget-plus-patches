@@ -110,7 +110,7 @@ final class TransactionFilterControls {
         dialog.show();
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> {
             if (!draft.first.isEmpty() && !draft.last.isEmpty() && draft.first.compareTo(draft.last) > 0) {
-                Toast.makeText(activity, tr("The start date must be before or on the end date.",
+                Toast.makeText(activity, tr("The start date must be on or before the end date.",
                     "Data początkowa musi przypadać przed datą końcową lub tego samego dnia."), Toast.LENGTH_LONG).show();
                 return;
             }
