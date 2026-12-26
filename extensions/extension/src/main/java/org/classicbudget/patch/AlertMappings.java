@@ -107,7 +107,7 @@ final class AlertMappings {
             int own = guids.indexOf(r.account), peer = guids.indexOf(r.peer);
             String ownName = own < 0 ? "?" : names.get(own), peerName = peer < 0 ? "?" : names.get(peer);
             final String direction = r.sign > 0 ? peerName + " → " + ownName : ownName + " → " + peerName;
-            PlusUi.row(card, "„" + r.pattern + "”", tr("Transfer ","Transfer ") + direction, null, 0, "mapping-transfer-rule " + r.pattern, () ->
+            PlusUi.row(card, tr("“", "„") + r.pattern + "”", tr("Transfer ","Transfer ") + direction, null, 0, "mapping-transfer-rule " + r.pattern, () ->
                 new PlusTheme.Plain(a).setMessage(tr("Remove the rule “","Usunąć regułę „") + r.pattern + "” · " + direction + "?")
                     .setNegativeButton(tr("Cancel","Anuluj"),null)
                     .setPositiveButton(tr("Remove","Usuń"),(d,w) -> {
@@ -116,8 +116,8 @@ final class AlertMappings {
                     }).show());
         }
         a.list.addView(card, PlusUi.cardParams(a));
-        a.list.addView(PlusUi.small(a, tr("A bank line on the first account containing this text becomes a transfer (Enable Banking).",
-            "Linia z banku na koncie zawierająca ten tekst staje się transferem (Enable Banking).")));
+        a.list.addView(PlusUi.small(a, tr("On the account where you made this rule, a bank line that contains this text becomes a transfer between these two accounts (Enable Banking).",
+            "Na koncie, na którym powstała ta reguła, linia z banku zawierająca ten tekst staje się transferem między tymi kontami (Enable Banking).")));
     }
 
     private String profileName(String pkg) {
@@ -147,7 +147,7 @@ final class AlertMappings {
             PayeeRules.Rule rule = PayeeRules.find(hit.payee, RuleDialog.load(activity));
             String payee = rule == null ? hit.payee : rule.payee;
             return "\n\nYNAB · " + payee + "\n" + tr("Account","Konto") + " · "
-                + (account.isEmpty() ? tr("Choose manually","Wybieraj ręcznie") : account);
+                + (account.isEmpty() ? tr("Choose each time","Wybieraj ręcznie") : account);
         } catch (Exception unavailable) {
             return "\n" + tr("Budget mappings unavailable","Przypisania budżetu niedostępne");
         }
@@ -203,7 +203,7 @@ final class AlertMappings {
             AlertProfileListener.Sample sample = AlertProfileListener.sample(pkg);
             if (sample != null && sample.hit != null && NotificationRules.validMask(sample.hit.account)) masks.add(sample.hit.account);
             for (String mask : masks) add(bank, tail(mask), new Slot(notifications, prefix + mask, true));
-            add(bank, tr("No number in the alert","Bez numeru w powiadomieniu"), new Slot(notifications, prefix + "@", true));
+            add(bank, tr("No number in the notification","Bez numeru w powiadomieniu"), new Slot(notifications, prefix + "@", true));
         }
         JSONObject connections = new JSONObject(bank.getString("connections","{}"));
         for (Iterator<String> it = connections.keys(); it.hasNext();) {
@@ -250,7 +250,7 @@ final class AlertMappings {
                     ask.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
                         String value = AlertProfile.maskedAccount(mask.getText().toString().trim());
                         if (!NotificationRules.validMask(value)) {
-                            mask.setError(tr("Use 00..1234 or ****1234","Wpisz maskę w formie 00..1234 lub ****1234"));
+                            mask.setError(tr("Use 00..1234 or ****1234","Wpisz numer w formie 00..1234 lub ****1234"));
                             return;
                         }
                         ask.dismiss();
@@ -285,7 +285,7 @@ final class AlertMappings {
         String from = note && eb ? tr("Notifications and Enable Banking","Powiadomienia i Enable Banking")
             : note ? tr("Notifications","Powiadomienia") : "Enable Banking";
         String label = bankTitle + " · " + number;
-        PlusUi.row(card, number + " → " + (n < 0 ? tr("choose manually","wybieraj ręcznie") : names.get(n)), from,
+        PlusUi.row(card, number + " → " + (n < 0 ? tr("choose each time","wybieraj ręcznie") : names.get(n)), from,
             n < 0 ? tr("Not set","Brak") : null, PlusUi.PILL_OFF, "mapping-account " + label, () -> choose(slots,label));
     }
 
@@ -405,7 +405,11 @@ final class AlertMappings {
                 String key = normalized(r.getString("pattern"));
                 if (!key.equals(normalized(old)) && !key.equals(normalized(pattern))) next.put(r);
             }
-            if (next.length() > 200) { a.info(tr("Maximum 200 rules","Limit 200 reguł")); return false; }
+            // The same limit as everywhere else, and only for one rule more: removing or changing one is always possible.
+            if (next.length() > PayeeRules.MAX && next.length() > rules.length()) {
+                a.info(tr("Maximum " + PayeeRules.MAX + " rules","Limit " + PayeeRules.MAX + " reguł"));
+                return false;
+            }
             bank.edit().putString("payee_rules",next.toString()).apply();
             show(a);
             return true;

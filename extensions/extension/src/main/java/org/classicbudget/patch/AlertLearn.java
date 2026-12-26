@@ -80,7 +80,7 @@ final class AlertLearn {
             rule.put("account", template(body, account, all));
         }
         if (anyTitle && rule.getString("amount").startsWith(AlertProfile.SLOT)) {
-            throw new JSONException(tr("With any title, the amount needs fixed text before it on its line. Tick “The title is always the same”.", "Przy dowolnym tytule kwota musi mieć stały opis przed sobą w swoim wierszu. Zaznacz „Tytuł zawsze taki sam”."));
+            throw new JSONException(tr("With any title, the amount needs fixed text before it on its line. Tick “The title is always the same”.", "Przy dowolnym tytule kwota musi mieć stały opis przed sobą w swoim wierszu. Zaznacz „Tytuł jest zawsze taki sam”."));
         }
         JSONObject profile = new JSONObject().put("version", 1).put("name", "test").put("package", "a.b")
             .put("rules", new JSONArray().put(rule));

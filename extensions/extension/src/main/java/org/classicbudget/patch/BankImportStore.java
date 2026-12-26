@@ -96,7 +96,7 @@ final class BankImportStore {
         synchronized (map) {
             for (Object b : map.values()) {
                 if (selected.getName().equals(no(b, "j"))) {
-                    if (current != null) throw new EnableBankingCore.BankException(tr("The open budget is ambiguous.", "Niejednoznaczny otwarty budżet."));
+                    if (current != null) throw new EnableBankingCore.BankException(tr("Two budgets are open. Close and reopen the app.", "Otwarte są dwa budżety. Zamknij i otwórz aplikację."));
                     current = b;
                 }
             }
@@ -226,7 +226,7 @@ final class BankImportStore {
         if (id == incomeCategory()) return tr("Income for this month", "Dochód na ten miesiąc");
         if (id == nextIncomeCategory()) return tr("Income for next month", "Dochód na następny miesiąc");
         try (Cursor c = db.rawQuery("SELECT name FROM categoryTable WHERE _id = ?", new String[] {Long.toString(id)})) {
-            return c.moveToFirst() ? c.getString(0) : "?";
+            return c.moveToFirst() ? ReportTable.localized(c.getString(0)) : "?";
         }
     }
 
@@ -305,7 +305,8 @@ final class BankImportStore {
         return new long[] {0, 0};
     }
 
-    private static final String PLAIN = " FROM txnTable t JOIN payeeTable p ON p._id=t.payeeId"
+    // CROSS JOIN: SQLite then finds the payee first and looks only at its entries (one card asked for all 10,000 of them).
+    private static final String PLAIN = " FROM payeeTable p CROSS JOIN txnTable t ON t.payeeId=p._id"
         + " WHERE p.name=?1 COLLATE NOCASE AND p.deleted=0 AND t.deleted=0 AND t.parentId IS NULL"
         + " AND t.targAccountId IS NULL AND COALESCE(t.transferGuid,'')=''";
 
@@ -372,7 +373,7 @@ final class BankImportStore {
     private long refundedCategory(String payee, long units, String date) {
         if (units <= 0 || date == null || date.length() < 10) return 0;
         String day = date.substring(0, 10);
-        String sql = "SELECT c._id FROM txnTable t JOIN payeeTable p ON p._id=t.payeeId"
+        String sql = "SELECT c._id FROM payeeTable p CROSS JOIN txnTable t ON t.payeeId=p._id"
             + " JOIN accountTable a ON a._id=t.accountId"
             + " JOIN categoryTable c ON c._id=t.categoryId LEFT JOIN masterCategoryTable m ON m._id=c.masterCategoryId"
             // Also a purchase not yet accepted in YNAB for Windows: entries saved here stay that way until it is opened.
@@ -437,17 +438,20 @@ final class BankImportStore {
     /**
      * "Wyrównaj do banku": one cleared "Manual Balance Adjustment" for the remaining difference, like YNAB's own
      * reconciliation (payee by its fixed name, income of this month on budget accounts), through the original saver.
+     * {@code expected}: the account's balance that the difference was counted from. Any other balance now means that an
+     * entry arrived since (a sync, a notification), and the adjustment would add a mistake instead of removing one.
      */
-    void adjustToBank(long accountId, long amount, String memo) throws Exception {
+    void adjustToBank(long accountId, long expected, long amount, String memo) throws Exception {
         if (!writable()) throw new EnableBankingCore.BankException(tr("Writing is enabled only in TEST/COPY budgets. ", "Zapis jest włączony tylko w budżetach TEST/COPY. ")
-            + tr("For a real budget, tick “Write to the real budget”.", "Dla prawdziwego budżetu zaznacz „Zapisuj do prawdziwego budżetu”."));
+            + tr("For a real budget, tick “Save to the real budget”.", "Dla prawdziwego budżetu zaznacz „Zapisuj do prawdziwego budżetu”."));
         if (amount == 0) return;
+        if (balance(accountId) != expected) throw changedSinceReview();
         Object state = Class.forName(C + "app.a.b").newInstance();
         call(state, "b", new Class<?>[] {long.class}, accountId);
         call(state, "b", new Class<?>[] {String.class}, "Manual Balance Adjustment");
         if (onBudget(accountId)) {
             long income = incomeCategory();
-            if (income <= 0) throw new EnableBankingCore.BankException(tr("The budget has no income category for the current month.", "Brak kategorii przychodu bieżącego miesiąca w budżecie."));
+            if (income <= 0) throw new EnableBankingCore.BankException(tr("The budget has no category “Income for this month”.", "W budżecie nie ma kategorii „Dochód na ten miesiąc”."));
             call(state, "c", new Class<?>[] {long.class}, income);
         }
         call(state, "e", new Class<?>[] {long.class}, amount);
@@ -471,6 +475,11 @@ final class BankImportStore {
         call(months, "a", new Class<?>[] {Class.forName(C + "c.f"), Iterable.class}, adapter, touched);
         no(adapter, "d");
         queueSync();
+    }
+
+    static EnableBankingCore.BankException changedSinceReview() {
+        return new EnableBankingCore.BankException(tr("The account's balance in YNAB has changed since this comparison. Nothing was saved: refresh from the bank and check again.",
+            "Saldo konta w YNAB zmieniło się od tego porównania. Nic nie zapisano: odśwież z banku i sprawdź jeszcze raz."));
     }
 
     /** Entries of every other visible account in the period (for a purchase typed into the wrong account). */
@@ -648,7 +657,7 @@ final class BankImportStore {
      */
     Result save(List<Write> writes) throws Exception {
         if (!writable()) throw new EnableBankingCore.BankException(tr("Writing is enabled only in TEST/COPY budgets. ", "Zapis jest włączony tylko w budżetach TEST/COPY. ")
-            + tr("For a real budget, tick “Write to the real budget”.", "Dla prawdziwego budżetu zaznacz „Zapisuj do prawdziwego budżetu”."));
+            + tr("For a real budget, tick “Save to the real budget”.", "Dla prawdziwego budżetu zaznacz „Zapisuj do prawdziwego budżetu”."));
         Class<?> adapterClass = Class.forName(C + "c.f");
         Set<Long> matches = new java.util.HashSet<>();
         Set<Long> schedules = new java.util.HashSet<>();
@@ -716,14 +725,12 @@ final class BankImportStore {
                             result.moved++;
                         } catch (Exception kept) {
                             result.failed.add(label + tr(" — saved, but the entry in “", " — zapisano, ale wpis w „") + w.moveFrom.accountName + tr("” remained: ", "” został: ")
-                                + String.valueOf(kept.getMessage()).replaceAll("\\.+$", "") + tr(". Delete it manually.", ". Usuń go ręcznie."));
+                                + String.valueOf(refusal(kept) == null ? kept.getMessage() : refusal(kept)).replaceAll("\\.+$", "") + tr(". Delete it manually.", ". Usuń go ręcznie."));
                         }
                     }
                 } catch (Exception rejected) {
-                    // Messages of the original saver (core.backend.r$a) are its own fixed English texts.
-                    String why = rejected instanceof EnableBankingCore.BankException || rejected.getClass().getName().startsWith(C)
-                        ? String.valueOf(rejected.getMessage()) : rejected.getClass().getSimpleName();
-                    result.failed.add(label + " — " + why);
+                    String why = rejected instanceof EnableBankingCore.BankException ? String.valueOf(rejected.getMessage()) : refusal(rejected);
+                    result.failed.add(label + " — " + (why == null ? rejected.getClass().getSimpleName() : why));
                 }
             }
         } finally {
@@ -738,6 +745,17 @@ final class BankImportStore {
         return result;
     }
 
+    /** Why the original saver (core.backend.r$a) refused an entry; its own texts are fixed and English. Null for any other failure. */
+    static String refusal(Throwable rejected) {
+        if (!rejected.getClass().getName().startsWith(C)) return null;
+        String text = String.valueOf(rejected.getMessage());
+        if (text.equals("No category specified"))
+            return tr("No category in YNAB. Choose one there first.", "Brak kategorii w YNAB. Najpierw ją tam wybierz.");
+        if (text.equals("Amount not fully assigned to categories"))
+            return tr("The parts of this split do not add up to the amount. Correct the split in YNAB first.", "Części tego podziału nie dają całej kwoty. Najpierw popraw podział w YNAB.");
+        return text;
+    }
+
     /**
      * A manual entry the bank has not confirmed, changed from the "W YNAB, ale nie w banku" list: deleted
      * (newAmount null) or given another amount. Plain uncleared one-account entries only, through the original
@@ -745,7 +763,7 @@ final class BankImportStore {
      */
     void fixUnconfirmed(long accountId, long id, long expected, Long newAmount) throws Exception {
         if (!writable()) throw new EnableBankingCore.BankException(tr("Writing is enabled only in TEST/COPY budgets. ", "Zapis jest włączony tylko w budżetach TEST/COPY. ")
-            + tr("For a real budget, tick “Write to the real budget”.", "Dla prawdziwego budżetu zaznacz „Zapisuj do prawdziwego budżetu”."));
+            + tr("For a real budget, tick “Save to the real budget”.", "Dla prawdziwego budżetu zaznacz „Zapisuj do prawdziwego budżetu”."));
         Set<?> touched;
         db.beginTransaction();
         try {
@@ -867,7 +885,8 @@ final class BankImportStore {
             }
             call(state, "d", new Class<?>[] {String.class}, memo);
             call(state, "e", new Class<?>[] {long.class}, w.decision.amount);
-            call(state, "a", new Class<?>[] {int.class}, 1);
+            // As below: reconciled meanwhile (the user counts what the bank only holds) stays reconciled.
+            if (((Integer) no(state, "d")) == 0) call(state, "a", new Class<?>[] {int.class}, 1);
         } else if (w.matchId > 0) {
             state = load(w.matchId);
             // A group: the entry holds the sum of all its bank lines.

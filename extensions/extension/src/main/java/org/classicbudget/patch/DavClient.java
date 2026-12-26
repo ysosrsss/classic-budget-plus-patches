@@ -8,7 +8,7 @@ import java.util.concurrent.TimeUnit;
 import okhttp3.*;
 import org.xmlpull.v1.*;
 
-/** Koofr TEST only. The transport deliberately exposes no remote mutation. */
+/** WebDAV reads. The class deliberately offers no way to change anything on the server. */
 public final class DavClient {
     public static volatile String ROOT = "https://app.koofr.net/dav/Koofr/YNAB4_PLUS_TEST/";
     /** Root = server URL + folder (segments URL-encoded), always ending in "/". */
@@ -91,7 +91,7 @@ public final class DavClient {
     }
     private byte[] request(String method, String path, boolean directory) throws IOException {
         if(!method.equals("GET") && !method.equals("PROPFIND")) throw new IOException("Read-only transport");
-        if(DavProvider.authenticationBlocked()) throw new IOException("Logowanie zatrzymane. Sprawdź hasło aplikacji w ustawieniach Koofr TEST.");
+        if(DavProvider.authenticationBlocked()) throw new IOException(PlusLang.tr("Signing in is stopped. Check the app password in the WebDAV settings.","Logowanie zatrzymane. Sprawdź hasło aplikacji w ustawieniach WebDAV."));
         Request.Builder builder=new Request.Builder().url(url(path,directory))
             .header("Authorization",authorization).header("User-Agent","ClassicBudgetTEST-ReadOnly/1.0")
             .header("Connection","close");
@@ -103,7 +103,9 @@ public final class DavClient {
             if(audit!=null) audit.record(method,logical(path),response.code());
             if(response.code()==401 || response.code()==429) {
                 DavProvider.blockAuthentication(response.code());
-                throw new IOException(response.code()==401 ? "Nieprawidłowy login lub hasło aplikacji. Automatyczne próby zatrzymane." : "Koofr ograniczył logowanie. Próby zatrzymane; odczekaj przed ponownym połączeniem.");
+                throw new IOException(response.code()==401
+                    ? PlusLang.tr("Wrong login or app password. Automatic attempts are stopped.", "Nieprawidłowy login lub hasło aplikacji. Automatyczne próby zatrzymane.")
+                    : PlusLang.tr("The server limited signing in. Attempts are stopped; wait before you connect again.", "Serwer ograniczył logowanie. Próby zatrzymane; odczekaj przed ponownym połączeniem."));
             }
             if(response.code()==404) throw new FileNotFoundException("Resource not found in TEST");
             if(response.code()!=(method.equals("GET")?200:207)) throw new IOException("WebDAV HTTP "+response.code());

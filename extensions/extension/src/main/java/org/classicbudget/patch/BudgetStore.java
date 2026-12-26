@@ -37,6 +37,8 @@ public final class BudgetStore {
         /** Desktop name for the same value (what a monthlyCategoryBudget item carries), or null. */
         public String overspendName() { return overspendCode == null ? null : overspendCode == 1 ? "AffectsBuffer" : "Confined"; }
         public boolean hasRow;
+        /** The month this line was read for (2026-12). */
+        String month;
         /** The change of this row already given to a save: the same one again is a second tap or Enter, not a new edit. */
         Change sent;
     }
@@ -95,7 +97,7 @@ public final class BudgetStore {
         Object current = null;
         synchronized (map) {
             for (Object b : map.values()) if (selected.getName().equals(no(b, "j"))) {
-                if (current != null) throw new Exception("Ambiguous budget");
+                if (current != null) throw new Exception(PlusLang.tr("Two budgets are open. Close and reopen the app.", "Otwarte są dwa budżety. Zamknij i otwórz aplikację."));
                 current = b;
             }
         }
@@ -111,7 +113,7 @@ public final class BudgetStore {
         budgetFolder = value("budgetFolder");
         dataFolder = value("dataFolder");
         String folder = budgetFolder == null ? "" : budgetFolder.toUpperCase(Locale.ROOT);
-        // Experimental writer: only TEST budgets and local COPY budgets, never the family budget itself.
+        // The TEST edition writes only to TEST budgets and local COPY budgets, never to the family budget itself.
         if (PlusEdition.TEST_ONLY && !folder.contains("TEST") && !folder.contains("COPY"))
             throw new Exception(PlusLang.tr("Budgeting from the phone is limited to TEST and COPY budgets for now.",
                 "Budżetowanie z telefonu działa na razie tylko w budżetach TEST i COPY."));
@@ -150,7 +152,11 @@ public final class BudgetStore {
         final String month;
         final List<Row> rows;
         final BudgetMath.Result math;
-        Table(String month, List<Row> rows, BudgetMath.Result math) { this.month = month; this.rows = rows; this.math = math; }
+        /** Why nothing can be saved in this month, or null. */
+        final String blocked;
+        Table(String month, List<Row> rows, BudgetMath.Result math, String blocked) {
+            this.month = month; this.rows = rows; this.math = math; this.blocked = blocked;
+        }
     }
 
     /** Visible categories of normal groups (no Hidden/Income/internal), in desktop order, with amounts of the month. Any thread. */
@@ -162,7 +168,7 @@ public final class BudgetStore {
             r.opening = BudgetMath.get(math.opening, r.categoryId);
             r.confined = math.confined.contains(r.categoryId);
         }
-        return new Table(month, out, math);
+        return new Table(month, out, math, out.isEmpty() ? null : blocked(month, out.get(0)));
     }
 
     public List<Row> rows(String month) {
@@ -184,6 +190,7 @@ public final class BudgetStore {
                 Row r = new Row();
                 r.categoryId = c.getLong(0); r.categoryGuid = c.getString(1); r.name = c.getString(2);
                 r.group = c.getString(3); r.groupGuid = c.getString(4);
+                r.month = month;
                 r.hasRow = !c.isNull(6);
                 r.budgeted = c.isNull(5) ? 0 : c.getLong(5);
                 r.version = c.isNull(6) ? null : c.getString(6);
@@ -253,6 +260,8 @@ public final class BudgetStore {
     /** Applies all changes atomically, in one original database transaction. */
     public int apply(final String month, final List<Change> changes) throws Exception {
         for (Change change : changes) {
+            // A line of another month would take this month's date, and its own month would lose the amount.
+            if (!month.equals(change.row.month)) throw new Exception(changedMeanwhile());
             if (!change.requested()) continue;
             String why = blocked(month, change.row);
             if (why != null) throw new Exception(change.row.name + ": " + why);
@@ -282,7 +291,7 @@ public final class BudgetStore {
                     if (c.moveToFirst()) current = c.getString(0);
                 }
                 if (current == null ? ch.row.hasRow : !current.equals(ch.row.version))
-                    throw new Exception(PlusLang.tr("The budget changed meanwhile (sync). Nothing was saved; the table now shows the new amounts.", "Budżet zmienił się w międzyczasie (synchronizacja). Nic nie zapisano; tabela pokazuje już nowe kwoty."));
+                    throw new Exception(changedMeanwhile());
                 BudgetNotes.Note previous = note(ch.row);
                 if (!previous.known) throw new IllegalStateException(blocked(month, ch.row));
                 String note = ch.editNote ? ch.note : previous.text;
@@ -295,8 +304,8 @@ public final class BudgetStore {
                 v.put("amount", ch.amount); v.put("categoryId", ch.row.categoryId); v.put("deleted", 0); v.put("resolvedConflict", 0);
                 v.putNull("madeWithKnowledge"); v.putNull("importedAmount");
                 if (handling == null) v.putNull("overspendHandling"); else v.put("overspendHandling", handling);
-                if (ch.row.hasRow) db.update("monthlyBudgetTable", v, "guid = ?", new String[]{ch.row.guid});
-                else db.insertOrThrow("monthlyBudgetTable", null, v);
+                // A row removed on a computer keeps its guid, so it is written over and not added a second time.
+                if (db.update("monthlyBudgetTable", v, "guid = ?", new String[]{ch.row.guid}) == 0) db.insertOrThrow("monthlyBudgetTable", null, v);
                 ContentValues o = new ContentValues();
                 o.put("guid", ch.row.guid); o.put("version", version); o.put("amount", ch.amount);
                 o.put("categoryGuid", ch.row.categoryGuid); o.put("month", month);
@@ -315,6 +324,11 @@ public final class BudgetStore {
         for (String[] n : notes) BudgetNotes.record(context, n[0], n[1], n[2]);
         syncing = afterCommit(changed);
         return written[0];
+    }
+
+    private static String changedMeanwhile() {
+        return PlusLang.tr("The budget changed meanwhile (sync). Nothing was saved; the table now shows the new amounts.",
+            "Budżet zmienił się w międzyczasie (synchronizacja). Nic nie zapisano; tabela pokazuje już nowe kwoty.");
     }
 
     /** Whether the last write also started a sync. */

@@ -15,7 +15,7 @@ final class ReportFilterDialog {
     interface Saved { void apply(Set<String> excluded); }
     static String tr(String en, String pl) { return PlusLang.tr(en, pl); }
     static void show(final Activity activity, String title, final List<ReportData.Item> items,
-                     final boolean useKey, boolean grouped, Set<String> initial, final Set<String> mine, final Saved saved) {
+                     boolean grouped, Set<String> initial, final Set<String> mine, final Saved saved) {
         final Set<String> excluded = new HashSet<String>(initial);
         final LinkedHashMap<String, List<ReportData.Item>> all = new LinkedHashMap<String, List<ReportData.Item>>();
         for (ReportData.Item item : items) {
@@ -59,12 +59,12 @@ final class ReportFilterDialog {
                 row.setMinimumHeight((int)(52*density));
                 CheckBox check = new CheckBox(activity); check.setFocusable(false);
                 int selected = 0; final List<ReportData.Item> members = all.get(name);
-                for (ReportData.Item item : members) if (!excluded.contains(ReportsActivity.id(item, useKey))) selected++;
+                for (ReportData.Item item : members) if (!excluded.contains(item.key)) selected++;
                 check.setChecked(selected == members.size()); PlusUi.id(check, "filter-group-select:" + name);
                 check.setContentDescription(tr("Whole group: ", "Cała grupa: ") + name);
                 check.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
                     public void onCheckedChanged(CompoundButton button, boolean checked) {
-                        for (ReportData.Item item : members) { String id = ReportsActivity.id(item, useKey); if (checked) excluded.remove(id); else excluded.add(id); }
+                        for (ReportData.Item item : members) { if (checked) excluded.remove(item.key); else excluded.add(item.key); }
                         notifyDataSetChanged();
                     }
                 });
@@ -75,7 +75,7 @@ final class ReportFilterDialog {
                 row.addView(label, new LinearLayout.LayoutParams(0, -2, 1)); return row;
             }
             public View getChildView(int g, int c, boolean last, View old, ViewGroup parent) {
-                final ReportData.Item item = visible.get(g).get(c); final String id = ReportsActivity.id(item, useKey);
+                final ReportData.Item item = visible.get(g).get(c); final String id = item.key;
                 LinearLayout childRow = new LinearLayout(activity);
                 childRow.setPadding((int)((groups.get(g).isEmpty()?8:48)*density), 0, (int)(8*density), 0);
                 CheckBox check = new CheckBox(activity);
@@ -112,12 +112,13 @@ final class ReportFilterDialog {
             .setNegativeButton(tr("Cancel", "Anuluj"), null).create();
         // Above the list, not three buttons at the bottom: with larger text those stacked up and ended under the keyboard.
         final boolean preset = mine != null && !mine.isEmpty();
+        final Set<String> here = new HashSet<String>();   // the choices of another budget stay
+        for (ReportData.Item item : items) here.add(item.key);
         LinearLayout quick = new LinearLayout(activity);
-        Button every = PlusUi.textAction(activity, tr("Select all", "Zaznacz wszystkie"), () -> { excluded.clear(); adapter.notifyDataSetChanged(); });
+        Button every = PlusUi.textAction(activity, tr("Select all", "Zaznacz wszystkie"), () -> { excluded.removeAll(here); adapter.notifyDataSetChanged(); });
         Button other = PlusUi.textAction(activity, preset ? tr("My accounts", "Moje konta") : tr("Select none", "Odznacz wszystkie"), () -> {
-            excluded.clear();
-            if (preset) excluded.addAll(mine);
-            else for (ReportData.Item item : items) excluded.add(ReportsActivity.id(item, useKey));
+            excluded.removeAll(here);
+            excluded.addAll(preset ? mine : here);
             adapter.notifyDataSetChanged();
         });
         PlusUi.id(every, "report-filter-all"); PlusUi.id(other, preset ? "report-filter-mine" : "report-filter-none");

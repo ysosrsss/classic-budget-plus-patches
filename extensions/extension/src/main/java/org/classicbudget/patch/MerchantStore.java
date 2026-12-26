@@ -31,13 +31,13 @@ final class MerchantStore {
             seen.transferTitleHash = MerchantNames.transferTitleHash(result.memo);
             if (!result.memo.isEmpty() && seen.transferTitleHash.isEmpty()) return Record.FAILED;
             // An update of the same notification with the same content replaces it; a new payment is a new entry.
-            String id = notificationKey + "|" + result.amount + "|" + result.payee;
-            if ("in".equals(result.direction)) id += "|inflow";
-            if (!seen.transferTitleHash.isEmpty()) id += "|" + seen.transferTitleHash;
+            String payment = notificationKey + "|" + result.amount + "|" + result.payee;
+            if ("in".equals(result.direction)) payment += "|inflow";
+            String id = seen.transferTitleHash.isEmpty() ? payment : payment + "|" + seen.transferTitleHash;
             seen.date = new SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(new Date(postedAt));
             String legacyId = EnableBankingCore.sha256Hex(id).substring(0, 16);
             String datedId = EnableBankingCore.sha256Hex(id + "|" + seen.date).substring(0, 16);
-            seen.id = EnableBankingCore.sha256Hex(source + "|" + result.currency + "|" + id + "|" + seen.date).substring(0, 16);
+            seen.id = MerchantNames.id(source, result.currency, id, seen.date);
             seen.amount = result.amount;
             seen.source = source;
             seen.currency = result.currency;
@@ -46,12 +46,18 @@ final class MerchantStore {
             seen.accountMask = result.account;
             String today = BankImportStore.today(0);
             List<MerchantNames.Seen> previous = list(context);
+            MerchantNames.Seen known = null;
             for (MerchantNames.Seen entry : previous) {
-                if (!entry.date.equals(seen.date) || (!entry.id.equals(seen.id) && !(entry.source.isEmpty() && entry.currency.equals(result.currency)
-                    && (entry.id.equals(datedId) || entry.id.equals(legacyId))))) continue;
-                String account = entry.accountMask.isEmpty() ? seen.accountMask : seen.accountMask.isEmpty() || entry.accountMask.equals(seen.accountMask) ? entry.accountMask : "?";
-                if (!entry.accountMask.equals(account)) {
-                    entry.accountMask = account;
+                if (known == null && entry.date.equals(seen.date) && (entry.id.equals(seen.id) || entry.source.isEmpty() && entry.currency.equals(result.currency)
+                    && (entry.id.equals(datedId) || entry.id.equals(legacyId)))) known = entry;
+            }
+            if (known == null) known = MerchantNames.withoutNote(previous, seen, payment);
+            if (known != null) {
+                String account = known.accountMask.isEmpty() ? seen.accountMask : seen.accountMask.isEmpty() || known.accountMask.equals(seen.accountMask) ? known.accountMask : "?";
+                String title = known.transferTitleHash.isEmpty() ? seen.transferTitleHash : known.transferTitleHash;
+                if (!known.accountMask.equals(account) || !known.transferTitleHash.equals(title)) {
+                    known.accountMask = account;
+                    known.transferTitleHash = title;
                     if (!prefs(context).edit().putString("seen", MerchantNames.encode(previous)).commit()) return Record.FAILED;
                 }
                 return Record.KNOWN;

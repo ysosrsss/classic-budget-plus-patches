@@ -34,7 +34,7 @@ public final class BackendChooserActivity extends PlusScreen {
         layout.addView(intro);
         TextView registration = new TextView(this); PlusUi.id(registration, "sync-registration-notice");
         registration.setText(PlusEdition.TEST_ONLY
-            ? tr("Connecting a budget can register this phone and upload device metadata before you edit a transaction. For this TEST, use a separate copy of the budget.", "Połączenie budżetu może zarejestrować ten telefon i wysłać metadane urządzenia, zanim zmienisz transakcję. W tym TEST użyj osobnej kopii budżetu.")
+            ? tr("Connecting a budget can register this phone and upload device metadata before you edit a transaction. For this TEST, use a separate copy of the budget.", "Połączenie budżetu może zarejestrować ten telefon i wysłać metadane urządzenia, zanim zmienisz transakcję. W tej wersji TEST użyj osobnej kopii budżetu.")
             : tr("Connecting a budget registers this phone in it (like the original app does with Dropbox).", "Połączenie budżetu rejestruje w nim ten telefon (tak jak oryginalna aplikacja przy Dropboxie)."));
         registration.setPadding(0, pad / 2, 0, pad / 2);
         if (PlusEdition.TEST_ONLY || alternate) layout.addView(registration);

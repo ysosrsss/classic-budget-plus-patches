@@ -111,9 +111,9 @@ final class PlusSettingsBackup {
                         new PlusTheme.Alert(activity)
                             .setTitle(tr("Import Plus settings?", "Zaimportować ustawienia Plus?"))
                             .setMessage(tr("The file will replace the Plus settings it contains, including the account and payee rules, category goals and saved filters. "
-                                    + "Notification profiles and account masks from the file are added or updated; others stay.",
+                                    + "Notification profiles and bank account numbers from the file are added or updated; others stay.",
                                 "Plik zastąpi zapisane w nim ustawienia Plus, w tym reguły kont i płatników, cele kategorii i zapisane filtry. "
-                                    + "Profile powiadomień i maski rachunków z pliku zostaną dodane lub zaktualizowane, pozostałe zostają."))
+                                    + "Profile powiadomień i numery rachunków z pliku zostaną dodane lub zaktualizowane, pozostałe zostają."))
                             .setNegativeButton(tr("Cancel", "Anuluj"), null)
                             .setPositiveButton(tr("Import", "Importuj"), (dialog, which) -> {
                                 try {

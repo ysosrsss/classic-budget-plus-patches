@@ -76,6 +76,11 @@ public final class AlertProfilesActivity extends PlusScreen {
         state.putBoolean("mapping",mapping);
         state.putBoolean("direct",direct);
     }
+    @Override protected void onDestroy() {
+        // The wait for an example notification belongs to this window: its dialog is gone with it.
+        waiting.removeCallbacksAndMessages(null);
+        super.onDestroy();
+    }
     @Override public void onBackPressed() {
         if (mapping) AlertMappings.forgetUndo();
         if (mapping && direct) finish();
@@ -136,7 +141,7 @@ public final class AlertProfilesActivity extends PlusScreen {
         boolean connected = AlertProfileListener.connected;
         PlusUi.row(card, tr("Android notification access","Dostęp do powiadomień w Androidzie"),
             !access ? tr("Plus does not receive notifications","Plus nie dostaje powiadomień")
-                : connected ? tr("Receiver connected","Odbiornik połączony") : tr("Receiver disconnected","Odbiornik niepołączony"),
+                : connected ? tr("Listener connected","Odbiornik połączony") : tr("Listener not connected","Odbiornik niepołączony"),
             access ? tr("On","Włączony") : tr("Off","Wyłączony"), access && connected ? PlusUi.PILL_OK : PlusUi.PILL_WARN, "android-access-notifications", () -> {
                 List<String> labels = new ArrayList<>();
                 List<Runnable> actions = new ArrayList<>();
@@ -226,7 +231,7 @@ public final class AlertProfilesActivity extends PlusScreen {
             LinearLayout about = PlusUi.card(this);
             about.addView(PlusUi.heading(this, p.name, pkg));
             about.addView(PlusUi.small(this, statusText(p).replaceFirst("^Status: ", "")));
-            if (store.getBoolean(CONFIRM + pkg,false)) about.addView(PlusUi.small(this, tr("Waiting for confirmation: the first recognized transaction in the inbox asks whether the amount and payee are right.",
+            if (store.getBoolean(CONFIRM + pkg,false)) about.addView(PlusUi.small(this, tr("Waiting for confirmation: the first recognized transaction in “To review” asks whether the amount and payee are right.",
                 "Czeka na potwierdzenie: pierwsza rozpoznana operacja w „Do przejrzenia” zapyta, czy kwota i płatnik się zgadzają.")));
             CheckBox on = new CheckBox(this);
             on.setText(tr("Read new notifications from this app","Odczytuj nowe powiadomienia tej aplikacji"));
@@ -358,10 +363,12 @@ public final class AlertProfilesActivity extends PlusScreen {
     }
 
     private void importText(String text) throws JSONException {
-        AlertProfile p = new AlertProfile(text);
+        AlertProfile p;
+        try { p = new AlertProfile(text); }
+        catch (JSONException wrong) { throw new JSONException(tr("This is not a valid notification profile: ", "To nie jest poprawny profil powiadomień: ") + wrong.getMessage()); }
         confirm(store.contains("profile/" + p.source) ? tr("Replace this profile?","Zastąpić ten profil?") : tr("Import profile?","Zaimportować profil?"),
             p.name + "\n" + p.source + "\n" + tr("Rules","Reguły") + " · " + p.rules.length()
-            + "\n" + statusText(p) + "\n\n"
+            + "\n" + statusText(p) + lost(p) + "\n\n"
             + (enabled(p.source) && store.getBoolean("inbox/" + p.source,false)
                 ? tr("The profile stays on. The first recognized transaction will ask you to confirm it.",
                     "Profil pozostanie włączony. Przy pierwszej rozpoznanej operacji zapytamy, czy odczyt się zgadza.")
@@ -369,6 +376,28 @@ public final class AlertProfilesActivity extends PlusScreen {
                     "Po sprawdzeniu reguł włącz profil. Przy pierwszej rozpoznanej operacji zapytamy, czy odczyt się zgadza.")),() -> {
                 try { save(p.data,true); } catch (Exception e) { problem(e); }
             });
+    }
+
+    /** An import replaces the whole profile: says when rules of the present one, usually learnt on this phone, are not in the new one. */
+    private String lost(AlertProfile p) {
+        int own = 0;
+        try {
+            java.util.Set<String> coming = new java.util.HashSet<>();
+            for (int i = 0; i < p.rules.length(); i++) coming.add(reads(p.rules.getJSONObject(i)));
+            AlertProfile now = new AlertProfile(store.getString("profile/" + p.source,""));
+            for (int i = 0; i < now.rules.length(); i++) if (!coming.contains(reads(now.rules.getJSONObject(i)))) own++;
+        } catch (JSONException | RuntimeException none) { return ""; }
+        return own == 0 ? "" : "\n\n" + tr("⚠ The import removes rules that the new profile does not have (for example learned from a notification): ",
+            "⚠ Import usunie reguły, których nowy profil nie ma (np. nauczone z powiadomienia): ") + own
+            + tr(". If you need them, first save the present profile to a file (“Share or save the profile…”).",
+                ". Jeśli są potrzebne, najpierw zapisz obecny profil do pliku („Udostępnij lub zapisz profil…”).");
+    }
+
+    /** What a rule reads, without the example it was made from. */
+    private static String reads(JSONObject rule) {
+        StringBuilder out = new StringBuilder();
+        for (String field : AlertProfile.FIELDS) out.append(rule.optString(field)).append('\n');
+        return out.toString();
     }
 
     /**
@@ -401,7 +430,7 @@ public final class AlertProfilesActivity extends PlusScreen {
             new PlusTheme.Plain(this)
                 .setTitle(tr("This is what you will share","Tak wygląda to, co udostępnisz"))
                 .setMessage(tr("Examples keep only the layout: amounts, shops, accounts and other text are replaced. "
-                    + "Someone with the same app can paste or import it; you can also send it to the project catalog.",
+                    + "Someone with the same app can paste or import it; you can also send it to the project catalog (by e-mail or a form).",
                     "Przykłady zachowują tylko układ: kwoty, sklepy, konta i inny tekst są podmienione. "
                     + "Osoba z tą samą aplikacją może go wkleić lub zaimportować; możesz go też wysłać do katalogu projektu (e-mailem albo formularzem)."))
                 .setView(scroll)
@@ -433,7 +462,7 @@ public final class AlertProfilesActivity extends PlusScreen {
             final List<ProfileCatalog.Entry> found = list;
             final Exception failed = error;
             runOnUiThread(() -> {
-                if (isFinishing()) return;
+                if (isFinishing() || isDestroyed()) return;
                 wait.dismiss();
                 if (failed != null) catalogProblem(failed);
                 else showCatalog(base,found);
@@ -482,7 +511,7 @@ public final class AlertProfilesActivity extends PlusScreen {
             final String got = text;
             final Exception failed = error;
             runOnUiThread(() -> {
-                if (isFinishing()) return;
+                if (isFinishing() || isDestroyed()) return;
                 wait.dismiss();
                 if (failed != null) { catalogProblem(failed); return; }
                 try { importText(got); } catch (Exception e) { problem(e); }
@@ -1025,13 +1054,13 @@ public final class AlertProfilesActivity extends PlusScreen {
             }
             text.append(results(s.hits));
         } else text.append(tr("No recent sample.","Brak ostatniej próbki."));
-        text.append("\n\n").append(tr("Capture the next alert from this app to see its Android fields for five minutes.",
-            "Przechwyć kolejny alert tej aplikacji, aby przez pięć minut zobaczyć jego pola Androida."));
+        text.append("\n\n").append(tr("Capture the next notification from this app to see its Android fields for five minutes.",
+            "Przechwyć kolejne powiadomienie tej aplikacji, aby przez pięć minut zobaczyć jego pola Androida."));
         AlertDialog.Builder box = new PlusTheme.Plain(this).setTitle(tr("Received fields","Odebrane pola")).setMessage(text)
             .setNegativeButton(tr("Cancel", "Anuluj"),null);
         if (enabled(p.source) && AlertProfileListener.connected) box.setPositiveButton(tr("Capture next","Przechwyć kolejny"),(d,n) -> {
             AlertProfileListener.request(p.source);
-            info(tr("Waiting for one alert","Oczekiwanie na jeden alert"));
+            info(tr("Waiting for one notification","Oczekiwanie na jedno powiadomienie"));
         });
         box.show();
     }

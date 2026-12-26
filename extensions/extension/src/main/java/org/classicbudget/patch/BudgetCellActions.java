@@ -369,7 +369,10 @@ final class BudgetCellActions {
                     if (!dialog.isShowing()) return;
                     try {
                         BigDecimal left = BigDecimal.valueOf(start, 2);
-                        BigDecimal right = BigDecimal.valueOf(activity.parse(operand.getText().toString()), 2);
+                        String typed = operand.getText().toString();
+                        // What is added or taken away is an amount; a multiplier or divisor may have more decimals (1.085).
+                        BigDecimal right = operation < 2 ? BigDecimal.valueOf(activity.parse(typed), 2)
+                            : typed.trim().isEmpty() ? BigDecimal.ZERO : TypedAmount.parse(typed, activity.amountLocale);
                         BigDecimal result;
                         switch (operation) {
                             case 0: result = left.add(right); break;

@@ -50,6 +50,7 @@ final class ScheduleReportView extends LinearLayout {
             detail.guid = entry.key;
             detail.date = entry.date;
             detail.accountGuid = entry.accountGuid;
+            detail.accountName = entry.account;
             detail.account = entry.account + (entry.transfer ? " → " + entry.target : "");
             detail.payee = entry.payee == null || entry.payee.isEmpty()
                 ? ReportsActivity.tr("No payee", "Bez płatnika") : entry.payee;

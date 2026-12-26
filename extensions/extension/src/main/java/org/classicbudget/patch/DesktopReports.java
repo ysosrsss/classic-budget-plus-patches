@@ -488,7 +488,7 @@ final class DesktopReports {
     }
     void months(List<ReportData.Month> months,boolean worth){
         TableLayout table=new TableLayout(a);table.setStretchAllColumns(true);
-        table.addView(a.line(new String[]{tr("Month","Miesiąc"),worth?tr("Assets","Aktywa"):tr("Income","Przychody"),worth?tr("Debts","Długi"):tr("Spending","Wydatki"),worth?tr("Net worth","Majątek netto"):tr("Net","Saldo")},true,null));
+        table.addView(a.line(new String[]{tr("Month","Miesiąc"),worth?tr("Assets","Aktywa"):tr("Income","Przychody"),worth?tr("Debts","Długi"):tr("Spending","Wydatki"),worth?tr("Net worth","Majątek netto"):tr("Net","Netto")},true,null));
         for(ReportData.Month m:months)table.addView(a.line(new String[]{ReportsActivity.label(m.month),a.cash(worth?m.assets:m.income),a.cash(worth?-m.debts:m.spending),a.cash(worth?m.net():m.income-m.spending)},false,"month:"+m.month));
         a.root.addView(table);
     }

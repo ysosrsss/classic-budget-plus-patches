@@ -30,7 +30,7 @@ final class UnknownAlerts {
 
     static final class Entry {
         String id, source, title, body, kind;
-        /** Only for a read notification (READ): its notification key and the payments read when it came. */
+        /** Android's key of the notification; for a read one (READ) also the payments read when it came. */
         String key = "", read = "";
         long at;
     }
@@ -69,10 +69,32 @@ final class UnknownAlerts {
         return null;
     }
 
+    /**
+     * One entry for each payment, as in the expense list: the same text in another notification or on another day is another
+     * payment (two equal tickets), and the same notification posted again on that day is not.
+     */
+    static Entry from(String source, long at, String key, String[] titles, String[] bodies) {
+        Entry e = from(source, at, titles, bodies);
+        if (e == null || key == null) return e;
+        try {
+            String day = new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.ROOT).format(new java.util.Date(at));
+            e.id = EnableBankingCore.sha256Hex(source + "|" + key + "|" + day + "|" + e.title + "|" + e.body).substring(0, 16);
+        } catch (Exception unavailable) {
+            return null;
+        }
+        e.key = key;
+        return e;
+    }
+
+    /** The same notification, also when it was kept by a version up to 1.0.8-dev.6, whose id knew only the text. */
+    private static boolean same(Entry a, Entry b) {
+        return a.id.equals(b.id) || a.at == b.at && a.source.equals(b.source) && a.title.equals(b.title) && a.body.equals(b.body);
+    }
+
     /** Adds or refreshes one entry, drops expired ones (and ones from the future) and keeps the MAX newest. */
     static List<Entry> add(List<Entry> list, Entry entry, long now) {
         List<Entry> out = new ArrayList<>();
-        for (Entry e : list) if (!e.id.equals(entry.id)) out.add(e);
+        for (Entry e : list) if (!same(e, entry)) out.add(e);
         out.add(entry);
         return fresh(out, now);
     }
@@ -287,6 +309,18 @@ final class UnknownAlerts {
         return all.isEmpty() ? null : all.get(0);
     }
 
+    /** Why the profile of its app does not read the kept notification (English, as in the receipts); "" when unknown. */
+    static String why(Context context, Entry e) {
+        String text = AlertProfileListener.prefs(context).getString("profile/" + e.source, "");
+        if (text.isEmpty()) return "";
+        try {
+            AlertProfile profile = new AlertProfile(text);
+            return readAll(profile, e).isEmpty() ? profile.skipped : "";
+        } catch (Exception malformed) {
+            return "";
+        }
+    }
+
     /** Every payment the profile now reads from the kept notification; empty if none. */
     static List<AlertProfile.Hit> readAll(AlertProfile profile, Entry e) {
         String[] bodies = {"", "", "", ""};
@@ -303,9 +337,13 @@ final class UnknownAlerts {
         return !readAll(profile, e).isEmpty();
     }
 
-    /** Key under which a recognized kept notification enters the expense list: the same entry is never added twice. */
+    /**
+     * Key under which a recognized kept notification enters the expense list. It is Android's key, as for a notification
+     * read at once: when the same one is checked or posted again after a rule was learnt, it is that entry and not a second
+     * payment. Entries kept by versions up to 1.0.8-dev.6 have no key.
+     */
     static String notificationKey(Entry e) {
-        return "unknown|" + e.id;
+        return e.key.isEmpty() ? "unknown|" + e.id : e.key;
     }
 
     /**

@@ -75,14 +75,14 @@ final class ReceiptCheck {
     /** The checklist from the facts alone (kept apart so the wording can be checked without a phone). */
     static String text(boolean granted, boolean connected, Boolean sensitiveAllowed, List<Bank> banks) {
         StringBuilder out = new StringBuilder();
-        if (!granted) out.append(WARN).append(tr("Android has not given Plus notification access: Notification profiles → Android → Notification access.",
-            "Android nie dał Plus dostępu do powiadomień: Profile powiadomień → Android → Dostęp do powiadomień."));
+        if (!granted) out.append(WARN).append(tr("Android has not given Plus notification access: Notification profiles → Android notification access.",
+            "Android nie dał Plusowi dostępu do powiadomień: Profile powiadomień → Dostęp do powiadomień w Androidzie."));
         else if (!connected) out.append(WARN).append(tr("Access is on, but the listener is not connected yet. Turn the access off and on again, or restart the phone.",
             "Dostęp jest włączony, ale odbiornik jeszcze się nie połączył. Wyłącz i włącz dostęp albo uruchom telefon ponownie."));
         else out.append(OK).append(tr("Notification access is on and the listener is connected.", "Dostęp do powiadomień włączony, odbiornik połączony."));
         if (Boolean.FALSE.equals(sensitiveAllowed)) out.append('\n').append(WARN).append(tr(
             "Android may hide some bank notifications from Plus (it takes them for one-time codes): Tools → Allow via Shizuku.",
-            "Android może ukrywać przed Plus część powiadomień banku (bierze je za kody jednorazowe): Narzędzia → Zezwól przez Shizuku."));
+            "Android może ukrywać przed Plusem część powiadomień banku (bierze je za kody jednorazowe): Narzędzia → Zezwól przez Shizuku."));
         if (banks.isEmpty()) {
             out.append('\n').append(WARN).append(tr("No bank profile yet: Notification profiles → Browse the profile catalog.",
                 "Brak profilu banku: Profile powiadomień → Przeglądaj katalog profili."));
@@ -132,6 +132,9 @@ final class ReceiptCheck {
         s = s.replaceAll("rule (\\d+) found no payment \\(amount 0\\)", "reguła $1: kwota 0");
         s = s.replaceAll("rule (\\d+) found no payee, memo or date", "reguła $1 nie znalazła płatnika, opisu ani daty");
         s = s.replaceAll("rule (\\d+) found no amount", "reguła $1 nie znalazła kwoty");
+        s = s.replaceAll("rule (\\d+) read two amounts:", "reguła $1 odczytała dwie kwoty:");
+        s = s.replaceAll("rule (\\d+) excludes \"([^\"]*)\"", "reguła $1 pomija powiadomienia ze słowem „$2”");
+        s = s.replaceAll("more than (\\d+) payments", "więcej niż $1 operacje");
         s = s.replaceAll("rule (\\d+) found no payee", "reguła $1 nie znalazła płatnika");
         s = s.replaceAll(" · NEW(?=\\n|$)", " · nowe");
         s = s.replaceAll(" · KNOWN(?=\\n|$)", " · znane");

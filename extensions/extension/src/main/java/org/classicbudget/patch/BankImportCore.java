@@ -88,6 +88,14 @@ public final class BankImportCore {
         return e.transfer || e.split || e.cleared == 2;
     }
 
+    /**
+     * A booked hold is entered without asking, except when the bank changes the amount of a transfer, a split or a
+     * reconciled entry: the other side, the parts or a closed reconciliation then need a person.
+     */
+    static boolean settlesQuietly(Decision d) {
+        return !d.candidates.isEmpty() && (d.candidates.get(0).amount == d.amount || !delicate(d.candidates.get(0)));
+    }
+
     /** The next due occurrence of a scheduled transaction of the mapped account (scheduledTxnTable top-level row). */
     public static final class Scheduled {
         public long id;
@@ -386,6 +394,13 @@ public final class BankImportCore {
      */
     public static List<Decision> plan(List<BankRow> rows, List<Existing> existing, String staleBefore,
                                       List<Scheduled> schedules, String currency, int scale) throws Exception {
+        return plan(rows, existing, staleBefore, null, schedules, currency, scale);
+    }
+
+    /** {@code downloaded}: the day of the list; an entry dated after it cannot have vanished from it. */
+    static List<Decision> plan(List<BankRow> downloadedRows, List<Existing> existing, String staleBefore, String downloaded,
+                               List<Scheduled> schedules, String currency, int scale) throws Exception {
+        List<BankRow> rows = withoutRepeats(downloadedRows);
         Map<String, Existing> byMarker = new HashMap<>();
         for (Existing e : existing) for (String m : markers(e.memo)) if (!byMarker.containsKey(m) || !e.deleted) byMarker.put(m, e);
         Set<String> reported = new HashSet<>();
@@ -477,7 +492,8 @@ public final class BankImportCore {
         }
         if (compatibleRows && staleBefore != null) {
             for (Existing e : orphans) {
-                if (retainedPending.contains(e.id) || e.date.compareTo(staleBefore) < 0) continue;
+                if (retainedPending.contains(e.id) || e.date.compareTo(staleBefore) < 0
+                    || downloaded != null && e.date.compareTo(downloaded) > 0) continue;
                 Decision d = new Decision();
                 BankRow row = new BankRow();
                 row.date = e.date;
@@ -497,6 +513,27 @@ public final class BankImportCore {
                 d.candidates.add(e);
                 out.add(d);
             }
+        }
+        return out;
+    }
+
+    /**
+     * A bank may give the same line twice in one download (on two pages, or a hold next to its booking under the same id):
+     * both would be new and the expense would be entered twice. The booked one stays. Lines that share an id but differ in
+     * the amount, or are booked on different days, are different transactions of a careless bank and all stay.
+     */
+    private static List<BankRow> withoutRepeats(List<BankRow> rows) {
+        List<BankRow> out = new ArrayList<>();
+        for (BankRow row : rows) {
+            int same = -1;
+            for (int i = 0; i < out.size() && same < 0; i++) {
+                BankRow other = out.get(i);
+                if (row.sourceId == null || row.sourceId.isEmpty() || !row.sourceId.equals(other.sourceId) || row.reverted || other.reverted
+                    || !row.currency.equals(other.currency) || new BigDecimal(row.amount).compareTo(new BigDecimal(other.amount)) != 0) continue;
+                if (row.pending != other.pending || row.date.equals(other.date)) same = i;
+            }
+            if (same < 0) out.add(row);
+            else if (out.get(same).pending && !row.pending) out.set(same, row);
         }
         return out;
     }
@@ -673,7 +710,6 @@ public final class BankImportCore {
         return memo == null ? "" : MARKER.matcher(memo).replaceAll("").replaceAll("\\s+", " ").trim();
     }
 
-    /** Memo for a new or matched transaction: the user's text stays first, bank text and marker after it. */
     /**
      * YNAB 4 keeps one memo for both sides of a transfer: saving one side's bank line writes its text and marker into
      * the other side as well. Such a change, only adding a marker (and the bank text to an empty memo), is not an edit
@@ -688,6 +724,7 @@ public final class BankImportCore {
         return plainBefore.isEmpty() || plainBefore.equals(withoutMarkers(n));
     }
 
+    /** Memo for a new or matched transaction: the user's text stays first, bank text and marker after it. */
     public static String memo(String existingMemo, BankRow row, String marker) {
         String base = existingMemo == null ? "" : existingMemo.trim();
         if (base.isEmpty()) base = row.memo == null ? "" : row.memo.trim();

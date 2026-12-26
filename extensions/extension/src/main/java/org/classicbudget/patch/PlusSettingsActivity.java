@@ -50,6 +50,14 @@ public class PlusSettingsActivity extends PlusScreen {
             return;
         }
         prefs = getSharedPreferences(AccountSuggest.PREFS, 0);
+        LinearLayout empty = new LinearLayout(this);
+        int edge = PlusUi.dp(this, 16);
+        empty.setPadding(edge, 0, edge, 0);
+        setContentView(empty);
+        whenBudgetFree(empty, false, this::build);
+    }
+
+    private void build() {
         Bundle draft = getIntent().getBundleExtra(TransactionPayeeRule.DRAFT);
         if (rulesOnly() && draft != null) {
             if (TransactionPayeeRule.openBudget(this).equals(getIntent().getStringExtra(TransactionPayeeRule.BUDGET))) {
@@ -149,9 +157,9 @@ public class PlusSettingsActivity extends PlusScreen {
         choice(layout, PlusMenu.BUTTON, tr("Plus button on the budget screen", "Przycisk Plus na ekranie budżetu"),
             PlusMenu.buttonOn(this) ? PlusMenu.ON : PlusMenu.OFF, new String[][]{
             {PlusMenu.ON, tr("On: button bottom right, hides while scrolling", "Włączony: przycisk w prawym dolnym rogu, chowa się przy przewijaniu")},
-            {PlusMenu.OFF, tr("Off: Budgeting, Reports, Scheduled and Payee rules in the ⋮ menu", "Wyłączony: Budżetowanie, Raporty, Zlecenia i Reguły w menu ⋮")}});
+            {PlusMenu.OFF, tr("Off: Budgeting, Reports, Scheduled transactions, Payee rules and Search transactions in the ⋮ menu", "Wyłączony: Budżetowanie, Raporty, Zlecenia stałe, Reguły płatników i Szukaj transakcji w menu ⋮")}});
         choice(layout,"entry_layout",tr("Transaction form","Formularz transakcji"),getSharedPreferences(Display.PREFS,0).getString("entry_layout","original"),new String[][]{{"original",tr("Original","Oryginalny")},{"compact",tr("Compact amount · show payee, category and account","Kompaktowa kwota · pokaż płatnika, kategorię i konto")}});
-        note(layout,tr("Compact layout uses the original keypad and save action. Small windows keep the native layout.","Układ kompaktowy zachowuje oryginalną klawiaturę i zapis. W małych oknach pozostaje układ natywny."));
+        note(layout,tr("Compact layout uses the original keypad and save action. Small windows keep the original layout.","Układ kompaktowy zachowuje oryginalną klawiaturę i zapis. W małych oknach pozostaje oryginalny układ."));
         layout=section(page,"alerts",tr("Alerts","Alerty"),tr("Budget opening alerts","Alerty przy otwarciu budżetu"));
         final SharedPreferences rp = getSharedPreferences("cb-plus-reports", 0);
         CheckBox alerts = new CheckBox(this); alerts.setText(tr("Show overspent categories when the budget opens (once a day)", "Pokazuj przekroczone kategorie przy otwarciu budżetu (raz dziennie)"));
@@ -181,7 +189,7 @@ public class PlusSettingsActivity extends PlusScreen {
         backupButton(layout, "plus-export-settings", tr("Export settings…", "Eksportuj ustawienia…"), PlusSettingsBackup.EXPORT);
         backupButton(layout, "plus-import-settings", tr("Import settings…", "Importuj ustawienia…"), PlusSettingsBackup.IMPORT);
         layout=section(page,"reset",tr("Restore defaults","Przywróć domyślne"),tr("Reset local Plus preferences","Przywrócenie lokalnych ustawień Plus"));
-        note(layout, tr("Language, display, alerts, account suggestions, my accounts and my devices go back to the original behaviour. Payee rules are kept.", "Język, wygląd, alerty, podpowiadanie kont, moje konta i moje urządzenia wracają do zachowania oryginału. Reguły płatników zostają."));
+        note(layout, tr("Language, display, alerts, account suggestions, my accounts and my devices go back to the original behavior. Payee rules are kept.", "Język, wygląd, alerty, podpowiadanie kont, moje konta i moje urządzenia wracają do zachowania oryginału. Reguły płatników zostają."));
         link(layout, tr("Restore defaults…", "Przywróć domyślne…"), null, "plus-reset", this::confirmReset);
         // Keep the screen at the top: otherwise the text field takes focus and scrolls to the bottom.
         page.setFocusableInTouchMode(true); page.setDescendantFocusability(android.view.ViewGroup.FOCUS_BEFORE_DESCENDANTS); page.requestFocus();
@@ -715,10 +723,6 @@ public class PlusSettingsActivity extends PlusScreen {
     }
 
     /**
-     * Devices that changed transactions in this budget (letter = YNAB4 short device ID), with a hint
-     * to recognise them. Ticked ones count as "mine" besides this phone. Stored as "extra_devices".
-     */
-    /**
      * §157: how many device letters the budget uses. YNAB 4 for Windows sees only A–Z and the original
      * gives every new device the letter after the highest one, so the count of free letters matters.
      */
@@ -763,9 +767,9 @@ public class PlusSettingsActivity extends PlusScreen {
             TextView warning = new TextView(this);
             warning.setText(tr("Device ", "Urządzenie ") + id + " (" + metadata.optString("friendlyName", "?") + ", "
                 + metadata.optString("deviceType", "?") + tr(") is not visible to YNAB 4 for Windows: its changes never reach the computer. "
-                    + "It was probably added by the original YNAB app, which has no Plus limit.",
+                    + "It was probably added by the original YNAB app, which does not keep to the 26 letters as Plus does.",
                 ") nie jest widoczne dla YNAB 4 na Windows: jego zmiany nigdy nie trafią na komputer. "
-                    + "Prawdopodobnie dodał je oryginalny YNAB, który nie ma ograniczenia Plus."));
+                    + "Prawdopodobnie dodał je oryginalny YNAB, który nie pilnuje 26 liter tak jak Plus."));
             warning.setTextColor(0xffb3261e);
             PlusUi.id(warning, "devices-invisible:" + id);
             warning.setPadding(0, 8, 0, 8);
@@ -822,6 +826,22 @@ public class PlusSettingsActivity extends PlusScreen {
         }
     }
 
+    /** A sync holds the budget file for a moment: said as such, not as "no budget on this phone". */
+    private void busy(LinearLayout layout, String id) {
+        note(layout, tr("A sync is writing to the budget right now, so the list could not be read.",
+            "Synchronizacja właśnie zapisuje budżet, dlatego listy nie udało się odczytać."));
+        Button again = PlusUi.style(new Button(this), false);
+        again.setAllCaps(false);
+        again.setText(tr("Try again", "Spróbuj ponownie"));
+        PlusUi.id(again, id);
+        again.setOnClickListener(v -> recreate());
+        layout.addView(again);
+    }
+
+    /**
+     * Devices that changed transactions in this budget (letter = YNAB4 short device ID), with a hint
+     * to recognise them. Ticked ones count as "mine" besides this phone. Stored as "extra_devices".
+     */
     void devices(LinearLayout layout) {
         final Set<String> chosen = new TreeSet<String>();
         for (String d : prefs.getString("extra_devices", "").toUpperCase(Locale.ROOT).split("[,; ]+")) if (d.matches("[A-Z]{1,3}")) chosen.add(d);
@@ -851,7 +871,7 @@ public class PlusSettingsActivity extends PlusScreen {
                         if (data.moveToFirst()) {
                             String history = DeviceTakeover.history(this, new File(budget, data.getString(0)).getPath());
                             if (!history.isEmpty()) {
-                                header(layout, tr("Device transfer history", "Historia przejmowania urządzeń"));
+                                header(layout, tr("Device takeover history", "Historia przejmowania urządzeń"));
                                 note(layout, history);
                             }
                         }
@@ -876,9 +896,12 @@ public class PlusSettingsActivity extends PlusScreen {
                         }
                     } finally { c.close(); }
                 } finally { db.close(); }
+            } catch (android.database.sqlite.SQLiteDatabaseLockedException held) {
+                busy(layout, "devices-retry");
+                return;
             } catch (RuntimeException ignored) { }
         }
-        note(layout, tr("Tick your other devices; the accounts below help to recognise them. This phone", "Zaznacz swoje pozostałe urządzenia; poznasz je po kontach poniżej. Ten telefon")
+        note(layout, tr("Tick your other devices; the accounts below help to recognize them. This phone", "Zaznacz swoje pozostałe urządzenia; poznasz je po kontach poniżej. Ten telefon")
             + (self == null ? "" : " (" + self + ")") + tr(" always counts as yours.", " zawsze liczy się jako Twój."));
         note(layout,tr("The choice works only on this phone: in suggestions and report filters. The numbers show how many transactions a device changed last.",
             "Wybór działa tylko na tym telefonie: w podpowiedziach i filtrach raportów. Liczby mówią, ile transakcji dane urządzenie zmieniło jako ostatnie."));
@@ -931,7 +954,8 @@ public class PlusSettingsActivity extends PlusScreen {
         final Set<String> excluded = new TreeSet<String>(prefs.getStringSet("excluded", Collections.<String>emptySet()));
         int shown = 0;
         for (String name : databaseList()) {
-            if (!name.contains("#") || name.endsWith("-journal") || name.endsWith("-wal") || name.endsWith("-shm")) continue;
+            // "#temp" is the copy that a budget being loaded fills; its accounts are the budget's own.
+            if (!name.contains("#") || name.endsWith("#temp") || name.endsWith("-journal") || name.endsWith("-wal") || name.endsWith("-shm")) continue;
             File file = getDatabasePath(name);
             try {
                 SQLiteDatabase db = SQLiteDatabase.openDatabase(file.getPath(), null, SQLiteDatabase.OPEN_READONLY);
@@ -952,6 +976,9 @@ public class PlusSettingsActivity extends PlusScreen {
                         }
                     } finally { c.close(); }
                 } finally { db.close(); }
+            } catch (android.database.sqlite.SQLiteDatabaseLockedException held) {
+                busy(layout, "accounts-retry");
+                return;
             } catch (RuntimeException error) { note(layout, tr("Could not read the budget accounts.", "Nie udało się odczytać kont budżetu.")); }
         }
         if (shown == 0) note(layout, tr("No budget on this phone yet.", "Brak otwartego budżetu na tym telefonie."));

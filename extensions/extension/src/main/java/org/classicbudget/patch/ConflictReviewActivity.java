@@ -53,49 +53,9 @@ public final class ConflictReviewActivity extends PlusScreen {
         Context app = getApplicationContext();
         SyncHealth.READER.execute(() -> {
             try {
-                JSONObject records = ConflictStore.active(app, id);
-                ArrayList<Card> cards = new ArrayList<>();
-                ArrayList<Card> changed = new ArrayList<>();
-                ArrayList<Card> sameSchedule = new ArrayList<>();
-                try (SQLiteDatabase db = ConflictResolution.read(app, id)) {
-                    boolean writable = canWrite(db);
-                    // Conflicts that a later sync settled are hidden first, so grouping never sees them.
-                    // Conflicts edited again afterwards are listed apart, for comparison only.
-                    ArrayList<String> settled = new ArrayList<>();
-                    for (Iterator<String> keys = records.keys(); keys.hasNext();) {
-                        String key = keys.next();
-                        if (ConflictResolution.resolvedVersion(db, key) != null) continue;
-                        JSONObject record = records.getJSONObject(key);
-                        if (ConflictResolution.settledLater(db, record)) settled.add(key);
-                        else if (ConflictResolution.changedSince(db, record)) {
-                            settled.add(key);
-                            changed.add(new Card(key, record.getString("sha256"),
-                                new JSONObject(record.getString("payload")), null, null, null, null));
-                        } else if (ConflictResolution.sameScheduledEntry(db, record)) {
-                            // Both devices entered the same schedule: identical, nothing to choose; shown as settled.
-                            settled.add(key);
-                            sameSchedule.add(new Card(key, record.getString("sha256"),
-                                new JSONObject(record.getString("payload")), null, null, null, null));
-                        }
-                    }
-                    for (String key : settled) records.remove(key);
-                    for (Iterator<String> keys = records.keys(); keys.hasNext();) {
-                        String key = keys.next();
-                        JSONObject record = records.getJSONObject(key);
-                        JSONObject payload = new JSONObject(record.getString("payload"));
-                        String chosen = ConflictResolution.resolvedVersion(db, key);
-                        ConflictResolution.Options options = chosen == null && writable
-                            ? ConflictResolution.options(db, key, payload) : null;
-                        GroupedConflictResolution.Plan group = chosen == null && writable && options == null
-                            ? GroupedConflictResolution.options(db, records, key) : null;
-                        if (group != null && !key.equals(group.key())) continue;
-                        cards.add(new Card(key, record.getString("sha256"), payload, options, group, chosen,
-                            sendState(db, payload, chosen)));
-                    }
-                }
-                Collections.sort(cards, (a, b) -> a.key.compareTo(b.key)); // API 23: no List.sort / Comparator.comparing
-                Collections.sort(changed, (a, b) -> a.key.compareTo(b.key));
-                Collections.sort(sameSchedule, (a, b) -> a.key.compareTo(b.key));
+                // Waits for a running sync; the records are read again with every attempt.
+                Lists lists = BudgetFile.read(app.getDatabasePath(id), BudgetFile.PATIENCE,
+                    db -> new Lists(db, ConflictStore.active(app, id)));
                 boolean folder = BackendSelector.FOLDER.equals(BackendSelector.chosen());
                 java.util.List<FolderConflictReview.Entry> files = Collections.emptyList();
                 String fileIssue = null;
@@ -109,12 +69,57 @@ public final class ConflictReviewActivity extends PlusScreen {
                 }
                 java.util.List<FolderConflictReview.Entry> shown = files;
                 String problem = fileIssue;
-                runOnUiThread(() -> render(id, cards, changed, sameSchedule, folder, shown, problem));
+                runOnUiThread(() -> render(id, lists.cards, lists.changed, lists.sameSchedule, folder, shown, problem));
             } catch (Exception unreadable) {
                 runOnUiThread(() -> unavailable(tr("Saved conflicts could not be read.",
                     "Nie udało się odczytać zachowanych konfliktów.")));
             }
         });
+    }
+
+    /** The saved conflicts of the budget: to choose, edited again later, and the same scheduled entry twice. */
+    private static final class Lists {
+        final ArrayList<Card> cards = new ArrayList<>(), changed = new ArrayList<>(), sameSchedule = new ArrayList<>();
+
+        Lists(SQLiteDatabase db, JSONObject records) throws Exception {
+            boolean writable = canWrite(db);
+            // Conflicts that a later sync settled are hidden first, so grouping never sees them.
+            // Conflicts edited again afterwards are listed apart, for comparison only.
+            ArrayList<String> settled = new ArrayList<>();
+            for (Iterator<String> keys = records.keys(); keys.hasNext();) {
+                String key = keys.next();
+                if (ConflictResolution.resolvedVersion(db, key) != null) continue;
+                JSONObject record = records.getJSONObject(key);
+                if (ConflictResolution.settledLater(db, record)) settled.add(key);
+                else if (ConflictResolution.changedSince(db, record)) {
+                    settled.add(key);
+                    changed.add(new Card(key, record.getString("sha256"),
+                        new JSONObject(record.getString("payload")), null, null, null, null));
+                } else if (ConflictResolution.sameScheduledEntry(db, record)) {
+                    // Both devices entered the same schedule: identical, nothing to choose; shown as settled.
+                    settled.add(key);
+                    sameSchedule.add(new Card(key, record.getString("sha256"),
+                        new JSONObject(record.getString("payload")), null, null, null, null));
+                }
+            }
+            for (String key : settled) records.remove(key);
+            for (Iterator<String> keys = records.keys(); keys.hasNext();) {
+                String key = keys.next();
+                JSONObject record = records.getJSONObject(key);
+                JSONObject payload = new JSONObject(record.getString("payload"));
+                String chosen = ConflictResolution.resolvedVersion(db, key);
+                ConflictResolution.Options options = chosen == null && writable
+                    ? ConflictResolution.options(db, key, payload) : null;
+                GroupedConflictResolution.Plan group = chosen == null && writable && options == null
+                    ? GroupedConflictResolution.options(db, records, key) : null;
+                if (group != null && !key.equals(group.key())) continue;
+                cards.add(new Card(key, record.getString("sha256"), payload, options, group, chosen,
+                    sendState(db, payload, chosen)));
+            }
+            Collections.sort(cards, (a, b) -> a.key.compareTo(b.key)); // API 23: no List.sort / Comparator.comparing
+            Collections.sort(changed, (a, b) -> a.key.compareTo(b.key));
+            Collections.sort(sameSchedule, (a, b) -> a.key.compareTo(b.key));
+        }
     }
 
     private static boolean canWrite(SQLiteDatabase db) {
@@ -146,8 +151,16 @@ public final class ConflictReviewActivity extends PlusScreen {
         if (health.getBoolean(id + ConflictStore.FULL, false)) {
             // Shown until everything saved here is settled; then there is room for new conflicts again.
             if (records.isEmpty()) health.edit().remove(id + ConflictStore.FULL).apply();
-            text(tr("⚠ There were more conflicts than Plus can save. The rest are not on this list: this phone kept its own version of those transactions.",
-                "⚠ Konfliktów było więcej, niż Plus może zapisać. Reszty nie ma na tej liście: na tym telefonie zostały jego własne wersje tych transakcji."), 15);
+            text(tr("⚠ Not every conflict could be saved. The missing ones are not on this list: this phone kept its own version of those transactions.",
+                "⚠ Nie wszystkie konflikty udało się zapisać. Brakujących nie ma na tej liście: na tym telefonie zostały jego własne wersje tych transakcji."), 15);
+        }
+        if (health.getBoolean(id + ConflictStore.DAMAGED, false)) {
+            text(tr("⚠ The file with saved conflicts was damaged. Earlier conflicts are not on this list: this phone kept its own version of those transactions. New conflicts are saved again.",
+                "⚠ Plik z zapisanymi konfliktami był uszkodzony. Wcześniejszych konfliktów nie ma na tej liście: na tym telefonie zostały jego własne wersje tych transakcji. Nowe konflikty znów się zapisują."), 15);
+            button(tr("OK, understood", "Rozumiem"), "conflict-damaged-ok", () -> {
+                health.edit().remove(id + ConflictStore.DAMAGED).apply();
+                load();
+            });
         }
         for (Card card : records) {
             if (card.chosen != null) {
@@ -179,9 +192,9 @@ public final class ConflictReviewActivity extends PlusScreen {
                 button(tr("Choose values", "Wybierz wartości"), "conflict-choose-values",
                     () -> confirmFinancial(id, card, note(local), note(incoming)));
             } else if (card.options != null) {
-                button(tr("Keep the note from this phone", "Zachowaj notatkę z telefonu"), "conflict-keep-local",
+                button(tr("Keep the memo from this phone", "Zachowaj notatkę z telefonu"), "conflict-keep-local",
                     () -> confirmNote(id, card, note(local), false));
-                button(tr("Keep the note from the other device", "Zachowaj notatkę z drugiego urządzenia"), "conflict-keep-remote",
+                button(tr("Keep the memo from the other device", "Zachowaj notatkę z drugiego urządzenia"), "conflict-keep-remote",
                     () -> confirmNote(id, card, note(incoming), false));
                 button(tr("Edit the result", "Edytuj wynik"), "conflict-edit",
                     () -> confirmNote(id, card, note(local), true));
@@ -392,7 +405,7 @@ public final class ConflictReviewActivity extends PlusScreen {
 
     private void confirmNote(String id, Card card, String memo, boolean edit) {
         AlertDialog.Builder confirmation = new PlusTheme.Alert(this)
-            .setTitle(tr("Resolve note conflict", "Rozwiąż konflikt notatki"))
+            .setTitle(tr("Resolve memo conflict", "Rozwiąż konflikt notatki"))
             .setMessage(tr("This saves one new version of the same transaction. Plus will recheck the saved versions first.",
                 "Powstanie jedna nowa wersja tej samej transakcji. Plus najpierw ponownie sprawdzi zachowane wersje."))
             .setNegativeButton(tr("Cancel", "Anuluj"), null);
@@ -400,7 +413,7 @@ public final class ConflictReviewActivity extends PlusScreen {
         if (edit) {
             input.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(4000)});
             input.setText(memo);
-            input.setHint(tr("Note to keep", "Notatka do zachowania"));
+            input.setHint(tr("Memo to keep", "Notatka do zachowania"));
             confirmation.setView(input);
         }
         confirmation.setPositiveButton(tr("Save result", "Zapisz wynik"), (dialog, which) -> {
@@ -421,7 +434,7 @@ public final class ConflictReviewActivity extends PlusScreen {
             formatMoney(BigDecimal.valueOf(options.incomingAmount, 2)), "amount") : null;
         FieldChoices categories = options.categoryDiffers() ? addChoices(fields, tr("Category", "Kategoria"),
             options.localCategory.name, options.incomingCategory.name, "category") : null;
-        FieldChoices notes = options.noteDiffers ? addChoices(fields, tr("Note", "Notatka"),
+        FieldChoices notes = options.noteDiffers ? addChoices(fields, tr("Memo", "Notatka"),
             shownNote(localMemo), shownNote(incomingMemo), "note") : null;
         ScrollView scroll = new ScrollView(this);
         scroll.addView(fields);
@@ -527,7 +540,7 @@ public final class ConflictReviewActivity extends PlusScreen {
             money = formatMoney(amount);
         } catch (Exception absent) { }
         String memo = note(row);
-        return tr("Note · ", "Notatka · ") + shownNote(memo) + "\n"
+        return tr("Memo · ", "Notatka · ") + shownNote(memo) + "\n"
             + tr("Amount · ", "Kwota · ") + money + "\n"
             + displayField(names, side, "Account", tr("Account", "Konto"))
             + displayField(names, side, "Payee", tr("Payee", "Płatnik"))

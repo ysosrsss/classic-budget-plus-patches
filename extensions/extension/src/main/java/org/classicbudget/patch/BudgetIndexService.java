@@ -127,8 +127,8 @@ public final class BudgetIndexService extends Service {
                 running = false;
                 if (wake.isHeld()) wake.release();
                 stopForeground(true);
-                String summary = finished ? PlusLang.tr("Budget index ready", "Indeks budżetu gotowy")
-                        : PlusLang.tr("Budget index: not finished, open the budget screen", "Indeks budżetu: niedokończony, otwórz ekran budżetu");
+                String summary = finished ? PlusLang.tr("Budget notes ready", "Notatki budżetu gotowe")
+                        : PlusLang.tr("Budget notes: not finished, open Budgeting", "Notatki budżetu: niedokończone, otwórz Budżetowanie");
                 ((NotificationManager) getSystemService(NOTIFICATION_SERVICE)).notify(NOTIFICATION, notification(summary, 0, 0, false));
                 stopSelf();
             }
@@ -140,8 +140,8 @@ public final class BudgetIndexService extends Service {
         Intent open = new Intent(this, BudgetActivity.class);
         PendingIntent content = PendingIntent.getActivity(this, 0, open, PendingIntent.FLAG_UPDATE_CURRENT | (android.os.Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0));
         Notification.Builder builder = new Notification.Builder(this)
-                .setSmallIcon(getApplicationInfo().icon)
-                .setContentTitle(PlusLang.tr("Budget index", "Indeks budżetu"))
+                .setSmallIcon(PlusUi.statusIcon(this))
+                .setContentTitle(PlusLang.tr("Budget notes", "Notatki budżetu"))
                 .setContentText(text)
                 .setContentIntent(content)
                 .setOngoing(ongoing)

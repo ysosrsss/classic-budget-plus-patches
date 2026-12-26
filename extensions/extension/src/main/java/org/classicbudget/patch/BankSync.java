@@ -33,7 +33,7 @@ final class BankSync {
     static String[] intervalLabels() { return new String[] {tr("On every open (at most every 15 min)", "Przy każdym otwarciu (najwyżej co 15 min)"), tr("Every 6 hours", "Co 6 godzin"), tr("Every 12 hours", "Co 12 godzin"),
         tr("Once a day", "Raz na dobę"),
         // Nothing in the background; "From bank" in the menu or "Download" on the bank screen still downloads.
-        tr("Only on demand (tap “From bank”)", "Tylko na żądanie (stuknij „Z banku”)")}; }
+        tr("Only on demand (tap “From bank”)", "Tylko na żądanie (dotknij „Z banku”)")}; }
     /** A bank that refused with HTTP 429 is asked at most this often in the background (PSD2: often 4 times a day). */
     static final int LIMITED_MINUTES = 360;
 

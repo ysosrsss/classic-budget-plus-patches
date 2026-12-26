@@ -43,6 +43,12 @@ final class PlusUi {
         });
     }
 
+    /** The original's one-colour picture for the status bar. The app icon is a filled square there, and Android 8.0 cannot draw an adaptive one. */
+    static int statusIcon(Context context) {
+        int icon = context.getResources().getIdentifier("logo_notification", "drawable", context.getPackageName());
+        return icon == 0 ? context.getApplicationInfo().icon : icon;
+    }
+
     /** Decoration such as "›" or "▾": a screen reader skips it. */
     static void silent(View view) {
         view.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);

@@ -102,7 +102,7 @@ final class BulkCategoryControls {
             + tr("To change: ", "Do zmiany: ") + plan.changes.size() + "\n"
             + tr("Already in this category: ", "Już w tej kategorii: ") + plan.unchanged + "\n"
             + tr("Skipped: ", "Pominięte: ") + plan.excluded;
-        if (plan.excluded > 0) message += "\n" + tr("This action skips splits, transfers, reconciled and tracking transactions, and special categories.",
+        if (plan.excluded > 0) message += "\n" + tr("This action skips splits, transfers, reconciled and off-budget transactions, and special categories.",
             "Ta akcja pomija podziały, transfery, wpisy uzgodnione i pozabudżetowe oraz kategorie specjalne.");
         AlertDialog.Builder dialog = new PlusTheme.Alert(activity)
             .setTitle(tr("Review category change", "Sprawdź zmianę kategorii")).setMessage(message);
@@ -120,8 +120,7 @@ final class BulkCategoryControls {
             int changed = BulkCategory.apply(activity.getApplicationContext(), budget, plan);
             return () -> {
                 if (list.selecting) list.toggleSelection();
-                list.reload();
-                activity.render();
+                activity.read(() -> { list.reload(); if (!activity.listOnly) activity.render(); });
                 Toast.makeText(activity, tr("Transactions updated: ", "Zmieniono transakcje: ") + changed, Toast.LENGTH_LONG).show();
             };
         });
@@ -139,7 +138,7 @@ final class BulkCategoryControls {
                     .setMessage(tr("The budget may have changed. Refresh the results and select the transactions again.",
                         "Budżet mógł się zmienić. Odśwież wyniki i ponownie zaznacz transakcje."))
                     .setPositiveButton(tr("Refresh results", "Odśwież wyniki"), (dialog, which) ->
-                        list.reload()).show();
+                        activity.read(list::reload)).show();
             }
             Runnable done = result;
             activity.runOnUiThread(() -> {

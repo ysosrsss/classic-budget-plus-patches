@@ -240,14 +240,14 @@ public final class DeviceTakeover {
             if (!attempt.isEmpty()) complete.putString(DeviceRegistrationUi.confirmationKey(attempt), id);
             save(complete);
             Log.i("ClassicBudgetPlus", "DEVICE_TAKEOVER_NEW_CONFIRMED " + id);
-            if (attempt.isEmpty()) explain(context, PlusLang.tr("Device place transferred.", "Miejsce urządzenia zostało przejęte."));
+            if (attempt.isEmpty()) explain(context, PlusLang.tr("Device place taken over.", "Miejsce urządzenia zostało przejęte."));
             return guid;
         } catch (Exception failure) {
             Log.w("ClassicBudgetPlus", "DEVICE_TAKEOVER_NEW_STOPPED " + failure.getClass().getSimpleName()
                 + " " + diagnostic(failure));
             if (pinned && !(failure instanceof TakeoverStorage.Changed)) {
                 // The replacement may be half done: keep the record, opening the budget again finishes it.
-                explain(context, PlusLang.tr("Transfer interrupted. Open the budget again to finish it.",
+                explain(context, PlusLang.tr("Takeover interrupted. Open the budget again to finish it.",
                     "Przejęcie przerwane. Otwórz budżet ponownie, aby je dokończyć."));
                 throw new IOException("TAKEOVER_RECOVERY_REQUIRED");
             }
@@ -467,7 +467,7 @@ public final class DeviceTakeover {
     static Intent registrationNotice(Context context, String next, String automatic) {
         String sibling = otherInstalled(context);
         String reason = next == null ? PlusLang.tr(
-            "All 26 device letters (A–Z) are taken. Windows ignores AA and longer letters.",
+            "All 26 device letters (A–Z) are taken. YNAB 4 for Windows ignores AA and longer letters.",
             "Wszystkie 26 liter (A–Z) jest zajętych. YNAB 4 na Windows pomija AA i dłuższe litery.") : "";
         if (sibling != null) {
             String installed = ORIGINAL_PACKAGE.equals(sibling)
@@ -478,7 +478,7 @@ public final class DeviceTakeover {
             if (!reason.isEmpty()) reason += "\n\n";
             reason += installed + " " + PlusLang.tr(
                 "Plus cannot recover a letter while another edition is installed. If you want to recover one, first sync its changes, uninstall that edition and open the budget again in Plus.",
-                "Plus nie może odzyskać litery, gdy jest zainstalowana inna edycja. Jeśli chcesz ją odzyskać, najpierw zsynchronizuj zmiany w tamtej edycji, odinstaluj ją i ponownie otwórz budżet w Plus.");
+                "Plus nie może odzyskać litery, gdy jest zainstalowana inna edycja. Jeśli chcesz ją odzyskać, najpierw zsynchronizuj zmiany w tamtej edycji, odinstaluj ją i ponownie otwórz budżet w Plusie.");
         } else if (next == null) {
             reason += "\n\n" + PlusLang.tr("This phone was not registered.", "Telefon nie został zarejestrowany.") + " "
                 + (earlyRecoveryEnabled() ? PlusLang.tr(
@@ -579,8 +579,8 @@ public final class DeviceTakeover {
                 "Plus did not find a registration for this installation. Phones of the same model are listed first, followed by other Android phones inactive for at least 60 days. The model alone cannot identify your phone. If unsure, choose the new letter.",
                 "Plus nie znalazł rejestracji tej instalacji. Najpierw pokazuje telefony tego samego modelu, a potem inne telefony z Androidem nieaktywne od co najmniej 60 dni. Sam model nie pozwala rozpoznać Twojego telefonu. Jeśli nie masz pewności, wybierz nową literę.")
                 : PlusLang.tr(
-                "Windows ignores AA and longer letters. Choose a device that will never sync this budget again. If no device has been retired permanently, tap Cancel.",
-                "Windows pomija AA i dłuższe litery. Wybierz urządzenie, które już nigdy nie zsynchronizuje tego budżetu. "
+                "YNAB 4 for Windows ignores AA and longer letters. Choose a device that will never sync this budget again. If no device has been retired permanently, tap Cancel.",
+                "YNAB 4 na Windows pomija AA i dłuższe litery. Wybierz urządzenie, które już nigdy nie zsynchronizuje tego budżetu. "
                     + "Jeśli żadne urządzenie nie zostało wycofane na stałe, wybierz „Anuluj”."));
             dialog.getListView().addHeaderView(introduction, null, false);
             dialog.show();
@@ -821,13 +821,13 @@ public final class DeviceTakeover {
             }
             recordHistory(state, data, transfer);
             Log.i("ClassicBudgetPlus", "DEVICE_TAKEOVER_CONFIRMED " + source + " -> " + id);
-            explain(context, PlusLang.tr("Device place transferred.", "Miejsce urządzenia zostało przejęte."));
+            explain(context, PlusLang.tr("Device place taken over.", "Miejsce urządzenia zostało przejęte."));
             return id;
         } catch (Exception failure) {
             Log.w("ClassicBudgetPlus", "DEVICE_TAKEOVER_STOPPED " + failure.getClass().getSimpleName()
                 + " " + diagnostic(failure));
             if (pinned && !(failure instanceof TakeoverStorage.Changed)) {
-                explain(context, PlusLang.tr("Transfer interrupted. Sync again to finish it.", "Przejęcie przerwane. Zsynchronizuj ponownie, aby je dokończyć."));
+                explain(context, PlusLang.tr("Takeover interrupted. Sync again to finish it.", "Przejęcie przerwane. Zsynchronizuj ponownie, aby je dokończyć."));
                 throw new IOException("TAKEOVER_RECOVERY_REQUIRED");
             }
             save(state.edit().remove(PENDING));
@@ -1024,7 +1024,7 @@ public final class DeviceTakeover {
             case "TAKEOVER_PEER_NEEDS_SYNC":
                 return PlusLang.tr("Sync the other active devices first.", "Najpierw zsynchronizuj pozostałe aktywne urządzenia.");
             default:
-                return PlusLang.tr("The device place could not be transferred.", "Nie udało się przejąć miejsca urządzenia.");
+                return PlusLang.tr("The device place could not be taken over.", "Nie udało się przejąć miejsca urządzenia.");
         }
     }
 }

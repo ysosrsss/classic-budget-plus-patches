@@ -10,13 +10,13 @@ import android.widget.*;
 import java.math.BigDecimal;
 import java.util.*;
 
-/** First TEST editor of schedule definitions. Posting occurrences stays with the original sync gate. */
+/** Editor of schedule definitions. Posting occurrences stays with the original sync gate. */
 public final class ScheduledActivity extends PlusScreen {
     ScheduledStore store; LinearLayout body; TextView status; EditText search; boolean editing;
     static String tr(String en,String pl){return PlusLang.tr(en,pl);}
     /** Amount as text in the Plus language (-36,99 in Polish), like the bank review. Input fields keep the dot. */
     static String shown(long amount){java.text.NumberFormat f=java.text.NumberFormat.getNumberInstance(PlusLang.textLocale());f.setMinimumFractionDigits(2);f.setMaximumFractionDigits(2);return f.format(BigDecimal.valueOf(amount,2));}
-    protected void onCreate(Bundle state){super.onCreate(state);PlusEdition.mark(this);setTitle(tr("Scheduled transactions","Zlecenia stałe"));list();}
+    protected void onCreate(Bundle state){super.onCreate(state);PlusEdition.mark(this);setTitle(tr("Scheduled transactions","Zlecenia stałe"));whenBudgetFree(screen(),true,this::list);}
     LinearLayout screen() {
         LinearLayout content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
@@ -70,10 +70,8 @@ public final class ScheduledActivity extends PlusScreen {
         if(!ended.isEmpty())new PlusTheme.Alert(this).setTitle(tr("Schedule end dates","Daty końca zleceń")).setMessage(TextUtils.join("\n",ended)).setPositiveButton("OK",null).show();
         List<String> clashes=ScheduleConflict.notices(store.db);
         if(!clashes.isEmpty()){
-            String hint=tr("Open the schedule on one phone, check it and save it: that version then goes to all devices.",
-                "Otwórz zlecenie na jednym telefonie, sprawdź je i zapisz: ta wersja trafi na wszystkie urządzenia.");
             new PlusTheme.Alert(this).setTitle(tr("Changed on two devices","Zmienione na dwóch urządzeniach"))
-                .setMessage(TextUtils.join("\n\n",clashes)+"\n\n"+hint)
+                .setMessage(TextUtils.join("\n\n",clashes)+"\n\n"+ScheduleConflict.hint(store.db))
                 .setPositiveButton("OK",(dialog,which)->ScheduleConflict.noticesRead(store.db)).show();
         }
         chip(actions,tr("+ Schedule","+ Zlecenie"),"schedule-add",new View.OnClickListener(){public void onClick(View v){edit(null,false);}});
@@ -115,6 +113,12 @@ public final class ScheduledActivity extends PlusScreen {
         if(!plainMemo.isEmpty())second+="\n"+plainMemo;
         String end=ScheduleEnd.parse(e.memo);
         if(end!=null)second+="\n"+endSummary(e.date,e.frequency,e.twiceDay,end);
+        // The computer enters it also without a category (WebDAV, folder); the phone cannot (see ScheduledStore.refused).
+        if(e.lacksCategory&&app.classicbudget.extension.SyncGate.scheduledAllowed())second+="\n"+(e.transfer||e.complex
+            ?tr("⚠ No category: the phone cannot enter it. Choose one in YNAB on the computer.","⚠ Bez kategorii: telefon tego nie wpisze. Wybierz kategorię w YNAB na komputerze.")
+            :tr("⚠ No category: the phone cannot enter it. Tap to choose one.","⚠ Bez kategorii: telefon tego nie wpisze. Dotknij i wybierz kategorię."));
+        if(e.unbalanced&&app.classicbudget.extension.SyncGate.scheduledAllowed())second+="\n"
+            +tr("⚠ The parts do not add up to the amount: the phone cannot enter it. Correct it in YNAB on the computer.","⚠ Części nie dają całej kwoty: telefon tego nie wpisze. Popraw to w YNAB na komputerze.");
         TextView meta=new TextView(this);meta.setText(second);meta.setTextSize(13);meta.setTextColor(MUTED);meta.setPadding(0,px(2),0,0);row.addView(meta);
         body.addView(row,new LinearLayout.LayoutParams(-1,-2));
         View divider=new View(this);divider.setBackgroundColor(LINE);body.addView(divider,new LinearLayout.LayoutParams(-1,Math.max(1,px(1)/2)));
@@ -184,14 +188,14 @@ public final class ScheduledActivity extends PlusScreen {
     /** Categories with their group; the two income ones have fixed English names in the budget. */
     List<String[]> categories(){
         List<String[]> out=new ArrayList<String[]>();
-        String sql="SELECT c._id,COALESCE(m.name||': ','')||c.name,c.guid,m.name,c.name FROM categoryTable c LEFT JOIN masterCategoryTable m ON m._id=c.masterCategoryId"
+        String sql="SELECT c._id,c.guid,m.name,c.name FROM categoryTable c LEFT JOIN masterCategoryTable m ON m._id=c.masterCategoryId"
             +" WHERE c.deleted=0 AND (m.deleted=0 OR m._id IS NULL) AND c.guid!='Category/__Split__' ORDER BY m.sequence,c.sequence";
         try(Cursor c=store.db.rawQuery(sql,null)){while(c.moveToNext()){
-            String guid=c.getString(2);
+            String guid=c.getString(1),group=ReportTable.localized(c.getString(2)),name=ReportTable.localized(c.getString(3));
             String income="Category/__ImmediateIncome__".equals(guid)?tr("Income for this month","Dochód na ten miesiąc")
                 :"Category/__DeferredIncome__".equals(guid)?tr("Income for next month","Dochód na następny miesiąc"):null;
-            out.add(income!=null||c.isNull(3)?new String[]{c.getString(0),income!=null?income:c.getString(1)}
-                :new String[]{c.getString(0),c.getString(1),c.getString(3),c.getString(4)});
+            out.add(income!=null||group==null?new String[]{c.getString(0),income!=null?income:name}
+                :new String[]{c.getString(0),group+": "+name,group,name});
         }}
         return out;
     }
@@ -221,6 +225,7 @@ public final class ScheduledActivity extends PlusScreen {
         editing=true;setTitle(newTransfer?tr("New scheduled transfer","Nowy zaplanowany transfer"):old==null?tr("New schedule","Nowe zlecenie"):tr("Edit schedule","Edytuj zlecenie"));
         LinearLayout l=screen();final ScheduledStore.Entry e=old==null?new ScheduledStore.Entry():old;
         if(newTransfer)e.transfer=true;
+        final long savedAccount=e.account;
         if(old==null){Calendar c=Calendar.getInstance();c.add(Calendar.DAY_OF_MONTH,1);e.date=ReportData.iso(c);e.frequency="Monthly";}
         final Day date=day(l,tr("Next date","Następna data"),"schedule-date",e.date,null);
         final Often frequency=often(l,e.frequency);
@@ -276,7 +281,7 @@ public final class ScheduledActivity extends PlusScreen {
             else if(!e.transfer){
                 if(account.name==null)throw new Exception(tr("Choose an account.","Wybierz konto."));
                 if(payee.name==null&&e.id==0)throw new Exception(tr("Choose a payee.","Wybierz płatnika."));
-                if(category.name==null&&e.id==0&&store.onBudget(account.id))throw new Exception(tr("Choose a category.","Wybierz kategorię."));
+                if(category.name==null&&(e.id==0||account.id!=savedAccount)&&store.onBudget(account.id))throw new Exception(tr("Choose a category.","Wybierz kategorię."));
             }
             e.memo=ScheduleEnd.with(memo.getText().toString(),end,PlusLang.polish());long value=typed(amount.getText().toString());
             boolean inflow=direction==null?transferIn:direction.getCheckedRadioButtonId()==direction.getChildAt(1).getId();
@@ -294,7 +299,7 @@ public final class ScheduledActivity extends PlusScreen {
                 e.account=account.id;
                 e.payee=payee.id;
                 e.category=category.id;
-                // An existing schedule may have no payee or category (or a removed one); then both stay as they are.
+                // An existing schedule may have no payee or category (or a removed one); on the same account both stay as they are.
                 boolean budgeted=store.onBudget(e.account);if(!budgeted)e.category=0;
                 structure=account.name+" · "+(payee.name==null?tr("no payee","bez płatnika"):payee.name)+"\n"
                     +(!budgeted?tr("No category (account off budget)","Bez kategorii (konto poza budżetem)"):category.name==null?tr("No category","Bez kategorii"):category.name);
@@ -305,7 +310,7 @@ public final class ScheduledActivity extends PlusScreen {
                 .setNegativeButton(tr("Cancel","Anuluj"),null).setPositiveButton(tr("Save","Zapisz"),new DialogInterface.OnClickListener(){public void onClick(DialogInterface d,int w){try{store.save(e,false);list();}catch(Exception error){problem(error);}}}).show();
         }catch(Exception error){problem(error);}}});
         if(old!=null)button(l,tr("Remove schedule…","Usuń zlecenie…"),"schedule-remove",new View.OnClickListener(){public void onClick(View v){new PlusTheme.Alert(ScheduledActivity.this).setTitle(tr("Remove this schedule?","Usunąć to zlecenie?"))
-            .setMessage(tr("Existing posted transactions stay in the budget.","Już zaksięgowane transakcje pozostaną w budżecie."))
+            .setMessage(tr("Transactions already entered stay in the budget.","Już wpisane transakcje pozostaną w budżecie."))
             .setNegativeButton(tr("Cancel","Anuluj"),null).setPositiveButton(tr("Remove","Usuń"),new DialogInterface.OnClickListener(){public void onClick(DialogInterface d,int w){try{store.save(e,true);list();}catch(Exception error){problem(error);}}}).show();}});
         button(l,tr("Cancel","Anuluj"),"schedule-cancel",new View.OnClickListener(){public void onClick(View v){list();}});l.setFocusableInTouchMode(true);l.requestFocus();
     }

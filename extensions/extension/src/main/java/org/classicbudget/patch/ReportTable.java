@@ -36,7 +36,7 @@ public final class ReportTable {
             Row g=byGroup.get(gid);if(g==null){g=row("group:"+gid,localized(c.getString(2)),"expense",months.size());g.group=gid;byGroup.put(gid,g);groups.add(g);}
             g.aggregateForNetAverage = gid == -1 || "MasterCategory/__Hidden__".equals(c.getString(6))
                 || "__Hidden__".equals(c.getString(2));
-            Row r=byCategory.get(cid);if(r==null){r=row("category:"+cid,localized(c.getString(4)),"expense",months.size());r.category=cid;r.group=gid;g.children.add(r);byCategory.put(cid,r);}
+            Row r=byCategory.get(cid);if(r==null){r=row("category:"+cid,apart(g.children,localized(c.getString(4))),"expense",months.size());r.category=cid;r.group=gid;g.children.add(r);byCategory.put(cid,r);}
             long amount=c.getLong(5);r.amounts[index]+=amount;g.amounts[index]+=amount;expenses.amounts[index]+=amount;
         }}
         ReportData.Where wi=data.where(filter,true,true);
@@ -72,9 +72,30 @@ public final class ReportTable {
         net.averageOverride = netAverage;
     }
     static long average(long cents,int count){return java.math.BigDecimal.valueOf(cents).divide(java.math.BigDecimal.valueOf(Math.max(1,count)),0,java.math.RoundingMode.HALF_UP).longValue();}
-    static String localized(String name){return "Uncategorized".equals(name)?PlusLang.tr("Uncategorized","Bez kategorii"):"__Hidden__".equals(name)?PlusLang.tr("Hidden Categories","Ukryte kategorie"):name;}
+    static String localized(String name){
+        if("Uncategorized".equals(name))return PlusLang.tr("Uncategorized","Bez kategorii");
+        if("__Hidden__".equals(name))return PlusLang.tr("Hidden Categories","Ukryte kategorie");
+        String[] hidden=CategoryStore.hiddenParts(name);   // stored as "group ` name ` id of the group"; two groups may have had the same name
+        return hidden==null?name:hidden[1]+" ("+hidden[0]+")";
+    }
+    /** A name used before in [rows] gets a number: the chart, its colours and its list of transactions find a row by its name. */
+    static String apart(List<Row> rows,String name){
+        String out=name;
+        for(int n=2,i=0;i<rows.size();i++)if(rows.get(i).name.equals(out)){out=name+" ("+n+++")";i=-1;}
+        return out;
+    }
+    /** The months of one group for the trends chart, spending positive. */
+    List<ReportData.Month> columns(Row group){
+        List<ReportData.Month> out=new ArrayList<ReportData.Month>();
+        for(int i=0;i<months.size();i++){
+            ReportData.Month m=new ReportData.Month();m.month=months.get(i);m.spending=-group.amounts[i];
+            for(Row child:group.children)if(child.amounts[i]!=0)m.groups.put(child.name,-child.amounts[i]);
+            out.add(m);
+        }
+        return out;
+    }
 
-    public static final class Detail {public String date,account,accountGuid,payee,payeeGuid,category,memo,guid;public long amount;
+    public static final class Detail {public String date,account,accountGuid,accountName,payee,payeeGuid,category,memo,guid;public long amount;
         /** txnTable ids: the row to open in the original editor (0 = nothing to edit, e.g. a scheduled entry). */
         public long id,parentId;
         public int clearance = -1;

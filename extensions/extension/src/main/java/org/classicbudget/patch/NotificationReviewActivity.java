@@ -92,7 +92,7 @@ public final class NotificationReviewActivity extends PlusScreen {
         PlusUi.row(menu, tr("Always ignored titles", "Zawsze ignorowane tytuły"), null, null, 0, "notification-inbox-muted", this::showMuted);
         PlusUi.row(menu, tr("Notification diagnostics", "Diagnostyka odbioru"), null, null, 0, "notification-inbox-diagnostics", this::showDiagnostics);
         PlusUi.row(menu, tr("Notification fields", "Pola powiadomień"), null, null, 0, "notification-inbox-fields", () -> showFields(menu));
-        PlusUi.row(menu, tr("Notification settings", "Ustawienia powiadomień"), null, null, 0, "notification-inbox-settings",
+        PlusUi.row(menu, tr("Notification profiles", "Profile powiadomień"), null, null, 0, "notification-inbox-settings",
             () -> startActivity(new Intent(this, AlertProfilesActivity.class)));
         rows = new LinearLayout(this);
         rows.setOrientation(LinearLayout.VERTICAL);
@@ -127,6 +127,22 @@ public final class NotificationReviewActivity extends PlusScreen {
 
     private void renderRows() {
         if (rows == null || rendering) return;
+        // The tabs and the tools need no budget: they are here also while the cards wait for a sync.
+        renderTabs();
+        setTitle(view == HISTORY ? tr("Notification history", "Historia powiadomień") : view == TOOLS ? tr("Notification tools", "Narzędzia powiadomień")
+            : tr("To review", "Do przejrzenia"));
+        if (drawnView != view) rows.removeAllViews();
+        drawnView = view;
+        whenBudgetFree(rows, true, this::renderRowsNowMatched);
+    }
+
+    /** The tab whose cards are on the screen. */
+    private int drawnView = -1;
+    /** Cards drawn at once: History may have 300, and each of them asks the budget. */
+    private static final int PAGE = 50;
+    private int limit = PAGE;
+
+    private void renderRowsNowMatched() {
         rendering = true;
         try {
             matchBudget();
@@ -162,6 +178,7 @@ public final class NotificationReviewActivity extends PlusScreen {
         navigation.addView(PlusUi.segments(this, new String[]{tr("To review", "Do przejrzenia"), tr("History", "Historia"), tr("Tools", "Narzędzia")},
             new String[]{"notification-inbox-open", "notification-inbox-history", "notification-inbox-tools"}, view, index -> {
                 view = index;
+                limit = PAGE;
                 showReviewed = index == HISTORY;
                 renderRows();
             }), new LinearLayout.LayoutParams(-1, -2));
@@ -170,7 +187,6 @@ public final class NotificationReviewActivity extends PlusScreen {
     }
 
     private void renderRowsNow() {
-        renderTabs();
         rows.removeAllViews();
         List<MerchantNames.Seen> entries = MerchantStore.list(this);
         payeeRules = RuleDialog.load(this);
@@ -179,9 +195,7 @@ public final class NotificationReviewActivity extends PlusScreen {
         } catch (Exception closed) {
             rulesStore = null; // No open budget: only rules for every account.
         }
-        setTitle(view == HISTORY ? tr("Notification history", "Historia powiadomień") : view == TOOLS ? tr("Notification tools", "Narzędzia powiadomień")
-            : tr("To review", "Do przejrzenia"));
-        int bars = 0;
+        int bars = 0, drawn = 0, older = 0;
         // The question about an imported profile is asked once per profile, on its newest card at the top of the list.
         java.util.Set<String> questioned = new java.util.HashSet<>();
         if (!showReviewed) {
@@ -200,12 +214,20 @@ public final class NotificationReviewActivity extends PlusScreen {
         for (int index = entries.size() - 1; index >= 0; index--) {
             MerchantNames.Seen entry = entries.get(index);
             if (entry.reviewed && !showReviewed || questioned.contains(entry.id)) continue;
-            addCard(entry, false);
+            if (drawn++ < limit) addCard(entry, false); else older++;
+        }
+        if (older > 0) {
+            Button more = PlusUi.textAction(this, tr("Show older", "Pokaż starsze") + " (" + older + ")", () -> {
+                limit += PAGE;
+                renderRows();
+            });
+            PlusUi.id(more, "notification-inbox-more");
+            rows.addView(more, new LinearLayout.LayoutParams(-1, dp(48)));
         }
         if (rows.getChildCount() == bars) {
             text(rows, showReviewed ? tr("No notifications yet.", "Brak powiadomień.") : tr("Nothing to review.", "Brak operacji do przejrzenia."));
-            text(rows, tr("Payments read from the notifications of your bank come here. Choose the banks in Tools → Notification settings.",
-                "Tu trafiają płatności odczytane z powiadomień banku. Banki wybierzesz w Narzędzia → Ustawienia powiadomień.")).setTextSize(13);
+            text(rows, tr("Payments read from the notifications of your bank come here. Choose the banks in Tools → Notification profiles.",
+                "Tu trafiają płatności odczytane z powiadomień banku. Banki wybierzesz w Narzędzia → Profile powiadomień.")).setTextSize(13);
         }
     }
 
@@ -312,10 +334,10 @@ public final class NotificationReviewActivity extends PlusScreen {
     private BankImportStore rulesStore;
 
     /** What the form will get, or null without an open budget (or with another currency): the card then has less to show. */
-    private NotificationEntry.Plan planFor(MerchantNames.Seen entry) {
+    private NotificationEntry.Plan planFor(MerchantNames.Seen entry, boolean category) {
         if (rulesStore == null) return null;
         try {
-            return NotificationEntry.plan(rulesStore, entry, payeeRules);
+            return NotificationEntry.plan(rulesStore, entry, payeeRules, category);
         } catch (Exception unavailable) {
             return null;
         }
@@ -341,7 +363,7 @@ public final class NotificationReviewActivity extends PlusScreen {
         // Already in the budget: no "Add expense" (a tap only says where it is, NotificationEntry.show).
         boolean inYnab = entry.reviewed && (linked || saved.contains(entry.id));
         NotificationEntry.InBudget found = entry.reviewed ? null : inBudget.get(entry.id);
-        NotificationEntry.Plan plan = planFor(entry);
+        NotificationEntry.Plan plan = planFor(entry, !inYnab);
         PayeeRules.Rule rule = plan == null ? PayeeRules.find(entry.name, payeeRules) : null;
         String name = plan != null && !plan.payee.isEmpty() ? plan.payee : rule != null ? rule.payee : entry.name;
 
@@ -417,7 +439,7 @@ public final class NotificationReviewActivity extends PlusScreen {
     /** "21 gru 2026 · Demo Bank ..4821" */
     private String origin(MerchantNames.Seen entry) {
         String out = PlusUi.day(entry.date);
-        if (!entry.inflow && !entry.transferTitleHash.isEmpty()) out += tr(" · Transfer", " · Przelew");
+        if (!entry.inflow && !entry.transferTitleHash.isEmpty()) out += tr(" · Bank transfer", " · Przelew");
         if (!entry.source.isEmpty()) out += " · " + appName(entry.source);
         if (NotificationRules.validMask(entry.accountMask)) out += " " + entry.accountMask;
         return out;
@@ -454,10 +476,18 @@ public final class NotificationReviewActivity extends PlusScreen {
         TextView title = text(content, tr("Not recognized", "Nierozpoznane") + "  ·  " + appName(entry.source));
         title.setTypeface(null, Typeface.BOLD);
         title.setTextColor(dark ? 0xFFF1F3F4 : 0xFF22282C);
-        TextView body = text(content, (entry.title.isEmpty() ? "" : entry.title + "\n") + entry.body);
+        // Without empty lines: the card shows six, and the line a rule stumbled on may be further down.
+        TextView body = text(content, (entry.title.isEmpty() ? "" : entry.title + "\n") + entry.body.replaceAll("\\n\\s*\\n", "\n"));
         body.setTextSize(13);
-        body.setMaxLines(6);
+        body.setMaxLines(8);
         body.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        String why = UnknownAlerts.why(this, entry);
+        if (!why.isEmpty()) {
+            TextView reason = text(content, tr("Why: ", "Powód: ") + ReceiptCheck.shown(why));
+            reason.setTextSize(13);
+            reason.setTextColor(PlusUi.secondary(this));
+            PlusUi.id(reason, "notification-inbox-unknown-why");
+        }
         text(content, PlusUi.time(entry.at)).setTextSize(13);
         LinearLayout actions = new LinearLayout(this);
         actions.setPadding(dp(16), dp(4), dp(16), dp(14));
@@ -646,7 +676,7 @@ public final class NotificationReviewActivity extends PlusScreen {
         // The checklist first (what to tap), the raw counters below for a bug report.
         String report = ReceiptCheck.report(this, accessGranted(this), AlertProfileListener.connected)
             + tr("\n\nDetails\n", "\n\nSzczegóły\n")
-            + "Classic Budget Plus · Android " + android.os.Build.VERSION.RELEASE
+            + "YNAB Plus · Android " + android.os.Build.VERSION.RELEASE
             + "\n" + status(this)
             + tr("\nTo review · ", "\nDo przejrzenia · ") + MerchantStore.unread(this)
             + tr("\nReceived automatically since switched on", "\nAutomatyczny odbiór od włączenia")
@@ -701,7 +731,7 @@ public final class NotificationReviewActivity extends PlusScreen {
         if (command && Boolean.FALSE.equals(NotificationFields.sensitiveAllowed(activity))) connection += tr(
             "\nAndroid hides notifications it takes for one-time codes (sometimes bank payments too). To let Plus read them, tap Tools → Allow via Shizuku or run once: "
                 + NotificationFields.allowCommand(activity),
-            "\nAndroid ukrywa powiadomienia, które bierze za kody jednorazowe (czasem też płatności z banku). Żeby Plus je czytał, stuknij Narzędzia → Zezwól przez Shizuku albo wpisz raz: "
+            "\nAndroid ukrywa powiadomienia, które bierze za kody jednorazowe (czasem też płatności z banku). Żeby Plus je czytał, dotknij Narzędzia → Zezwól przez Shizuku albo wpisz raz: "
                 + NotificationFields.allowCommand(activity));
         SharedPreferences prefs = MerchantStore.prefs(activity);
         long received = prefs.getLong("last_received", 0);

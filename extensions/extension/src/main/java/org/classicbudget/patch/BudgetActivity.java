@@ -25,7 +25,7 @@ import java.util.Locale;
 import java.util.HashSet;
 import java.util.Set;
 
-/** Experimental: set budgeted amounts of a month from the phone (TEST/COPY budgets only). */
+/** "Budgeting": the budgeted amounts of a month, their notes and overspending, set on the phone. */
 public final class BudgetActivity extends PlusScreen {
     BudgetStore store; String month; LinearLayout root; List<BudgetStore.Row> rows = new ArrayList<BudgetStore.Row>();
     private BudgetGoals goals;
@@ -40,7 +40,7 @@ public final class BudgetActivity extends PlusScreen {
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         PlusEdition.mark(this);
-        setTitle(tr("Budget (Plus)", "Budżet (Plus)"));
+        setTitle(tr("Budgeting", "Budżetowanie"));
         Calendar now = Calendar.getInstance();
         month = state != null && state.getString("month") != null ? state.getString("month") : BudgetStore.monthKey(now.get(Calendar.YEAR), now.get(Calendar.MONTH) + 1);
         ScrollView scroll = new MonthSwipe(this);
@@ -54,6 +54,12 @@ public final class BudgetActivity extends PlusScreen {
         if (SyncStatusActivity.available(this)) page.addView(new SyncNoticeView(this));
         page.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
         setContentView(page);
+        whenBudgetFree(root, true, this::open);
+    }
+
+    private boolean resumed;
+
+    private void open() {
         try { store = BudgetStore.open(this); } catch (Exception e) { message(e.getMessage()); return; }
         String currencyLanguage = store.value("curLocaleLang");
         String currencyCountry = store.value("curLocaleCountry");
@@ -64,6 +70,7 @@ public final class BudgetActivity extends PlusScreen {
         cellActions = new BudgetCellActions(this, goals);
         categories = new BudgetCategoryActions(this);
         render();
+        if (resumed) follow();   // opened after a sync let the budget go: onResume was here before
     }
 
     /** Index reading runs in BudgetIndexService; this screen only shows its progress. */
@@ -84,7 +91,11 @@ public final class BudgetActivity extends PlusScreen {
 
     @Override protected void onResume() {
         super.onResume();
-        if (store == null) return;
+        resumed = true;
+        if (store != null) follow();
+    }
+
+    private void follow() {
         // First visit of a budget whose index was never completed: read it in the background.
         if (!BudgetIndexService.running && !BudgetIndexService.complete(this, store.budgetFolder, store.dataFolder))
             BudgetIndexService.start(this, store.budgetFolder, store.dataFolder, true);
@@ -93,6 +104,7 @@ public final class BudgetActivity extends PlusScreen {
 
     @Override protected void onPause() {
         super.onPause();
+        resumed = false;
         poll.removeCallbacks(watch);
         if (indexDialog != null) {
             indexDialog.dismiss();
@@ -400,8 +412,13 @@ public final class BudgetActivity extends PlusScreen {
     void render() {
         // The end of the save draws the table, with the month chosen by then.
         if (saving > 0) return;
-        seen = written();
-        draw(store.table(month));
+        whenBudgetFree(root, true, () -> {
+            if (saving > 0) return;
+            seen = written();
+            draw(store.table(month));
+        });
+        // The table of another month must not take a tap while the new one waits.
+        if (waitsForBudget()) for (int i = root.getChildCount() - 1; i > 0; i--) root.removeViewAt(i);
     }
 
     private void draw(BudgetStore.Table table) {
@@ -473,7 +490,7 @@ public final class BudgetActivity extends PlusScreen {
         root.addView(actionScroll);
         if (undoHere()) root.addView(undoBar());
 
-        String warning = rows.isEmpty() ? null : store.blocked(month, rows.get(0));
+        String warning = table.blocked;
         if (warning != null && !BudgetNotes.monthKnown(this, store.dataFolder, month)) root.addView(label(warning, 13, SPEND, false));
 
         java.util.Map<String, long[]> groups = new java.util.LinkedHashMap<String, long[]>();
@@ -497,7 +514,7 @@ public final class BudgetActivity extends PlusScreen {
         TextView foldAll = (TextView) header.getChildAt(0);
         foldAll.setMinHeight(px(40));
         foldAll.setGravity(Gravity.CENTER_VERTICAL);
-        foldAll.setContentDescription(allFolded ? tr("Unfold all groups", "Rozwiń wszystkie grupy") : tr("Fold all groups", "Zwiń wszystkie grupy"));
+        foldAll.setContentDescription(allFolded ? tr("Expand all groups", "Rozwiń wszystkie grupy") : tr("Collapse all groups", "Zwiń wszystkie grupy"));
         foldAll.setOnClickListener(v -> saveFolded(allFolded ? new HashSet<String>() : all));
         PlusUi.id(foldAll, "budget-fold-all");
         root.addView(header);
@@ -515,7 +532,7 @@ public final class BudgetActivity extends PlusScreen {
                 final String groupGuid = r.groupGuid, groupName = r.group;
                 g.setOnClickListener(v -> fold(groupGuid, !closed));
                 g.setOnLongClickListener(v -> { settled(() -> categories.group(groupGuid, groupName)); return true; });
-                g.getChildAt(0).setContentDescription(group + ", " + (closed ? tr("folded", "zwinięta") : tr("unfolded", "rozwinięta"))
+                g.getChildAt(0).setContentDescription(group + ", " + (closed ? tr("collapsed", "zwinięta") : tr("expanded", "rozwinięta"))
                     + (minus == 0 ? "" : ", " + minus + tr(" overspent", " na minusie")));
                 if (minus > 0) minusUnder((TextView) g.getChildAt(0), minus);
                 ((TextView) g.getChildAt(3)).setTextColor(sum[2] < 0 ? SPEND : TEXT);
@@ -542,7 +559,7 @@ public final class BudgetActivity extends PlusScreen {
             PlusUi.id(line.getChildAt(0), "budget-category-options:" + r.categoryGuid);
             line.getChildAt(0).setOnClickListener(v -> settled(r, cellActions::show));
             PlusUi.id(line.getChildAt(2), "budget-activity:" + r.categoryGuid);
-            line.getChildAt(2).setContentDescription(spoken(r.name, tr("activity", "aktywność"), r.activity));
+            line.getChildAt(2).setContentDescription(spoken(r.name, tr("activity", "wydatki"), r.activity));
             line.getChildAt(2).setOnClickListener(v -> settled(r, cellActions::activity));
             balance.setContentDescription(spoken(r.name, tr("available", "dostępne"), r.balance));
             root.addView(line);
@@ -930,7 +947,8 @@ public final class BudgetActivity extends PlusScreen {
                 Runnable next = afterSaving;
                 if (saving == 0) {
                     afterSaving = null;
-                    if (next != null && failed == null) next.run();
+                    // The month chosen meanwhile may still wait for a sync; the lines here are then those of the month before.
+                    if (next != null && failed == null && !waitsForBudget()) next.run();
                 }
             });
         });

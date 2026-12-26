@@ -1,6 +1,8 @@
 package app.classicbudget.patches.compat
 
 import app.classicbudget.patches.shared.Constants.COMPATIBILITY_YNAB_CLASSIC
+import app.classicbudget.patches.shared.markSentPatch
+import app.classicbudget.patches.shared.quickBalancesPatch
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructionsWithLabels
 import app.morphe.patcher.extensions.InstructionExtensions.getInstruction
 import app.morphe.patcher.extensions.InstructionExtensions.replaceInstruction
@@ -37,11 +39,14 @@ private const val BUDGET = "Lcom/youneedabudget/ynab/core/backend/j;"
 val crashFixesPatch = bytecodePatch(
     name = "Original app crash fixes",
     description = "Fixes two crashes of the original app: the amount keypad of a split transaction when no split " +
-        "line has the focus, and the account list when the budget closes while a screen opens. Also the month " +
-        "in the title in its basic form (Polish: grudzień 2026).",
+        "line has the focus, and the account list when the budget closes while a screen opens. Also shows the month " +
+        "in the title in its basic form (Polish: grudzień 2026) and sends an entry again when it was changed while " +
+        "being sent (the original app never sent the newer version). Balances after a sync are calculated " +
+        "much faster on large budgets.",
     default = true,
 ) {
     compatibleWith(COMPATIBILITY_YNAB_CLASSIC)
+    dependsOn(markSentPatch, quickBalancesPatch)
 
     execute {
         // 1. Split keypad.

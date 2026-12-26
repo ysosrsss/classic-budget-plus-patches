@@ -88,16 +88,16 @@ public final class SafWriteAccessor implements z, TakeoverStorage {
             String id = WritePolicy.device(path, text, guid()); if (!shortId().equals(id)) throw new IOException("FOREIGN_SHORT_DEVICE_ID");
             byte[] old = writer.optional(path); if (old == null) throw new IOException("REGISTERED_DEVICE_DISAPPEARED");
             String oldText = new String(old, WritePolicy.UTF8); WritePolicy.device(path, oldText, guid());
-            try { if (!WritePolicy.dominates(WritePolicy.knowledge(new JSONObject(text).getString("knowledge")), WritePolicy.knowledge(new JSONObject(oldText).getString("knowledge")))) throw new IOException("DEVICE_KNOWLEDGE_REGRESSION"); }
-            catch (JSONException error) { throw new IOException(error); }
-            JSONObject prior = journal.entry(path);
-            if (prior != null && prior.optBoolean("published") && !WritePolicy.equivalent(prior.optString("payload"), text, false)) journal.forget(path);
+            WritePolicy.registrationContinues(text, oldText, id);
             mode = "device";
         } else { WritePolicy.diff(path, text, guid(), shortId()); writer.directory(WritePolicy.DATA + "/" + guid()); mode = "diff"; }
         JSONObject entry = journal.begin(path, text, mode);
-        if (!publish(entry, mode.equals("device"))) throw new IOException("IMMUTABLE_DIFF_COLLISION");
+        if (!publish(entry, mode.equals("device"))) {
+            if (!WritePolicy.stored(writer, path, text)) throw new IOException("IMMUTABLE_DIFF_COLLISION");
+            try { writer.removeStaging(entry); } catch (IOException keep) { /* changed staging stays as evidence */ }
+        }
         journal.published(entry);
-        if (mode.equals("device") && journal.singlePendingDiff() == null) journal.forget(path);
+        if (mode.equals("device") && !journal.diffPending(path) && WriteRecovery.agreed(context, path, text)) journal.forget(path);
     }
 
     byte[] read(File file) throws IOException {

@@ -14,6 +14,10 @@ public final class SamePayee {
     public static String name(SQLiteDatabase db, String name) {
         // "Transfer : <account>" points to an account: accounts may differ in case.
         if (name == null || name.trim().isEmpty() || PayeeRules.transferAccount(name) != null) return name;
+        // Almost always the exact name is there: no need to read all of them.
+        try (Cursor c = db.rawQuery("SELECT 1 FROM payeeTable WHERE deleted = 0 AND name = ? LIMIT 1", new String[] {name})) {
+            if (c.moveToFirst()) return name;
+        }
         String other = null;
         // The exact name first, then the oldest one that differs in case. SQLite's NOCASE knows only A-Z, not "Ż".
         try (Cursor c = db.rawQuery("SELECT name FROM payeeTable WHERE deleted = 0 AND name IS NOT NULL ORDER BY _id", null)) {

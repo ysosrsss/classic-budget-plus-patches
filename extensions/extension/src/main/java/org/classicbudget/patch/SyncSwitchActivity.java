@@ -46,7 +46,7 @@ public final class SyncSwitchActivity extends PlusScreen {
         java.util.List<String> out = new java.util.ArrayList<String>();
         android.content.SharedPreferences transfer = c.getSharedPreferences(WritePolicy.DEVICE_TAKEOVER_PREFS, 0);
         if (transfer.contains("pending") || transfer.contains("pendingNew")) {
-            out.add(tr("A device transfer is in progress.", "Trwa przejmowanie miejsca urządzenia."));
+            out.add(tr("A device takeover is in progress.", "Trwa przejmowanie miejsca urządzenia."));
         }
         for (String name : c.databaseList()) {
             if (!SyncLifecycle.budgetDatabaseName(name)) continue;
@@ -98,7 +98,7 @@ public final class SyncSwitchActivity extends PlusScreen {
         String chosen = BackendSelector.chosen();
         boolean dropbox = chosen == null || BackendSelector.DROPBOX.equals(chosen);
         if (changeFolder && (!dropbox || PlusEdition.TEST_ONLY)) {
-            new PlusTheme.Alert(this).setMessage(tr("Open a production Dropbox profile first.", "Najpierw otwórz produkcyjny profil Dropbox."))
+            new PlusTheme.Alert(this).setMessage(tr("The Dropbox folder can be changed only when the app syncs with Dropbox.", "Folder Dropbox można zmienić tylko wtedy, gdy aplikacja synchronizuje się przez Dropbox."))
                 .setPositiveButton("OK", (d, w) -> finish()).setOnCancelListener(d -> finish()).show();
             return;
         }
@@ -108,13 +108,13 @@ public final class SyncSwitchActivity extends PlusScreen {
             : (chosen == null ? tr("not connected", "brak połączenia") : BackendChooserActivity.label(chosen))));
         l.addView(now);
         TextView info = new TextView(this);
-        info.setText(changeFolder ? tr("\nThe app reloads the budgets from the selected location. Your Dropbox sign-in and Plus settings are kept.",
-            "\nAplikacja wczyta budżety z wybranego położenia. Logowanie do Dropboxa i ustawienia Plus zostają.")
+        info.setText(changeFolder ? tr("\nThe app reloads the budgets from the selected location. Your Dropbox sign-in, the passcode and the settings are kept.",
+            "\nAplikacja wczyta budżety z wybranego położenia. Logowanie do Dropboxa, kod blokady i ustawienia zostają.")
             : tr("\nThis phone forgets its local copy of the budget and the current connection, then the app starts again and you choose a new sync method. "
-            + "The budget itself on the server or in the folder is not changed. Plus settings (language, display, rules, notifications, bank, reports) are kept.\n\n"
+            + "The budget itself on the server or in the folder is not changed. The passcode and the settings (language, display, rules, notifications, bank, reports) are kept.\n\n"
             + "Allowed only when everything has been sent.",
             "\nTelefon zapomni lokalną kopię budżetu i obecne połączenie, potem aplikacja uruchomi się od nowa i wybierzesz nowy sposób synchronizacji. "
-            + "Sam budżet na serwerze ani w folderze się nie zmienia. Ustawienia Plus (język, wygląd, reguły, powiadomienia, bank, raporty) zostają.\n\n"
+            + "Sam budżet na serwerze ani w folderze się nie zmienia. Kod blokady i ustawienia (język, wygląd, reguły, powiadomienia, bank, raporty) zostają.\n\n"
             + "Możliwe tylko wtedy, gdy wszystko zostało wysłane."));
         l.addView(info);
         String staged = DropboxProfile.pendingFolder(this);

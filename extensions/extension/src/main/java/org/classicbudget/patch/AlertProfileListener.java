@@ -181,7 +181,7 @@ public final class AlertProfileListener extends NotificationListenerService {
                 String why = "";
                 if (hits.isEmpty()) {
                     // Not read by any rule (a refund, a declined payment, a new layout): offer it in "To review" to learn a rule from it.
-                    UnknownAlerts.Entry unknown = UnknownAlerts.from(pkg,event.getPostTime(),titles,bodies);
+                    UnknownAlerts.Entry unknown = UnknownAlerts.from(pkg,event.getPostTime(),event.getKey(),titles,bodies);
                     boolean kept = UnknownAlerts.record(this,unknown);
                     // Said on the status screen, so a payment that did not arrive can be explained afterwards.
                     String title = AlertProfile.clean(titles[0].isEmpty() ? titles[1] : titles[0]);
@@ -195,7 +195,7 @@ public final class AlertProfileListener extends NotificationListenerService {
                     if (automatic && hidden) ShizukuGrant.hiddenSeen(this,pkg);
                 }
                 // Read: kept too, so a rule for its other lines (loan capital next to interest) can be learnt now.
-                else UnknownAlerts.recordRead(this,UnknownAlerts.from(pkg,event.getPostTime(),titles,bodies),event.getKey(),hits);
+                else UnknownAlerts.recordRead(this,UnknownAlerts.from(pkg,event.getPostTime(),event.getKey(),titles,bodies),event.getKey(),hits);
                 if (automatic) MerchantStore.receipt(this,event.getPostTime(),result,
                     profile.name + " · " + result.name() + (why.isEmpty() ? "" : "\n" + why),rules(hits));
                 else last = result == MerchantStore.Record.SKIPPED ? why : "";

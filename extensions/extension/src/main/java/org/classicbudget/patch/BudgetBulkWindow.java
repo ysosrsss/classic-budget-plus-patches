@@ -160,7 +160,7 @@ final class BudgetBulkWindow {
         if (surpluses > 0) note(tr("Takes back surpluses, categories: ", "Zabierze nadwyżki, kategorie: ") + surpluses + ", "
             + tr("total ", "razem ") + a.shown(taken), BudgetUi.text(a));
         if (mode == BudgetStore.ZERO) note(tr("Balances carried from earlier months stay in Available.",
-            "Salda z poprzednich miesięcy zostają w Dostępne."), BudgetUi.muted(a));
+            "Salda z poprzednich miesięcy zostają w kolumnie „Dostępne”."), BudgetUi.muted(a));
         else if (mode != BudgetStore.BALANCE_ZERO) note(tr("Fills only cells with 0.00. Amounts already entered stay.",
             "Uzupełnia tylko komórki z kwotą 0,00. Wpisane kwoty zostają."), BudgetUi.muted(a));
         if (!changed.isEmpty()) {

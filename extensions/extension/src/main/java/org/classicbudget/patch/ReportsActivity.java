@@ -12,6 +12,7 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.*;
+import java.io.File;
 import java.text.NumberFormat;
 import java.util.*;
 
@@ -48,17 +49,14 @@ public final class ReportsActivity extends Activity {
     List<ReportData.Item> categories, accounts, payees;
 
     protected void onCreate(Bundle state) {
-        super.onCreate(state); PlusEdition.mark(this); pendingExport=state==null?null:state.getString("pending-export"); setTitle(tr("Reports", "Raporty")); dp = getResources().getDisplayMetrics().density;
+        super.onCreate(state); PlusEdition.mark(this); pendingExport=state!=null&&state.getBoolean("pending-export")?ReportExport.kept(exportFile()):null; setTitle(tr("Reports", "Raporty")); dp = getResources().getDisplayMetrics().density;
         // "Upcoming" has a search field: it must not open the keyboard by itself.
         getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
-        data = ReportData.open(this);
-        if (data == null) { TextView t = new TextView(this); t.setText(tr("No budget on this phone yet.", "Brak budżetu na tym telefonie.")); t.setPadding(px(20), px(20), px(20), px(20)); setContentView(t); return; }
-        money = data.money(); prefs = ReportData.prefs(this);
+        prefs = ReportData.prefs(this);
         migrateTrends();
         // Each new visit starts in portrait. Keep the chosen mode only across this Activity's rotation.
         landscape = state != null && state.getBoolean("report-landscape", false);
         setRequestedOrientation(landscape ? android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE : android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
-        categories = data.categories(); accounts = data.accounts(); payees = data.payees();
         schedulePreview = getIntent().getBooleanExtra("schedule-preview", false);
         report = schedulePreview ? "upcoming" : prefs.getString("report", "category"); if (!Arrays.asList(REPORTS).contains(report)) report = "category";
         hide = prefs.getBoolean("hide_amounts", false);
@@ -76,31 +74,101 @@ public final class ReportsActivity extends Activity {
         incomeScrollX = state == null ? 0 : state.getInt("report-income-scroll", 0);
         // Reports use one compact toolbar; the Activity title would duplicate it.
         if (getActionBar() != null) getActionBar().hide();
+        TextView wait = text(tr("Loading the budget…", "Wczytuję budżet…"), 14, MUTED);
+        wait.setPadding(px(12), px(12), px(12), px(12));
+        PlusUi.id(wait, "report-loading");
+        root.addView(wait);
+        wait.postDelayed(() -> { if (data == null) wait.setText(tr("A sync is saving changes. The report opens when it is done.", "Synchronizacja zapisuje zmiany. Raport otworzy się, gdy skończy.")); }, 2000);
+        read(this::start);
+    }
+
+    /** One reader for all reports: the copy of the budget is made off the drawing thread. */
+    private static final java.util.concurrent.ExecutorService READER = java.util.concurrent.Executors.newSingleThreadExecutor();
+    private final List<Runnable> waiting = new ArrayList<Runnable>();
+    private boolean reading, readAgain;
+
+    /** Reads the budget as it is now, then runs the step. What is on the screen stays until the new rows are here. */
+    void read(Runnable then) {
+        waiting.add(then);
+        // A copy that is being made may be older than this request: one more copy, and only then the steps.
+        if (reading) readAgain = true; else copy();
+    }
+
+    private void copy() {
+        reading = true;
+        readAgain = false;
+        Context app = getApplicationContext();
+        READER.execute(() -> {
+            ReportData fresh = null;
+            Exception problem = null;
+            try { fresh = ReportData.copy(app); } catch (Exception error) { problem = error; }
+            ReportData result = fresh;
+            Exception failed = problem;
+            runOnUiThread(() -> arrived(result, failed));
+        });
+    }
+
+    private void arrived(ReportData fresh, Exception failed) {
+        reading = false;
+        if (isFinishing() || isDestroyed()) { if (fresh != null) fresh.close(); return; }
+        if (failed != null) android.util.Log.w("ClassicBudgetPlus", "report", failed);
+        if (fresh != null) {
+            if (data == null) data = fresh; else data.renew(fresh);
+            money = data.money();
+            categories = data.categories(); accounts = data.accounts(); payees = data.payees();
+            nameExclusions();
+        }
+        if (readAgain) { copy(); return; }
+        List<Runnable> steps = new ArrayList<Runnable>(waiting);
+        waiting.clear();
+        if (data == null) {
+            // Without rows there is nothing to draw: say why, and let the person try again.
+            root.removeAllViews();
+            TextView none = text(failed == null ? tr("No budget on this phone yet.", "Brak budżetu na tym telefonie.")
+                : tr("The budget could not be read. Try again in a moment.", "Nie udało się odczytać budżetu. Spróbuj ponownie za chwilę."), 14, TEXT);
+            none.setPadding(px(12), px(12), px(12), px(12));
+            PlusUi.id(none, "report-unavailable");
+            root.addView(none);
+            if (failed != null) root.addView(chip(tr("Try again", "Spróbuj ponownie"), "report-retry", v -> {
+                if (reading) return;   // a second tap
+                waiting.addAll(steps);
+                copy();
+            }));
+            return;
+        }
+        for (Runnable step : steps) step.run();
+    }
+
+    private void start() {
         String activityMonth = getIntent().getStringExtra("budget-activity-month");
         String activityCategory = getIntent().getStringExtra("budget-activity-category");
         if (activityMonth != null && activityMonth.matches("[0-9]{4}-[0-9]{2}") && activityCategory != null) {
             String title = getIntent().getStringExtra("budget-activity-title");
             // Only the list: the report under it is never drawn, also not after an edit.
             listOnly = true;
-            reportScroll.post(() -> ReportTransactions.show(this,
-                () -> ReportTable.budgetActivity(data, activityMonth, activityCategory), title, this::finish));
+            root.removeAllViews();
+            ReportTransactions.show(this, () -> ReportTable.budgetActivity(data, activityMonth, activityCategory), title, this::finish);
             return;
         }
         // 090: "Search transactions" from the Plus sheet opens straight into the search list, and closing it leads back there.
         if (getIntent().getBooleanExtra("search-all", false)) {
             listOnly = true;
-            reportScroll.post(() -> searchAll(this::finish));
+            root.removeAllViews();
+            searchAll(this::finish);
             return;
         }
-        // onResume, which always follows, draws the report.
+        render();
     }
 
     protected void onSaveInstanceState(Bundle state) {
-        state.putString("pending-export", pendingExport);
+        state.putBoolean("pending-export", pendingExport != null && ReportExport.keep(exportFile(), pendingExport));
         state.putBoolean("report-landscape", landscape);
         state.putInt("report-income-scroll", incomeScrollX);
         super.onSaveInstanceState(state);
     }
+
+    /** In the folder of the budget copies: what an ended process left there goes with the next copy. */
+    private File exportFile() { return new File(new File(getCacheDir(), "cb-report"), "export.csv"); }
 
     void rotateReport() {
         landscape = !landscape;
@@ -163,6 +231,28 @@ public final class ReportsActivity extends Activity {
         edit.apply();
     }
 
+    /** Up to 1.0.8-dev.6 excluded categories and payees were saved as row numbers of the budget (see ReportData.key). */
+    private void nameExclusions() {
+        SharedPreferences.Editor edit = null;
+        for (String kind : REPORTS) for (String name : new String[]{"xcat", "xpay"}) {
+            Set<String> named = named(prefs.getStringSet(kind + "." + name, Collections.<String>emptySet()), name.equals("xcat") ? categories : payees);
+            if (named != null) (edit == null ? edit = prefs.edit() : edit).putStringSet(kind + "." + name, named);
+        }
+        if (edit != null) edit.apply();
+    }
+
+    /** The same choices by key, or null when none is a row number. A row that is no longer offered had no effect. */
+    static Set<String> named(Set<String> saved, List<ReportData.Item> items) {
+        Set<String> out = new HashSet<String>();
+        boolean numbers = false;
+        for (String choice : saved) {
+            if (!choice.matches("-?[0-9]+")) { out.add(choice); continue; }
+            numbers = true;
+            for (ReportData.Item item : items) if (String.valueOf(item.id).equals(choice)) out.add(item.key);
+        }
+        return numbers ? out : null;
+    }
+
     String key(String name) { return report + "." + name; }
     String dates() { return prefs.getString(key("dates"), report.equals("category") || report.equals("payee") ? "this_month" : "last12"); }
 
@@ -176,8 +266,9 @@ public final class ReportsActivity extends Activity {
         else if (d.equals("all")) { f.first = span[0]; f.last = span[1].compareTo(now) > 0 ? span[1] : now; }
         else if (d.equals("custom")) { f.first = prefs.getString(key("from"), span[0]); f.last = prefs.getString(key("to"), now); if (f.first.compareTo(f.last) > 0) { String t = f.first; f.first = f.last; f.last = t; } }
         else { f.first = ReportData.shift(now, -11); f.last = now; }
-        for (String s : prefs.getStringSet(key("xcat"), Collections.<String>emptySet())) try { f.excludedCategories.add(Long.parseLong(s)); } catch (NumberFormatException ignored) { }
-        for (String s : prefs.getStringSet(key("xpay"), Collections.<String>emptySet())) try { f.excludedPayees.add(Long.parseLong(s)); } catch (NumberFormatException ignored) { }
+        Set<String> without = exclusions("xcat"), others = exclusions("xpay");
+        for (ReportData.Item item : categories) if (without.contains(item.key)) f.excludedCategories.add(item.id);
+        for (ReportData.Item item : payees) if (others.contains(item.key)) f.excludedPayees.add(item.id);
         for (String s : prefs.getStringSet(key("xacc"), Collections.<String>emptySet())) if (s.matches("[A-Za-z0-9-]{1,64}")) f.excludedAccounts.add(s);
         f.enteredBy = report.equals("networth") || report.equals("person") || report.equals("upcoming") ? "all" : prefs.getString(key("who"), "all"); f.mine.addAll(data.mineDevices());
         return f;
@@ -193,11 +284,15 @@ public final class ReportsActivity extends Activity {
         return tr("Latest 12 months", "Ostatnie 12 miesięcy");
     }
 
-    /** Saved exclusions of choices still offered; payees no longer listed (transfers between budget
-     * accounts, §152) add nothing to spending, so they must not lower the "n/total" count. */
+    /** Saved exclusions of choices still offered; the rest (transfers between budget accounts, §152, or
+     * choices of another budget) add nothing to this report, so they must not lower the "n/total" count. */
+    Set<String> exclusions(String name) {
+        return visibleExclusions(prefs.getStringSet(key(name), Collections.<String>emptySet()), name.equals("xcat") ? categories : name.equals("xpay") ? payees : visibleAccounts());
+    }
+
     static Set<String> visibleExclusions(Set<String> excluded, List<ReportData.Item> items) {
         Set<String> out = new HashSet<String>();
-        for (ReportData.Item item : items) if (excluded.contains(String.valueOf(item.id))) out.add(String.valueOf(item.id));
+        for (ReportData.Item item : items) if (excluded.contains(item.key)) out.add(item.key);
         return out;
     }
 
@@ -211,7 +306,7 @@ public final class ReportsActivity extends Activity {
             if (prefs.getInt("upcoming.days", 30) != 30) count++;
         } else if (!dates().equals(defaultDates)) count++;
         for (String name : new String[]{"xcat", "xpay", "xacc"}) {
-            if (!prefs.getStringSet(key(name), Collections.<String>emptySet()).isEmpty()) count++;
+            if (!exclusions(name).isEmpty()) count++;
         }
         if (!prefs.getString(key("who"), "all").equals("all")) count++;
         return count;
@@ -248,17 +343,17 @@ public final class ReportsActivity extends Activity {
     void filtersRow() {
         List<View> row = new ArrayList<View>();
         if (!report.equals("networth") && !report.equals("upcoming")) {
-            row.add(chip(tr("Categories: ", "Kategorie: ") + count(prefs.getStringSet(key("xcat"), Collections.<String>emptySet()), categories.size()),
+            row.add(chip(tr("Categories: ", "Kategorie: ") + count(exclusions("xcat"), categories.size()),
                 "filter-categories", v -> chooseCategories()));
         }
-        row.add(chip(tr("Accounts: ", "Konta: ") + count(prefs.getStringSet(key("xacc"), Collections.<String>emptySet()), visibleAccounts().size()),
+        row.add(chip(tr("Accounts: ", "Konta: ") + count(exclusions("xacc"), visibleAccounts().size()),
             "filter-accounts", v -> chooseAccounts()));
         if (!report.equals("networth") && !report.equals("person") && !report.equals("upcoming")) {
             row.add(chip(tr("Last edited on: ", "Ostatnia edycja: ") + whoLabel(prefs.getString(key("who"), "all")),
                 "filter-who", v -> chooseWho()));
         }
         if (hasSpendingFilters()) {
-            row.add(chip(tr("Payees: ", "Płatnicy: ") + count(visibleExclusions(prefs.getStringSet(key("xpay"), Collections.<String>emptySet()), payees), payees.size(), tr("All", "Wszyscy")),
+            row.add(chip(tr("Payees: ", "Płatnicy: ") + count(exclusions("xpay"), payees.size(), tr("All", "Wszyscy")),
                 "filter-payees", v -> choosePayees()));
         }
         grid(row);
@@ -339,7 +434,7 @@ public final class ReportsActivity extends Activity {
     void searchAll(Runnable afterClose) {
         ReportTransactions list = new ReportTransactions(this, ReportTable.allTransactions(data));
         list.again = () -> ReportTable.allTransactions(data);
-        list.enableSearch(new java.io.File(data.db.getPath()).getName());
+        list.enableSearch(data.budget());
         list.open(tr("All transactions", "Wszystkie transakcje"), afterClose);
     }
 
@@ -496,8 +591,8 @@ public final class ReportsActivity extends Activity {
             actions.add(() -> chooseCategories());
         }
         if (report.equals("upcoming")) {
-            labels.add(tr("Upcoming period", "Okres nadchodzących"));
-            actions.add(() -> ReportChoiceDialog.show(this, tr("Upcoming period", "Okres nadchodzących"),
+            labels.add(tr("Upcoming period", "Okres nadchodzących transakcji"));
+            actions.add(() -> ReportChoiceDialog.show(this, tr("Upcoming period", "Okres nadchodzących transakcji"),
                 new String[]{tr("30 days", "30 dni"), tr("60 days", "60 dni"), tr("90 days", "90 dni")},
                 prefs.getInt("upcoming.days", 30) / 30 - 1, index -> {
                     prefs.edit().putInt("upcoming.days", (index + 1) * 30).apply();
@@ -622,42 +717,43 @@ public final class ReportsActivity extends Activity {
             if (DATES[i].equals(dates())) checked = i;
         }
         ReportChoiceDialog.show(this, tr("Dates", "Daty"), labels, checked, which -> {
+            if (DATES[which].equals("custom")) { chooseMonth(null); return; }
             prefs.edit().putString(key("dates"), DATES[which]).apply();
             incomeScrollX = 0;
-            if (DATES[which].equals("custom")) chooseMonth(true);
-            else render();
+            render();
         });
     }
 
-    void chooseMonth(final boolean from) {
+    /** The first, then the last month. The range is saved whole: turning back halfway leaves the report as it was. */
+    void chooseMonth(final String from) {
         String[] span = data.span(); String now = ReportData.thisMonth();
         final List<String> months = ReportData.months(span[0], span[1].compareTo(now) > 0 ? span[1] : now); Collections.reverse(months);
         String[] labels = new String[months.size()]; for (int i = 0; i < labels.length; i++) labels[i] = label(months.get(i));
-        new PlusTheme.Alert(this).setTitle(from ? tr("From month", "Od miesiąca") : tr("To month", "Do miesiąca")).setItems(labels, new DialogInterface.OnClickListener() {
+        new PlusTheme.Alert(this).setTitle(from == null ? tr("From month", "Od miesiąca") : tr("To month", "Do miesiąca")).setItems(labels, new DialogInterface.OnClickListener() {
             public void onClick(DialogInterface dialog, int which) {
-                prefs.edit().putString(key(from ? "from" : "to"), months.get(which)).apply();
+                if (from == null) { chooseMonth(months.get(which)); return; }
+                prefs.edit().putString(key("dates"), "custom").putString(key("from"), from).putString(key("to"), months.get(which)).apply();
                 incomeScrollX = 0;
-                if (from) chooseMonth(false); else render();
+                render();
             }
         }).show();
     }
 
     /** Checkbox list like the desktop selectors: OK, Select all, Select none (or "My accounts"). */
-    void chooseSet(String title, final String prefKey, final List<ReportData.Item> items, final boolean useKey, final Set<String> myExcluded) {
-        ReportFilterDialog.show(this, title, items, useKey, "xcat".equals(prefKey),
+    void chooseSet(String title, final String prefKey, final List<ReportData.Item> items, final Set<String> myExcluded) {
+        ReportFilterDialog.show(this, title, items, "xcat".equals(prefKey),
             prefs.getStringSet(key(prefKey), Collections.<String>emptySet()), myExcluded,
             new ReportFilterDialog.Saved() { public void apply(Set<String> excluded) { save(prefKey, excluded); } });
     }
 
-    static String id(ReportData.Item it, boolean useKey) { return useKey ? it.key : String.valueOf(it.id); }
     void save(String prefKey, Set<String> excluded) { prefs.edit().putStringSet(key(prefKey), excluded).apply(); render(); }
 
-    void chooseCategories() { chooseSet(tr("Categories", "Kategorie"), "xcat", categories, false, null); }
-    void choosePayees() { chooseSet(tr("Payees", "Płatnicy"), "xpay", payees, false, null); }
+    void chooseCategories() { chooseSet(tr("Categories", "Kategorie"), "xcat", categories, null); }
+    void choosePayees() { chooseSet(tr("Payees", "Płatnicy"), "xpay", payees, null); }
     void chooseAccounts() {
         // Optional dependency on the accounts module: its "My accounts" list as a one-tap preset.
         Set<String> mine = getSharedPreferences("cb-plus-accounts", 0).getStringSet("excluded", Collections.<String>emptySet());
-        chooseSet(tr("Accounts", "Konta"), "xacc", visibleAccounts(), true, mine);
+        chooseSet(tr("Accounts", "Konta"), "xacc", visibleAccounts(), mine);
     }
 
     // --- screen -----------------------------------------------------------------------------------
@@ -719,25 +815,14 @@ public final class ReportsActivity extends Activity {
     /** Series picked by a tap on the chart (highlighted, named above the chart); null = none. */
     String trendPick;
 
+    /** Spending trends: monthly columns stacked by category group (top groups + other). */
     void trends(ReportData.Filter f) {
         ReportTable model = new ReportTable(data, f);
         ReportTable.Row opened = null;
         if (trendGroup != null) for (ReportTable.Row g : model.groups) if (g.name.equals(ReportTable.localized(trendGroup))) opened = g;
         if (opened == null) trendGroup = null;
         final ReportTable.Row group = opened;
-        List<ReportData.Month> months;
-        if (group == null) months = data.monthly(f);
-        else {
-            // Same columns for the categories of one group (spending positive, like the group chart).
-            months = new ArrayList<ReportData.Month>();
-            for (int i = 0; i < model.months.size(); i++) {
-                ReportData.Month m = new ReportData.Month();
-                m.month = model.months.get(i);
-                m.spending = -group.amounts[i];
-                for (ReportTable.Row child : group.children) if (child.amounts[i] != 0) m.groups.put(child.name, -child.amounts[i]);
-                months.add(m);
-            }
-        }
+        List<ReportData.Month> months = group == null ? data.monthly(f) : model.columns(group);
         Map<String, Long> totals = new HashMap<String, Long>();
         for (ReportData.Month m : months) for (Map.Entry<String, Long> e : m.groups.entrySet()) { Long o = totals.get(e.getKey()); totals.put(e.getKey(), (o == null ? 0 : o) + e.getValue()); }
         List<String> top = new ArrayList<String>(totals.keySet());
@@ -902,7 +987,11 @@ public final class ReportsActivity extends Activity {
     }
 
     Map<String, String> deviceNames() { return DeviceNames.all(this); }
-    protected void onResume(){super.onResume();if(root!=null&&data!=null&&!listOnly)render();}
+    protected void onResume(){super.onResume();
+        // While the budget is being read, what follows the reading draws the report.
+        if(data==null||reading||listOnly)return;
+        if(data.outdated())read(this::render);else render();
+    }
 
     void person(ReportData.Filter f) {
         Set<String> mine = data.mineDevices(); Map<String, String> names = deviceNames();
@@ -977,14 +1066,14 @@ public final class ReportsActivity extends Activity {
     protected void onActivityResult(int request,int result,android.content.Intent intent){super.onActivityResult(request,result,intent);
         if(request==EDIT_REQUEST){
             // Saved or cancelled: re-read either way; the editor may also have deleted the transaction.
-            if(editing!=null)editing.reload();
-            if(!listOnly)render();
+            read(()->{if(editing!=null)editing.reload();if(!listOnly)render();});
             return;
         }
         if(request!=720)return;
-        if(result==RESULT_OK&&intent!=null&&intent.getData()!=null&&pendingExport!=null){
-            try(java.io.OutputStream out=getContentResolver().openOutputStream(intent.getData(),"w")){
-                if(out==null)throw new java.io.IOException("No output stream");out.write(pendingExport.getBytes("UTF-8"));
+        if(result==RESULT_OK&&intent!=null&&intent.getData()!=null){
+            // "wt": the report may replace a longer file.
+            try(java.io.OutputStream out=getContentResolver().openOutputStream(intent.getData(),"wt")){
+                if(out==null||pendingExport==null)throw new java.io.IOException("No output stream");out.write(pendingExport.getBytes("UTF-8"));
                 Toast.makeText(this,tr("Report saved","Raport zapisany"),Toast.LENGTH_SHORT).show();
             }catch(Exception e){Toast.makeText(this,tr("Could not save the report","Nie udało się zapisać raportu"),Toast.LENGTH_LONG).show();}
         }pendingExport=null;
@@ -1207,19 +1296,13 @@ public final class ReportsActivity extends Activity {
         }
     }
 
-    /** Spending trends: monthly columns stacked by category group (top groups + other). */
     /** Colours of the shown trend groups: entity colour, but never the same hue twice on one chart. */
     Map<String, Integer> trendColors(List<String> top, ReportData.Filter filter) {
+        Map<String, Integer> own = new HashMap<String, Integer>();
+        for (ReportData.Group group : data.byCategory(filter)) if (!own.containsKey(group.name)) own.put(group.name, ReportColors.color(this, group));
         Map<String, Integer> out = new HashMap<String, Integer>();
-        for (String name : top) out.put(name, ReportColors.unused(this, trendColor(name, filter), out.values()));
+        for (String name : top) out.put(name, ReportColors.unused(this, own.containsKey(name) ? own.get(name) : ReportColors.other(this), out.values()));
         return out;
-    }
-
-    int trendColor(String name, ReportData.Filter filter) {
-        for (ReportData.Group group : data.byCategory(filter)) {
-            if (group.name.equals(name)) return ReportColors.color(this, group);
-        }
-        return ReportColors.other(this);
     }
 
     /** Categories of one group in the trends chart: own palette hues, never repeated on the chart. */

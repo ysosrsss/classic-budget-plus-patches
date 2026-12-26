@@ -15,10 +15,6 @@ public final class DeviceLetters {
         Exhausted(String message) { super(message); }
     }
 
-    /**
-     * Called with the letter the original engine is about to try next. One letter passes unchanged.
-     * Longer ids stop the registration (no .ydevice is written).
-     */
     /** Ids of the device files read in each budget folder (the original reads all of them before choosing). */
     private static final java.util.Map<String, java.util.Set<String>> SEEN = new java.util.HashMap<String, java.util.Set<String>>();
     private static String lastFolder;
@@ -91,6 +87,10 @@ public final class DeviceLetters {
         return null;
     }
 
+    /**
+     * Called with the letter the original engine is about to try next. One letter passes unchanged.
+     * Longer ids stop the registration (no .ydevice is written).
+     */
     public static String next(String id) {
         return next(null, null, null, null, id);
     }
@@ -186,10 +186,6 @@ public final class DeviceLetters {
     /** Preference set when a registration was stopped; Plus settings shows it. */
     public static final String PREFS = "cb-plus-devices", EXHAUSTED_AT = "letters_exhausted_at";
 
-    /**
-     * The original then only shows its generic "Woops! Something went wrong when loading your budget"
-     * (094 emulator test), so the reason is shown as a long toast, logged and remembered.
-     */
     /** Stop recorded for Plus settings when the choice screen replaced the toast. */
     static void remember() {
         android.util.Log.w("ClassicBudgetPlus", "DEVICE_LETTERS_EXHAUSTED takeover offered");
@@ -201,6 +197,10 @@ public final class DeviceLetters {
         }
     }
 
+    /**
+     * The original then only shows its generic "Woops! Something went wrong when loading your budget"
+     * (094 emulator test), so the reason is shown as a long toast, logged and remembered.
+     */
     static void tell(final String message) {
         android.util.Log.w("ClassicBudgetPlus", "DEVICE_LETTERS_EXHAUSTED " + message);
         try {

@@ -24,7 +24,8 @@ public final class DavProvider implements c {
         final Context ctx=context();if(ctx==null)return;
         ctx.getSharedPreferences("dav-auth-stop",0).edit().putBoolean("blocked",true).putInt("status",status).commit();
         new android.os.Handler(android.os.Looper.getMainLooper()).post(new Runnable(){public void run(){
-            android.widget.Toast.makeText(ctx,status==401?"Koofr TEST: sprawdź login i hasło aplikacji. Próby zatrzymane.":"Koofr TEST: ograniczenie logowania. Próby zatrzymane.",android.widget.Toast.LENGTH_LONG).show();
+            android.widget.Toast.makeText(ctx,status==401?PlusLang.tr("WebDAV: check the login and the app password. Sync is stopped until then.","WebDAV: sprawdź login i hasło aplikacji. Do tego czasu synchronizacja stoi.")
+                :PlusLang.tr("WebDAV: the server limits signing in. Sync is stopped; try again later.","WebDAV: serwer ogranicza logowanie. Synchronizacja stoi; spróbuj później."),android.widget.Toast.LENGTH_LONG).show();
         }});
     }
     public static void diagnostic(Throwable error) {
@@ -54,7 +55,7 @@ public final class DavProvider implements c {
         return config;
     }
     public void a() { accessor=null; }
-    public void a(Context context) { context.startActivity(new Intent(context,DavSetupActivity.class)); }
+    public void a(Context context) { context.startActivity(new Intent(context,WebDavSetupActivity.class)); }
     public void b(Context context) {
         configFile().delete(); accessor=null;
         android.support.v4.b.f.a(context).a(new Intent("com.youneedabudget.ynab.intent.action.DROPBOX_UNLINKED"));
@@ -62,7 +63,7 @@ public final class DavProvider implements c {
     public boolean b() { try { config();return true; } catch(Exception e) { return false; } }
     public synchronized z c() {
         if(accessor==null) try { accessor=new WriteAccessor(context(),config()); }
-        catch(Throwable e) { diagnostic(e);throw new IllegalStateException("WebDAV TEST is not configured"); }
+        catch(Throwable e) { diagnostic(e);throw new IllegalStateException("WebDAV is not configured"); }
         return accessor;
     }
 }

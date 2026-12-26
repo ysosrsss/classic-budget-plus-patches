@@ -86,7 +86,7 @@ final class BudgetGoals {
         fixed.setText(tr("Set aside each month", "Odłóż co miesiąc"));
         RadioButton refill = new RadioButton(activity);
         refill.setId(android.view.View.generateViewId());
-        refill.setText(tr("Refill using the opening balance", "Uzupełnij do kwoty, uwzględniając saldo z poprzedniego miesiąca"));
+        refill.setText(tr("Refill up to this amount, counting what is left from last month", "Uzupełnij do kwoty, uwzględniając saldo z poprzedniego miesiąca"));
         modes.addView(fixed);
         modes.addView(refill);
         modes.check(stored != null && stored.refill ? refill.getId() : fixed.getId());

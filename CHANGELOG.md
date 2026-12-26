@@ -4,6 +4,40 @@ For the full feature list and the menu paths, see the [user guide](docs/USER_GUI
 
 Releases before v1.0.0 are in the [early history](docs/EARLY_HISTORY.md).
 
+## [1.0.8-dev.7](https://github.com/ysosrsss/classic-budget-plus-patches/releases/tag/v1.0.8-dev.7) (2026-12-26)
+
+A pre-release about **reliable sync**: an entry changed while a sync is running is no longer marked as sent, folder, Koofr and WebDAV sync recover after an interrupted upload, and opening a Plus screen during a sync no longer freezes or closes the app.
+
+**Did an entry stay on the phone although everything looked sent?** The original app marked an entry as sent also when you changed it during the upload. This is fixed for new changes. To send an older one again, edit it on the phone, for example its memo. If you deleted it, delete it on the other device too.
+
+### Features
+
+- **App icon without a white frame** (new patch, on by default): the original icon fills the whole launcher tile on Android 8 and newer.
+- **Missing changes are no longer silent**: when a file from another device is damaged or missing, **Sync status** says which device it is and what to do. Until now it showed a successful sync.
+- **Report export** follows the region of the phone, so a Polish or German spreadsheet opens the file with separate columns and correct decimals.
+- **Faster on large budgets**: totals after each incoming sync, the notification history and the trends report.
+
+### Bug Fixes
+
+- **Entries changed or deleted during an upload** were marked as sent, and other devices never got the change. This was in the original app, with every sync method.
+- **Folder, Koofr and WebDAV**: after an interrupted upload and one more entry, sync stopped for good. It now goes on, also on a phone that is already stuck. A change of a few thousand entries at once was refused, and **Load the budget again** could fail after an interrupted sync.
+- **During a sync**, opening reports could close the app, and Budgeting, **To review** and Plus settings could freeze. They now wait and say so.
+- **Change sync method** and a change of the folder erased the passcode and three settings of the original app.
+- **A conflict in a scheduled split or transfer** disappeared without a trace. It is now shown. After you resolve a conflict, the category balance is right at once.
+- **Scheduled transactions** (Dropbox): one schedule without a category, or a split with such a part or with parts that do not add up, stopped the phone from entering all of them. YNAB on the computer allows such a schedule. The others are now entered, and the list says which one needs a correction.
+- **Budgeting calculator** rounded the number you multiply or divide by to two decimals: 1000 × 1.085 gave 1090 instead of 1085.
+- **Categories and payees left out of a report** were remembered by a row number. After the budget was loaded again, or in another budget, the report could silently leave out a different category.
+- **Reports**: a custom range you cancel halfway no longer changes the report, and a group that a refund brought to zero stays on the list.
+- **Hidden categories** show under their own name, with the group they came from, in reports, the bank review, conflicts and schedules.
+- **Bank import**: a card hold or a cancelled payment without a booking date blocked the whole bank, a payment sent twice in one download was proposed twice, and a review opened days later showed a false difference. A booked hold no longer turns a reconciled entry back into a cleared one. **Adjust to the bank** now needs data downloaded today.
+- **Notifications**: a payment message without its title line was not recognized, and of two payments with the same text that Plus could not read, for example the same ticket on two days, only one was kept. **Learn from a notification** could close the app after you left the screen.
+- **One damaged bank name or notification profile** no longer blocks the others. With more than 200 names in **Payees and accounts** you can change or remove one again; the limit is now 500.
+- **Hiding many categories** ended with “No room at the end of this list”.
+- **Hide amounts** now also covers the overspending warning.
+- **Export full app log** includes a crash that happened before a restart.
+- **Your Koofr or WebDAV password** is no longer part of the Android backup. After a restore, enter it again.
+- **Clearer texts**: correct names of buttons and screens, errors that say what to do, and report exports in Polish.
+
 ## [1.0.8-dev.6](https://github.com/ysosrsss/classic-budget-plus-patches/releases/tag/v1.0.8-dev.6) (2026-12-25)
 
 A pre-release about **speed and trust**: amounts in Budgeting save in the background, refunds from the bank are no longer proposed as income, and changing the sync method keeps your Plus settings.

@@ -102,7 +102,7 @@ public final class WebDavSetupActivity extends PlusScreen {
                 String root = DavClient.join(srv, dir);
                 if (!DavClient.testRoot(root)) throw new IOException(tr("This TEST build only accepts a folder inside YNAB4_PLUS_TEST.", "Ta wersja TEST przyjmuje tylko folder wewnątrz YNAB4_PLUS_TEST."));
                 String anchor = getSharedPreferences("dav-test-profile", 0).getString("root", root);
-                if (!anchor.equals(root)) throw new IOException(tr("This app profile is bound to another WebDAV folder. Use a fresh profile.", "Ten profil aplikacji jest powiązany z innym folderem WebDAV. Użyj nowego profilu."));
+                if (!anchor.equals(root)) throw new IOException(tr("This phone already uses another WebDAV folder. To change it: Plus settings → Change sync method.", "Ten telefon używa już innego folderu WebDAV. Aby go zmienić: Ustawienia Plus → Zmień synchronizację."));
                 DavProvider.clearAuthenticationBlock();
                 DavClient.configure(root);
                 DavClient client = new DavClient(name, secret, null);

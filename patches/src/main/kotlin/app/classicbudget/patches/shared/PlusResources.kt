@@ -103,7 +103,8 @@ internal object PlusResources {
 
     /**
      * Android backup keeps the budget as in the original app, but not the Enable Banking connections: they hold bank
-     * account details and are useless on another phone, because the key never leaves the Android Keystore.
+     * account details and are useless on another phone, because the key never leaves the Android Keystore. The WebDAV
+     * sign-in holds a password in plain text; a restored phone asks for it again.
      */
     fun ResourcePatchContext.excludeBankFromBackup() {
         get("res/xml/cb_backup.xml", false).also { it.parentFile.mkdirs() }.writeText(
@@ -112,6 +113,7 @@ internal object PlusResources {
             <full-backup-content>
                 <exclude domain="sharedpref" path="cb-enable-banking.xml" />
                 <exclude domain="sharedpref" path="cb-bank-review.xml" />
+                <exclude domain="file" path="webdav-test.json" />
             </full-backup-content>
             """.trimIndent(),
         )

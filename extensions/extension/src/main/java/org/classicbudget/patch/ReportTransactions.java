@@ -70,7 +70,8 @@ final class ReportTransactions {
         accounts.clear();
         payees.clear();
         for (ReportTable.Detail detail : source) {
-            accounts.put(detail.accountGuid, detail.account);
+            // A scheduled transfer shows "from → to"; the choice is the account itself.
+            accounts.put(detail.accountGuid, detail.accountName == null ? detail.account : detail.accountName);
             String key = ReportDetailModel.payeeKey(detail);
             payees.put(key, ReportDetailModel.NO_PAYEE.equals(key) ? tr("No payee", "Bez płatnika") : detail.payee);
         }

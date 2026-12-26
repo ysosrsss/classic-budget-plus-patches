@@ -25,6 +25,12 @@ final class BankBalance {
         /** Bank accounts feeding this YNAB account; above one the bank balance is their sum. */
         int feeds;
         List<BankImportCore.Existing> existing = new ArrayList<>();
+
+        /** Everything is judged as of the download: a list opened again days later knows nothing of those days. */
+        void asOf(String day) {
+            downloadDay = day;
+            until = BankImportStore.shift(day, -BankImportCore.BOOKING_DAYS);
+        }
     }
 
     /** YNAB against the bank for one account; null without a comparable bank balance. */
@@ -68,7 +74,7 @@ final class BankBalance {
         // (PKO) never return pending lines, so the available balance can't match YNAB until they are booked.
         EnableBankingCore.Balance base = booked != null ? booked : check.bank.get(0);
         try {
-            BalanceCheck all = against(check, check.existing, ynab, base, booked, available);
+            BalanceCheck all = against(check, check.existing, ynab, base, booked, available, downloadDay);
             if (all.diff == 0) return all;
             return withoutLater(all, check, ynab, base, booked, available, downloadDay);
         } catch (ArithmeticException tooPrecise) {
@@ -79,7 +85,7 @@ final class BankBalance {
     /** {@code ynab} (the sum of {@code entries} and everything older) against the bank's balances. */
     private static BalanceCheck against(AccountCheck check, List<BankImportCore.Existing> entries, long ynab,
                                         EnableBankingCore.Balance base, EnableBankingCore.Balance booked,
-                                        EnableBankingCore.Balance available) {
+                                        EnableBankingCore.Balance available, String downloadDay) {
         BalanceCheck out = new BalanceCheck();
         out.label = base.label;
         long bank = new java.math.BigDecimal(base.amount).movePointRight(check.scale).longValueExact();
@@ -92,8 +98,8 @@ final class BankBalance {
                 out.pendingAmount += e.amount;
                 out.pending++;
             }
-            // Entered in YNAB in the last days and not booked yet (PKO gives no pending lines): a hold at most.
-            String recent = BankImportStore.today(BankImportCore.BOOKING_DAYS);
+            // Entered in YNAB in the last days before the download and not booked in it (PKO gives no pending lines): a hold at most.
+            String recent = BankImportStore.shift(downloadDay, -BankImportCore.BOOKING_DAYS);
             long waitingAmount = 0;
             int waiting = 0;
             for (BankImportCore.Existing e : entries) {
@@ -184,7 +190,7 @@ final class BankBalance {
             }
         }
         if (later == 0) return all;
-        BalanceCheck out = against(check, rest, ynab - laterAmount, base, booked, available);
+        BalanceCheck out = against(check, rest, ynab - laterAmount, base, booked, available, downloadDay);
         if (Math.abs(out.diff) >= Math.abs(all.diff)) return all;
         out.later = later;
         out.laterAmount = laterAmount;

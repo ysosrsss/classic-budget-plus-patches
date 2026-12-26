@@ -30,7 +30,7 @@ private fun BytecodePatchContext.cls(type: String) = mutableClassDefBy(type)
 
 internal val budgetResources = resourcePatch {
     execute {
-        addActivity(P + "BudgetActivity", addString("cb_budget", "Budget amounts (experimental)", "Kwoty budżetu (eksperymentalne)"))
+        addActivity(P + "BudgetActivity", addString("cb_budget", "Budget amounts", "Kwoty budżetu"))
         // Reading the budget index continues with the screen off or another app in front.
         addService(P + "BudgetIndexService")
         addPermission("android.permission.WAKE_LOCK")
@@ -48,8 +48,8 @@ internal val budgetResources = resourcePatch {
 val budgetPatch = bytecodePatch(
     name = "Budget amounts from the phone",
     description = "Set budgeted amounts, move money between categories, zero a month or quick-budget (last month / average) from the phone. " +
-        "Writes the same monthlyCategoryBudget items as YNAB 4 desktop, keeps budget notes, and refuses edits it cannot do " +
-        "safely. The original app can only read the budget.",
+        "Saves them in the same format as YNAB 4 on the computer, keeps budget notes, and refuses edits it cannot do " +
+        "safely. In the original app budgeted amounts can only be viewed.",
     default = PRODUCTION_ONLY,
 ) {
     compatibleWith(COMPATIBILITY_YNAB_CLASSIC)

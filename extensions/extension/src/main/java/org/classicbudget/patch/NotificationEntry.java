@@ -99,11 +99,6 @@ public final class NotificationEntry {
     }
 
     /**
-     * The entry on the notification's mapped account with the same amount, dated from a day before to three days after
-     * it, that no other notification is linked to (a memo marker or a claim in [taken]). The nearest date wins. Without
-     * an account mapping nothing is looked up: the same amount on any account says too little.
-     */
-    /**
      * Pairs open notifications with budget entries, one entry per notification, oldest notification first. One imported
      * from the bank (Enable Banking) closes the notification by itself, so the "To review" count drops right after an
      * import; one entered by hand is returned, keyed by notification id, to be offered on its card.
@@ -142,7 +137,12 @@ public final class NotificationEntry {
         }
     }
 
-    /** [refused]: the entry the person unlinked from this notification, never offered for it again. */
+    /**
+     * The entry on the notification's mapped account with the same amount, dated from a day before to three days after
+     * it, that no other notification is linked to (a memo marker or a claim in [taken]). The nearest date wins. Without
+     * an account mapping nothing is looked up: the same amount on any account says too little.
+     * [refused]: the entry the person unlinked from this notification, never offered for it again.
+     */
     static InBudget inBudget(BankImportStore store, MerchantNames.Seen entry, Set<String> taken, String refused) {
         try {
             if (entry.date == null || !entry.date.matches("\\d{4}-\\d{2}-\\d{2}")) return null;
@@ -297,7 +297,7 @@ public final class NotificationEntry {
                     if (alreadySaved(now, entry.id)) throw new EnableBankingCore.BankException(tr("This transaction is already in this budget.", "Ta operacja została już dodana do tego budżetu."));
                     now.enterScheduledFromAlert(s, due.accountId, entry.date, marker(entry.id));
                     MerchantStore.markReviewed(activity, entry.id);
-                    Toast.makeText(activity, tr("Entered from the schedule.", "Wprowadzono z harmonogramu."), Toast.LENGTH_LONG).show();
+                    Toast.makeText(activity, tr("Scheduled transaction entered.", "Wprowadzono zlecenie stałe."), Toast.LENGTH_LONG).show();
                 } catch (Exception failure) {
                     android.util.Log.w("ClassicBudgetPlus", "enter scheduled from a notification", failure);
                     message(activity, error(failure));
@@ -322,6 +322,11 @@ public final class NotificationEntry {
     }
 
     static Plan plan(BankImportStore store, MerchantNames.Seen entry, List<PayeeRules.Rule> rules) throws Exception {
+        return plan(store, entry, rules, true);
+    }
+
+    /** {@code category}: false for a card that only shows the payee; the category costs the most to find. */
+    static Plan plan(BankImportStore store, MerchantNames.Seen entry, List<PayeeRules.Rule> rules, boolean category) throws Exception {
         long units = store.units(entry.amount, entry.currency);
         Plan plan = new Plan();
         BankImportStore.Account account = NotificationRules.account(store, entry);
@@ -339,7 +344,7 @@ public final class NotificationEntry {
         plan.fromRule = transfer || rule != null && !transferRule;
         plan.payee = transfer ? PayeeRules.TRANSFER + peer.name
             : store.knownPayee(BankImportCore.safePayee(rule == null || transferRule ? entry.name : rule.payee));
-        plan.category = transfer ? 0 : store.notificationCategory(plan.payee, account, entry.inflow, units, entry.date);
+        plan.category = transfer || !category ? 0 : store.notificationCategory(plan.payee, account, entry.inflow, units, entry.date);
         return plan;
     }
 
@@ -581,6 +586,8 @@ public final class NotificationEntry {
 
     private static String error(Exception failure) {
         if (failure instanceof EnableBankingCore.BankException) return failure.getMessage();
+        String refused = BankImportStore.refusal(failure);
+        if (refused != null && !refused.equals(failure.getMessage())) return refused;   // the other texts of the original are English only
         return tr("Could not open or save the transaction. Check that the budget is open.", "Nie udało się otworzyć lub zapisać transakcji. Sprawdź, czy budżet jest otwarty.");
     }
 }

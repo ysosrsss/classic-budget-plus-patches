@@ -36,6 +36,8 @@ public final class SyncStatusActivity extends PlusScreen {
         content.setPadding(space, space, space, space);
         scroll.addView(content);
         setContentView(scroll);
+        // A sync that is writing makes the first look wait.
+        text(tr("Checking…", "Sprawdzam…"), 16);
     }
 
     @Override protected void onStart() {
@@ -125,6 +127,24 @@ public final class SyncStatusActivity extends PlusScreen {
             content.addView(why);
             button(tr("Load the budget again", "Wczytaj budżet ponownie"), "sync-health-reload").setOnClickListener(v -> reload(status, waiting));
         }
+        boolean incoming = "incoming".equals(status.issue);
+        if (incoming) {
+            StringBuilder devices = new StringBuilder();
+            for (SyncHealth.Missing device : status.missing) {
+                devices.append("\n• ").append(device.name.isEmpty() ? tr("device ", "urządzenie ") + device.letter
+                    : device.name + tr(" (letter ", " (litera ") + device.letter + ")").append(": ")
+                    .append(PlusLang.count(device.files, "file", "files", "plik", "pliki", "plików"))
+                    .append(tr(", since ", ", od ")).append(PlusUi.time(device.since));
+            }
+            TextView why = PlusUi.small(this, tr("This phone could not load changes from:", "Ten telefon nie wczytał zmian z:") + devices + "\n"
+                + tr("Usually an earlier file from that device is still missing. Sync that device, then this phone. If this message stays, "
+                + "open the budget in YNAB 4 on the computer, wait until it syncs and tap Load the budget again.",
+                "Zwykle brakuje jeszcze wcześniejszego pliku z tego urządzenia. Zsynchronizuj tamto urządzenie, a potem ten telefon. Jeśli komunikat "
+                + "zostanie, otwórz budżet w YNAB 4 na komputerze, poczekaj na synchronizację i dotknij „Wczytaj budżet ponownie”."));
+            why.setPadding(PlusUi.dp(this, 14), PlusUi.dp(this, 10), PlusUi.dp(this, 14), PlusUi.dp(this, 6));
+            PlusUi.id(why, "sync-health-missing");
+            content.addView(why);
+        }
         Button retry = button(limited ? tr("Retry after the pause", "Ponów po przerwie")
             : tr("Sync now", "Synchronizuj teraz"), "sync-health-retry");
         retry.setOnClickListener(v -> {
@@ -135,6 +155,10 @@ public final class SyncStatusActivity extends PlusScreen {
                 android.widget.Toast.makeText(this, tr("Could not start synchronization.", "Nie udało się uruchomić synchronizacji."),
                     android.widget.Toast.LENGTH_LONG).show();
         });
+        if (incoming) {
+            button(tr("Load the budget again", "Wczytaj budżet ponownie"), "sync-health-reload").setOnClickListener(v -> reload(status, waiting));
+            button(tr("Hide this warning", "Ukryj to ostrzeżenie"), "sync-health-hide").setOnClickListener(v -> SyncHealth.hideMissing(this, status));
+        }
         if ("auth".equals(status.issue) && "dropbox".equals(status.backend)) {
             Button link = button(tr("Reconnect Dropbox", "Połącz Dropbox ponownie"), "sync-health-reconnect");
             link.setOnClickListener(v -> new DropboxProfile().a(this));
@@ -160,7 +184,7 @@ public final class SyncStatusActivity extends PlusScreen {
         new PlusTheme.Alert(this).setTitle(tr("Load the budget again?", "Wczytać budżet ponownie?"))
             .setMessage(waiting < 0 ? tr("Plus could not check whether this phone has unsent changes. If it does, they will be lost.",
                     "Nie udało się sprawdzić, czy na tym telefonie są niewysłane zmiany. Jeśli są, przepadną.")
-                : tr("Changes not sent from this phone will be lost: ", "Zmiany niewysłane z tego telefonu przepadną: ") + waiting + tr(". Write them down first.", ". Najpierw je zapisz."))
+                : tr("Changes not sent from this phone will be lost: ", "Zmiany niewysłane z tego telefonu przepadną: ") + waiting + tr(". Write them down first.", ". Najpierw je spisz, np. na kartce."))
             .setPositiveButton(tr("Load again", "Wczytaj"), (dialog, which) -> startReload(status.id))
             .setNegativeButton(tr("Cancel", "Anuluj"), null).show();
     }

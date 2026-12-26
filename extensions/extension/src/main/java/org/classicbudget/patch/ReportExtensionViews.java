@@ -76,8 +76,8 @@ final class ReportExtensionViews {
         note(ReportsActivity.tr("Compared with ", "Porównanie z ") + ReportsActivity.label(previous.first)
             + " – " + ReportsActivity.label(previous.last), "comparison-period");
         if (filter.last.compareTo(ReportData.thisMonth()) >= 0) {
-            note(ReportsActivity.tr("The current month is incomplete. These are calendar-month totals, not equal elapsed days.",
-                "Bieżący miesiąc jest niepełny. To sumy miesięcy kalendarzowych, a nie równych odcinków dni."), "comparison-incomplete");
+            note(ReportsActivity.tr("The current month is not over yet. Whole calendar months are compared, so it has fewer days so far.",
+                "Bieżący miesiąc jeszcze trwa. Porównywane są całe miesiące kalendarzowe, więc ma na razie mniej dni."), "comparison-incomplete");
         }
         List<ReportExtensions.ComparisonRow> rows = ReportExtensions.comparison(a.data, filter);
         long current = 0, old = 0;
