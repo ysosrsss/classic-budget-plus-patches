@@ -26,6 +26,10 @@ final class ReceiptCheck {
     }
 
     static String report(Context context, boolean granted, boolean connected) {
+        return text(granted, connected, NotificationFields.sensitiveAllowed(context), banks(context));
+    }
+
+    static List<Bank> banks(Context context) {
         SharedPreferences profiles = context.getSharedPreferences("cb-alert-profiles-v1", Context.MODE_PRIVATE);
         TreeSet<String> pkgs = new TreeSet<>();
         for (String key : profiles.getAll().keySet()) if (key.startsWith("profile/")) pkgs.add(key.substring(8));
@@ -69,7 +73,32 @@ final class ReceiptCheck {
             }
             banks.add(b);
         }
-        return text(granted, connected, NotificationFields.sensitiveAllowed(context), banks);
+        return banks;
+    }
+
+    /** One line of "recently skipped" for the screen: the notification's own title and, in plain words, what became of it. */
+    static final class Skip {
+        String title = "", what = "";
+        boolean hidden;
+        /** No amount in it (an advert, a card check): not a payment that could be missing, so it is only counted. */
+        boolean noise;
+    }
+
+    /** From the stored note "title · why no rule read it · what happened" (AlertProfileListener.receive). */
+    static Skip skip(String raw) {
+        Skip s = new Skip();
+        int end = raw.length();
+        for (String mark : new String[] {" · rule ", " · rules ", " · more than ", " · " + AlertProfile.NO_RULE, " · content hidden by Android"}) {
+            int at = raw.indexOf(mark);
+            if (at >= 0 && at < end) end = at;
+        }
+        s.title = raw.substring(0, end).replace("(no title)", tr("(no title)", "(bez tytułu)"));
+        s.hidden = raw.contains(" · content hidden by Android");
+        if (s.hidden) s.what = tr("content hidden by Android", "treść ukryta przez Androida");
+        else if (raw.endsWith("kept in To review")) s.what = tr("kept in To review", "zachowane w „Do przejrzenia”");
+        else if (raw.endsWith("text muted") || raw.endsWith("title muted")) s.what = tr("ignored, as you asked", "zignorowane zgodnie z Twoim wyborem");
+        else s.noise = true;
+        return s;
     }
 
     /** The checklist from the facts alone (kept apart so the wording can be checked without a phone). */
@@ -126,6 +155,7 @@ final class ReceiptCheck {
         s = s.replace("kept in To review", "zachowane w Do przejrzenia");
         s = s.replace("no amount in the text", "brak kwoty w treści");
         s = s.replace("title muted", "tytuł wyciszony");
+        s = s.replace("text muted", "zawiera ignorowany tekst");
         s = s.replace("(no title)", "(bez tytułu)");
         s = s.replaceAll("rules (\\d+) and (\\d+) read (\\S+) differently:", "reguły $1 i $2 różnie odczytały $3:");
         s = s.replaceAll("rule (\\d+) found no amount in \"([^\"]*)\"", "reguła $1 nie odczytała kwoty z „$2”");

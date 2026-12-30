@@ -89,7 +89,7 @@ public final class NotificationReviewActivity extends PlusScreen {
         PlusUi.row(menu, tr("Bank import · Enable Banking (EU)", "Import z banku · Enable Banking"), null, null, 0, "notification-inbox-import",
             () -> startActivity(new Intent(this, EnableBankingActivity.class)));
         PlusUi.row(menu, tr("Check recent notifications", "Sprawdź ostatnie powiadomienia"), null, null, 0, "notification-inbox-rescan", () -> rescan(menu));
-        PlusUi.row(menu, tr("Always ignored titles", "Zawsze ignorowane tytuły"), null, null, 0, "notification-inbox-muted", this::showMuted);
+        PlusUi.row(menu, tr("Always ignored", "Zawsze ignorowane"), null, null, 0, "notification-inbox-muted", this::showMuted);
         PlusUi.row(menu, tr("Notification diagnostics", "Diagnostyka odbioru"), null, null, 0, "notification-inbox-diagnostics", this::showDiagnostics);
         PlusUi.row(menu, tr("Notification fields", "Pola powiadomień"), null, null, 0, "notification-inbox-fields", () -> showFields(menu));
         PlusUi.row(menu, tr("Notification profiles", "Profile powiadomień"), null, null, 0, "notification-inbox-settings",
@@ -495,34 +495,98 @@ public final class NotificationReviewActivity extends PlusScreen {
         action(actions, tr("Create a rule", "Utwórz regułę"), "notification-inbox-learn", false, true, () ->
             startActivity(new Intent(this, AlertProfilesActivity.class).putExtra(AlertProfilesActivity.EXTRA_UNKNOWN, entry.id)));
         action(actions, tr("Ignore", "Ignoruj"), "notification-inbox-ignore", false, false, () -> {
-            if (entry.title.isEmpty()) {
-                UnknownAlerts.remove(this, entry.id);
-                return;
-            }
-            String[] choices = {tr("Ignore this one", "Ignoruj to jedno"),
-                tr("Always ignore “", "Zawsze ignoruj „") + entry.title + "”"};
-            new PlusTheme.Plain(this).setItems(choices, (d, n) -> {
+            List<String> choices = new java.util.ArrayList<>();
+            choices.add(tr("Ignore this one", "Ignoruj to jedno"));
+            choices.add(tr("Always ignore with the text…", "Zawsze ignoruj z tekstem…"));
+            if (!entry.title.isEmpty()) choices.add(tr("Always ignore “", "Zawsze ignoruj „") + entry.title + "”");
+            new PlusTheme.Plain(this).setItems(choices.toArray(new String[0]), (d, n) -> {
                 if (n == 0) UnknownAlerts.remove(this, entry.id);
+                else if (n == 1) ignoreText(entry, null);
                 else UnknownAlerts.mute(this, entry);
             }).setNegativeButton(tr("Cancel", "Anuluj"), null).show();
         });
     }
 
-    /** "Always ignore" undone: tap a title to receive its notifications in "To review" again. */
+    /**
+     * "Always ignore" by a piece of text the user types, for an advert whose title changes every day. From a card ([entry]) or,
+     * to change an earlier choice, from the list of ignored ones ([old]). The line under the field says what it would hide now.
+     */
+    private void ignoreText(UnknownAlerts.Entry entry, UnknownAlerts.Muted old) {
+        String source = entry != null ? entry.source : old.source;
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(24), dp(8), dp(24), 0);
+        if (entry != null) {
+            TextView whole = text(box, (entry.title.isEmpty() ? "" : entry.title + "\n") + entry.body);
+            whole.setTextSize(13);
+            whole.setTextColor(PlusUi.secondary(this));
+            whole.setTextIsSelectable(true);
+        }
+        text(box, tr("Ignore every notification of this app that no rule reads and that contains this text in its title or body:",
+            "Ignoruj każde nierozpoznane powiadomienie tej aplikacji, które ma ten tekst w tytule lub treści:"));
+        android.widget.EditText field = new android.widget.EditText(this);
+        field.setSingleLine(true);
+        field.setText(entry != null ? UnknownAlerts.suggestedText(entry.title) : old.title);
+        field.setSelection(field.length());
+        PlusUi.id(field, "notification-ignore-text");
+        LinearLayout.LayoutParams wide = new LinearLayout.LayoutParams(-1, -2);
+        wide.leftMargin = wide.rightMargin = -dp(4); // the line of the field is drawn 4 dp inside it
+        box.addView(field, wide);
+        TextView effect = text(box, "");
+        effect.setTextSize(13);
+        PlusUi.id(effect, "notification-ignore-effect");
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(box);
+        AlertDialog.Builder builder = new PlusTheme.Plain(this).setTitle(tr("Always ignore", "Zawsze ignoruj") + " · " + appName(source))
+            .setView(scroll)
+            .setPositiveButton(old == null ? tr("Ignore", "Ignoruj") : tr("Save", "Zapisz"), (d, w) -> {
+                UnknownAlerts.muteText(this, source, field.getText().toString(), old);
+                Toast.makeText(this, tr("Ignored from now on: ", "Odtąd ignorowane: ") + field.getText().toString().trim(), Toast.LENGTH_SHORT).show();
+            })
+            .setNegativeButton(tr("Cancel", "Anuluj"), null);
+        if (old != null) builder.setNeutralButton(tr("Stop ignoring", "Przestań ignorować"), (d, w) -> {
+            UnknownAlerts.unmute(this, old);
+            Toast.makeText(this, tr("New notifications like this will show again.", "Nowe takie powiadomienia znów się pojawią."), Toast.LENGTH_LONG).show();
+        });
+        AlertDialog dialog = builder.show();
+        Runnable check = () -> {
+            String typed = field.getText().toString();
+            boolean enough = UnknownAlerts.longEnough(typed), here = entry == null || UnknownAlerts.contains(entry, typed);
+            int count = UnknownAlerts.waiting(this, source, typed);
+            effect.setText(!enough ? tr("Type at least 4 letters.", "Wpisz co najmniej 4 litery.")
+                : !here ? tr("This notification does not contain this text.", "W tym powiadomieniu nie ma takiego tekstu.")
+                : tr("Waiting cards it removes now: ", "Czekające karty, które teraz znikną: ") + count);
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(enough && here);
+        };
+        field.addTextChangedListener(new android.text.TextWatcher() {
+            public void beforeTextChanged(CharSequence s, int a, int b, int c) {
+            }
+
+            public void onTextChanged(CharSequence s, int a, int b, int c) {
+            }
+
+            public void afterTextChanged(android.text.Editable s) {
+                check.run();
+            }
+        });
+        check.run();
+    }
+
+    /** Everything ignored always; a tap changes the text or stops ignoring. */
     private void showMuted() {
         List<UnknownAlerts.Muted> muted = UnknownAlerts.muted(this);
         if (muted.isEmpty()) {
-            new PlusTheme.Plain(this).setTitle(tr("Always ignored titles", "Zawsze ignorowane tytuły"))
+            new PlusTheme.Plain(this).setTitle(tr("Always ignored", "Zawsze ignorowane"))
                 .setMessage(tr("Nothing is ignored.", "Nic nie jest ignorowane.")).setPositiveButton("OK", null).show();
             return;
         }
         String[] labels = new String[muted.size()];
-        for (int i = 0; i < labels.length; i++) labels[i] = muted.get(i).title + " · " + appName(muted.get(i).source);
-        new PlusTheme.Plain(this).setTitle(tr("Tap to stop ignoring", "Dotknij, aby przestać ignorować"))
-            .setItems(labels, (d, n) -> {
-                UnknownAlerts.unmute(this, muted.get(n));
-                Toast.makeText(this, tr("New notifications with this title will show again.", "Nowe powiadomienia z tym tytułem znów się pojawią."), Toast.LENGTH_LONG).show();
-            })
+        for (int i = 0; i < labels.length; i++) {
+            UnknownAlerts.Muted one = muted.get(i);
+            labels[i] = (one.text ? tr("with the text “", "z tekstem „") + one.title + "”" : one.title) + " · " + appName(one.source);
+        }
+        new PlusTheme.Plain(this).setTitle(tr("Tap to change or stop ignoring", "Dotknij, aby zmienić lub przestać ignorować"))
+            .setItems(labels, (d, n) -> ignoreText(null, muted.get(n)))
             .setNegativeButton(tr("Close", "Zamknij"), null).show();
     }
 
@@ -684,11 +748,120 @@ public final class NotificationReviewActivity extends PlusScreen {
             + tr(" · skipped ", " · pominięte ") + store.getInt("profile_received_SKIPPED", 0) + tr(" · errors ", " · błędy ") + store.getInt("profile_received_FAILED", 0)
             + tr("\nMatched rule number · ", "\nNumer dopasowanej reguły · ") + store.getString("last_fields", tr("none", "brak"))
             + tr("\nManual check · ", "\nRęczne sprawdzenie · ") + diagnosticRescan(store)
-            + recentSkips();
-        AlertDialog.Builder dialog = new PlusTheme.Plain(this).setTitle(tr("Notification diagnostics", "Diagnostyka odbioru")).setMessage(report)
-            .setNegativeButton(tr("Cancel", "Anuluj"), null)
-            .setPositiveButton(tr("Copy status", "Kopiuj stan odbioru"), (shown, button) -> copyStatus(report));
-        dialog.show();
+            + connections() + recentSkips();
+        LinearLayout body = PlusUi.dialogBody(this);
+        AlertDialog[] window = new AlertDialog[1];
+        Runnable profiles = () -> {
+            window[0].dismiss();
+            startActivity(new Intent(this, AlertProfilesActivity.class));
+        };
+        LinearLayout phone = PlusUi.card(this);
+        body.addView(phone, PlusUi.cardParams(this));
+        boolean access = accessGranted(this), working = access && AlertProfileListener.connected;
+        PlusUi.row(phone, tr("Notification access", "Dostęp do powiadomień"),
+            !access ? tr("Tap to turn it on.", "Dotknij, żeby włączyć.")
+                : working ? connectedSince() : tr("Not connected yet. Turn the access off and on, or restart the phone.", "Jeszcze niepołączony. Wyłącz i włącz dostęp albo uruchom telefon ponownie."),
+            working ? tr("Works", "Działa") : access ? tr("Waiting", "Czeka") : tr("Off", "Wyłączony"),
+            working ? PlusUi.PILL_OK : PlusUi.PILL_WARN, "diagnostics-access", working ? null : profiles);
+        Boolean codes = NotificationFields.sensitiveAllowed(this);
+        if (android.os.Build.VERSION.SDK_INT >= 35 && codes != null) PlusUi.row(phone, tr("Notifications that look like codes", "Powiadomienia podobne do kodów"),
+            codes ? null : tr("Android hides them from Plus. Tap to allow.", "Android ukrywa je przed Plusem. Dotknij, żeby zezwolić."),
+            codes ? tr("Visible", "Widoczne") : tr("Hidden", "Ukryte"), codes ? PlusUi.PILL_OK : PlusUi.PILL_WARN, "diagnostics-codes",
+            codes ? null : () -> { window[0].dismiss(); ShizukuGrant.start(this); });
+
+        body.addView(PlusUi.groupLabel(this, tr("Banks", "Banki")));
+        LinearLayout banks = PlusUi.card(this);
+        body.addView(banks, PlusUi.cardParams(this));
+        List<ReceiptCheck.Bank> known = ReceiptCheck.banks(this);
+        if (known.isEmpty()) PlusUi.row(banks, tr("No bank profile yet", "Brak profilu banku"), tr("Tap to choose your bank.", "Dotknij, żeby wybrać swój bank."),
+            null, 0, "diagnostics-no-bank", profiles);
+        for (ReceiptCheck.Bank b : known) bankRow(banks, b, profiles);
+
+        int noise = 0, listed = 0;
+        LinearLayout missed = PlusUi.card(this);
+        for (String[] skip : MerchantStore.skips(this)) {
+            ReceiptCheck.Skip s = ReceiptCheck.skip(skip[1]);
+            if (s.noise) {
+                noise++;
+                continue;
+            }
+            if (listed++ >= 5) continue;
+            String when;
+            try {
+                when = formatTime(Long.parseLong(skip[0]));
+            } catch (NumberFormatException malformed) {
+                continue;
+            }
+            PlusUi.row(missed, s.title, when + "\n" + s.what, s.hidden ? tr("Hidden", "Ukryte") : null, PlusUi.PILL_WARN, "diagnostics-skip", null);
+        }
+        body.addView(PlusUi.groupLabel(this, tr("Not recognized lately", "Ostatnio nierozpoznane")));
+        if (listed > 0) body.addView(missed, PlusUi.cardParams(this));
+        String rest = listed == 0 ? tr("Nothing with an amount.", "Nic z kwotą.") : "";
+        if (noise > 0) rest += (rest.isEmpty() ? "" : " ") + tr("Without an amount (adverts, card checks): ", "Bez kwoty (reklamy, sprawdzenia karty): ") + noise;
+        if (!rest.isEmpty()) body.addView(PlusUi.small(this, rest));
+
+        LinearLayout technical = PlusUi.card(this);
+        LinearLayout.LayoutParams under = PlusUi.cardParams(this);
+        under.topMargin = dp(8);
+        body.addView(technical, under);
+        TextView raw = PlusUi.small(this, report.substring(report.indexOf("YNAB Plus · Android ")));
+        raw.setTextIsSelectable(true);
+        raw.setVisibility(View.GONE);
+        View[] head = new View[1];
+        head[0] = PlusUi.row(technical, tr("Technical details", "Szczegóły techniczne"), tr("For a bug report", "Do zgłoszenia błędu"), null, 0, "diagnostics-technical", () -> {
+            boolean open = raw.getVisibility() != View.VISIBLE;
+            raw.setVisibility(open ? View.VISIBLE : View.GONE);
+            PlusUi.opened(head[0], open);
+            if (open) PlusUi.reveal(head[0], raw);
+        });
+        PlusUi.opened(head[0], false);
+        technical.addView(raw);
+        Button copy = PlusUi.button(this, tr("Copy status", "Kopiuj stan odbioru"), false, () -> copyStatus(report));
+        PlusUi.id(copy, "diagnostics-copy");
+        body.addView(copy, PlusUi.buttonParams(this));
+        window[0] = PlusUi.dialog(this, tr("Notification diagnostics", "Diagnostyka odbioru"), null, body);
+    }
+
+    /** Since when notifications arrive without a break; a payment before that may have come while the app was ended. */
+    private String connectedSince() {
+        List<long[]> all = MerchantStore.connections(this);
+        return all.isEmpty() ? null : tr("Without a break since ", "Bez przerwy od ") + formatTime(all.get(0)[0]);
+    }
+
+    private String connections() {
+        StringBuilder out = new StringBuilder();
+        for (long[] one : MerchantStore.connections(this)) out.append("\n").append(formatTime(one[0]))
+            .append(tr(" · payments read after the break: ", " · odczytane po przerwie: ")).append(one[1]);
+        return out.length() == 0 ? "" : tr("\n\nListener connected", "\n\nPołączenia odbiornika") + out;
+    }
+
+    /** One bank in the diagnostics: the first thing that is wrong and what to tap, or the date of its last payment. */
+    private void bankRow(LinearLayout card, ReceiptCheck.Bank b, Runnable profiles) {
+        String last = b.lastSeen.isEmpty() ? tr("No payment in the last 45 days", "Brak płatności w ostatnich 45 dniach")
+            : tr("Last payment: ", "Ostatnia płatność: ") + PlusUi.day(b.lastSeen);
+        String text = last, pill = tr("Works", "Działa");
+        int kind = PlusUi.PILL_OK;
+        Runnable action = null;
+        if (!b.on || !b.inbox) {
+            text = tr("The profile is off. Tap to turn it on.", "Profil jest wyłączony. Dotknij, żeby go włączyć.");
+            pill = tr("Off", "Wyłączony");
+            kind = PlusUi.PILL_OFF;
+            action = profiles;
+        } else if (!b.installed) {
+            text = tr("The bank's app is not on this phone, so its notifications cannot arrive.", "Aplikacji tego banku nie ma na telefonie, więc powiadomienia nie przyjdą.");
+            pill = tr("No app", "Brak aplikacji");
+            kind = PlusUi.PILL_WARN;
+        } else if (b.unreadSince >= 2) {
+            text = last + "\n" + tr("Not recognized since then: ", "Od tego czasu nierozpoznane: ") + b.unreadSince
+                + tr(". Adverts can be ignored. If these are payments, create a rule in To review.", ". Reklamy możesz zignorować. Jeśli to płatności, utwórz regułę w „Do przejrzenia”.");
+            pill = tr("Check", "Sprawdź");
+            kind = PlusUi.PILL_WARN;
+        } else if (b.lastSeen.isEmpty()) {
+            pill = tr("No payments", "Brak płatności");
+            kind = PlusUi.PILL_OFF;
+        }
+        if (b.on && b.inbox && b.budgetOpen && !b.mapped) text += "\n" + tr("No YNAB account linked: you choose it in the form.", "Bez przypisanego konta YNAB: wybierzesz je w formularzu.");
+        PlusUi.row(card, b.name, text, pill, kind, "diagnostics-bank", action);
     }
 
     /** Payment-like notifications that no rule read, newest first: why a payment did not arrive. */

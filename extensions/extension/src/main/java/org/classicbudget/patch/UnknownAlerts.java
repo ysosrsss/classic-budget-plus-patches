@@ -214,9 +214,66 @@ final class UnknownAlerts {
         MerchantStore.prefs(context).edit().putString(MUTED, muted).putString(KEY, encode(keep)).apply();
     }
 
-    /** One "Always ignore" choice: the app and the title as the user saw it. */
+    /**
+     * Like MUTED, but each value is a piece of text found anywhere in the title or the body: an advert that counts days
+     * ("6 days left", "5 days left") has another title every day. A separate key, so an older version still reads MUTED.
+     */
+    static final String MUTED_TEXTS = "unknown-muted-texts";
+
+    /** Texts are compared without case, and a line break counts as a space. */
+    private static String plain(String text) {
+        return text.replaceAll("[\\s\u00a0\u202f]+", " ").trim().toLowerCase(java.util.Locale.ROOT);
+    }
+
+    /** At least four letters: "PLN" or "50" would hide every notification of the app. */
+    static boolean longEnough(String text) {
+        return text.replaceAll("[^\\p{L}]", "").length() >= 4;
+    }
+
+    static boolean contains(Entry entry, String text) {
+        String piece = plain(text);
+        return !piece.isEmpty() && plain(entry.title + "\n" + entry.body).contains(piece);
+    }
+
+    static boolean isMutedText(String texts, Entry entry) {
+        for (Muted m : mutedList(texts)) if (m.source.equals(entry.source) && contains(entry, m.title)) return true;
+        return false;
+    }
+
+    static boolean isMutedText(Context context, Entry entry) {
+        return isMutedText(MerchantStore.prefs(context).getString(MUTED_TEXTS, ""), entry);
+    }
+
+    /** First proposal for the text: the title, or its longest part without a number when it has one. */
+    static String suggestedText(String title) {
+        if (!title.matches("(?s).*\\d.*")) return title.trim();
+        String best = "";
+        for (String part : title.split("\\S*\\d\\S*")) if (part.trim().length() > best.length()) best = part.trim();
+        return longEnough(best) ? best : "";
+    }
+
+    /** Waiting notifications of this app with this text. */
+    static int waiting(Context context, String source, String text) {
+        int count = 0;
+        for (Entry e : list(context)) if (e.source.equals(source) && contains(e, text)) count++;
+        return count;
+    }
+
+    /** "Always ignore" every notification of this app with this text; the waiting ones leave the list. [old]: the choice it replaces, or null. */
+    static synchronized void muteText(Context context, String source, String text, Muted old) {
+        android.content.SharedPreferences prefs = MerchantStore.prefs(context);
+        String titles = prefs.getString(MUTED, ""), texts = prefs.getString(MUTED_TEXTS, "");
+        if (old != null && old.text) texts = removeMuted(texts, old.source, old.title);
+        else if (old != null) titles = removeMuted(titles, old.source, old.title);
+        List<Entry> keep = new ArrayList<>();
+        for (Entry e : list(context)) if (!e.source.equals(source) || !contains(e, text)) keep.add(e);
+        prefs.edit().putString(MUTED, titles).putString(MUTED_TEXTS, addMuted(texts, source, text.trim())).putString(KEY, encode(keep)).apply();
+    }
+
+    /** One "Always ignore" choice: the app and the title as the user saw it, or (text) a piece of text the user typed. */
     static final class Muted {
         final String source, title;
+        boolean text;
 
         Muted(String source, String title) {
             this.source = source;
@@ -261,17 +318,24 @@ final class UnknownAlerts {
     }
 
     static synchronized List<Muted> muted(Context context) {
-        return mutedList(MerchantStore.prefs(context).getString(MUTED, ""));
+        List<Muted> out = mutedList(MerchantStore.prefs(context).getString(MUTED, ""));
+        for (Muted m : mutedList(MerchantStore.prefs(context).getString(MUTED_TEXTS, ""))) {
+            m.text = true;
+            out.add(m);
+        }
+        return out;
     }
 
-    /** Undoes "Always ignore": new notifications with this title are kept again (the ones ignored before are gone). */
+    /** Undoes "Always ignore": new notifications with this title or text are kept again (the ones ignored before are gone). */
     static synchronized void unmute(Context context, Muted muted) {
-        String left = removeMuted(MerchantStore.prefs(context).getString(MUTED, ""), muted.source, muted.title);
-        MerchantStore.prefs(context).edit().putString(MUTED, left).apply();
+        String key = muted.text ? MUTED_TEXTS : MUTED;
+        String left = removeMuted(MerchantStore.prefs(context).getString(key, ""), muted.source, muted.title);
+        MerchantStore.prefs(context).edit().putString(key, left).apply();
     }
 
     static synchronized boolean record(Context context, Entry entry) {
         if (entry == null || isMuted(MerchantStore.prefs(context).getString(MUTED, ""), entry.source, entry.title)) return false;
+        if (isMutedText(context, entry)) return false;
         List<Entry> all = add(decode(MerchantStore.prefs(context).getString(KEY, "")), entry, System.currentTimeMillis());
         return MerchantStore.prefs(context).edit().putString(KEY, encode(all)).commit();
     }

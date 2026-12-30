@@ -91,6 +91,8 @@ public final class NotificationEntry {
     static final class InBudget {
         String guid, date, payee;
         boolean fromBank;
+        /** A scheduled entry or a transfer dated more than a day before the notification: only offered, never linked by itself. */
+        boolean early;
 
         String describe() {
             String name = payee == null || payee.isEmpty() ? tr("(no payee)", "(bez płatnika)") : payee;
@@ -112,7 +114,7 @@ public final class NotificationEntry {
             InBudget found = inBudget(store, entry, taken, MerchantStore.refusedOf(context, entry.id));
             if (found == null) continue;
             taken.add(found.guid);
-            if (found.fromBank) MerchantStore.claim(context, entry.id, found.guid);
+            if (found.fromBank && !found.early) MerchantStore.claim(context, entry.id, found.guid);
             else manual.put(entry.id, found);
         }
         return manual;
@@ -138,9 +140,18 @@ public final class NotificationEntry {
     }
 
     /**
+     * The scheduler enters a payment on its date, but the bank takes it on the next working day (due 24 December, taken
+     * on the 28th). A transfer entered from the other bank has that bank's date (a card top-up on the 22nd), while this one
+     * books it and notifies days later (the 24th); it counts only until this side is confirmed (uncleared). Shorter than
+     * a week, so a weekly payment never points at the previous one.
+     */
+    private static final int EARLY_DAYS = 5;
+
+    /**
      * The entry on the notification's mapped account with the same amount, dated from a day before to three days after
-     * it, that no other notification is linked to (a memo marker or a claim in [taken]). The nearest date wins. Without
-     * an account mapping nothing is looked up: the same amount on any account says too little.
+     * it (one entered by the scheduler or an uncleared transfer: from EARLY_DAYS before), that no other notification is linked to (a
+     * memo marker or a claim in [taken]). The nearest date wins. Without an account mapping nothing is looked up: the
+     * same amount on any account says too little.
      * [refused]: the entry the person unlinked from this notification, never offered for it again.
      */
     static InBudget inBudget(BankImportStore store, MerchantNames.Seen entry, Set<String> taken, String refused) {
@@ -149,13 +160,18 @@ public final class NotificationEntry {
             BankImportStore.Account account = NotificationRules.account(store, entry);
             if (account == null) return null;
             long units = store.units(entry.amount, entry.currency);
-            String sql = "SELECT t.guid, substr(t.date,1,10), p.name, instr(COALESCE(t.memo,''),'[bank:')>0"
+            String sql = "SELECT t.guid, substr(t.date,1,10), p.name, instr(COALESCE(t.memo,''),'[bank:')>0,"
+                + " substr(t.date,1,10)<date(?,'-1 day')"
                 + " FROM txnTable t LEFT JOIN payeeTable p ON p._id=t.payeeId"
                 + " WHERE t.accountId=? AND t.amount=? AND t.deleted=0 AND t.parentId IS NULL"
-                + " AND substr(t.date,1,10) BETWEEN date(?,'-1 day') AND date(?,'+3 days')"
+                + " AND substr(t.date,1,10)<=date(?,'+3 days')"
+                + " AND (substr(t.date,1,10)>=date(?,'-1 day')"
+                + " OR (t.dateEnteredFromSchedule IS NOT NULL OR t.cleared=0 AND (t.targAccountId>0 OR COALESCE(t.transferGuid,'')!=''))"
+                + " AND substr(t.date,1,10)>=date(?,'-" + EARLY_DAYS + " days'))"
                 + " AND instr(COALESCE(t.memo,''),'[alert:')=0 AND instr(COALESCE(t.memo,''),'[iko:')=0"
                 + " ORDER BY abs(julianday(substr(t.date,1,10))-julianday(?)), t._id";
-            String[] params = {Long.toString(account.id), Long.toString(entry.inflow ? units : -units), entry.date, entry.date, entry.date};
+            String[] params = {entry.date, Long.toString(account.id), Long.toString(entry.inflow ? units : -units),
+                entry.date, entry.date, entry.date, entry.date};
             try (Cursor rows = store.db.rawQuery(sql, params)) {
                 while (rows.moveToNext()) {
                     String guid = rows.getString(0);
@@ -165,6 +181,7 @@ public final class NotificationEntry {
                     found.date = rows.getString(1);
                     found.payee = rows.getString(2);
                     found.fromBank = rows.getInt(3) != 0;
+                    found.early = rows.getInt(4) != 0;
                     return found;
                 }
             }

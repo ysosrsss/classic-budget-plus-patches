@@ -4,6 +4,25 @@ For the full feature list and the menu paths, see the [user guide](docs/USER_GUI
 
 Releases before v1.0.0 are in the [early history](docs/EARLY_HISTORY.md).
 
+## [1.0.8-dev.9](https://github.com/ysosrsss/classic-budget-plus-patches/releases/tag/v1.0.8-dev.9) (2026-12-30)
+
+A pre-release about **bank notifications**: fewer missed payments, fewer duplicates, and simpler screens. It does not change how the budget is saved or synced.
+
+### Features
+
+- **Payments that came while the app was closed in the background.** Some phones end apps to save the battery, and a payment that arrived then was missed. Plus now reads the notifications that are still in the status bar as soon as Android connects it again. A notification you had already swiped away cannot be read.
+- **Learn from a notification** marks the amount, the payee and the account by itself, and a “+” before the amount selects income. Usually you only check it and tap **OK**. The window needs less scrolling.
+- **Always ignore with the text…** on a **Not recognized** card: choose a part of the title or text, for example “You still have”, and adverts whose number changes every day stay away. Payments that a profile reads still arrive. **To review → Tools → Always ignored** lists and changes these texts.
+- **Notification diagnostics** is easier to read: what works, one row for each bank, and the payments not recognized lately. It also shows since when notifications arrive without a break. The full report is under **Technical details** and in **Copy status**.
+
+### Bug Fixes
+
+- **A transfer could be added twice.** A top-up imported from one bank was not recognized when the other bank sent its notification two or more days later. A transfer not yet cleared on that account is now suggested with **Already in YNAB?** for up to five days.
+- **A scheduled payment taken after a holiday** was not recognized either. An entry made by a schedule is now suggested for up to five days.
+- **A bank app's empty notification**, repeated every second or two, no longer hides the last result in the diagnostics.
+
+If payments are still missed, allow YNAB Plus to run in the background without battery limits in Android settings.
+
 ## [1.0.8-dev.8](https://github.com/ysosrsss/classic-budget-plus-patches/releases/tag/v1.0.8-dev.8) (2026-12-26)
 
 A pre-release about **Available → 0** in Budgeting and **WebDAV sync**.

@@ -182,6 +182,32 @@ final class MerchantStore {
         change.apply();
     }
 
+    private static final String CONNECTED = "listener_connected";
+
+    /** Each time Android connected the listener (after a break or a restart), newest first, with the payments read then. */
+    static synchronized void connected(Context context, int found) {
+        StringBuilder out = new StringBuilder().append(System.currentTimeMillis()).append(' ').append(found);
+        int kept = 1;
+        for (String line : prefs(context).getString(CONNECTED, "").split("\n"))
+            if (!line.isEmpty() && kept++ < 8) out.append('\n').append(line);
+        prefs(context).edit().putString(CONNECTED, out.toString()).apply();
+    }
+
+    /** {time, payments found}, newest first. */
+    static List<long[]> connections(Context context) {
+        List<long[]> out = new java.util.ArrayList<>();
+        for (String line : prefs(context).getString(CONNECTED, "").split("\n")) {
+            String[] part = line.split(" ");
+            if (part.length != 2) continue;
+            try {
+                out.add(new long[] {Long.parseLong(part[0]), Long.parseLong(part[1])});
+            } catch (NumberFormatException malformed) {
+                // a damaged line is left out
+            }
+        }
+        return out;
+    }
+
     static final String SKIPS = "recent_skips";
     static final int MAX_SKIPS = 12;
 

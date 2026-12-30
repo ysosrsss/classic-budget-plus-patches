@@ -746,75 +746,118 @@ public final class AlertProfilesActivity extends PlusScreen {
         });
     }
 
-    /** Step 3: mark amount, payee and (optionally) account in the text; step 4: check and save. */
+    /**
+     * Step 3: amount, payee and (optionally) account in the text; step 4: check and save. What AlertLearn.guess is sure of
+     * is already marked, so for a usual layout OK is enough. The whole window should fit without scrolling.
+     */
     private void learnMark(String pkg, String label, String title, String body, String kind) {
-        final AlertLearn.Pick[] picks = new AlertLearn.Pick[3];
+        final AlertLearn.Guess guess = AlertLearn.guess(title,body,kind);
+        final AlertLearn.Pick[] picks = {guess.amount,guess.payee,guess.account};
         final Object[] marks = new Object[3];
         final boolean[] payeeFromTitle = {false};
+        final String[] names = {tr("Amount","Kwota"),tr("Payee","Płatnik"),tr("Account","Konto")};
         LinearLayout form = column();
         TextView head = new TextView(this);
-        head.setText(tr("Title: ","Tytuł: ") + title + "\n\n" + tr("Select a part of the text with your finger, then press what it is.",
-            "Zaznacz palcem fragment treści, potem naciśnij, czym jest."));
+        head.setText((title.isEmpty() ? "" : tr("Title: ","Tytuł: ") + title + "\n") + (guess.amount == null
+            ? tr("Select a part of the text with your finger, then press what it is.","Zaznacz palcem fragment treści, potem naciśnij, czym jest.")
+            : tr("Check the colours. To change one, select a part of the text with your finger, then press what it is.",
+                "Sprawdź kolory. Aby coś zmienić, zaznacz palcem fragment treści, potem naciśnij, czym jest.")));
         form.addView(head);
-        CheckBox sameTitle = new CheckBox(this);
-        sameTitle.setText(tr("The title is always the same","Tytuł jest zawsze taki sam"));
-        sameTitle.setChecked(!title.isEmpty());
-        form.addView(sameTitle);
         EditText text = new EditText(this);
         text.setText(body);
+        text.setTextSize(15);
         text.setKeyListener(null);
         text.setTextIsSelectable(true);
+        PlusUi.id(text,"learn-text");
+        // Blank lines stay in the text (the marks are offsets into it) but take little room.
+        for (int i = 1; i < body.length(); i++) if (body.charAt(i) == '\n' && body.charAt(i - 1) == '\n') {
+            text.getText().setSpan(new android.text.style.RelativeSizeSpan(0.3f),i,i + 1,android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
         form.addView(text);
         TextView state = new TextView(this);
+        PlusUi.id(state,"learn-state");
         form.addView(state);
-        Runnable show = () -> state.setText(tr("Amount: ","Kwota: ") + part(body,picks[0]) + "\n" + tr("Payee: ","Płatnik: ")
-            + (payeeFromTitle[0] ? tr("notification title","tytuł powiadomienia") : part(body,picks[1])) + "\n"
-            + tr("Account (optional): ","Konto (opcjonalnie): ") + part(body,picks[2]));
+        Runnable show = () -> {
+            android.text.SpannableStringBuilder lines = new android.text.SpannableStringBuilder();
+            for (int i = 0; i < 3; i++) {
+                if (i > 0) lines.append("\n");
+                int from = lines.length();
+                lines.append(names[i]);
+                if (picks[i] != null) lines.setSpan(new android.text.style.BackgroundColorSpan(MARK_COLORS[i]),from,lines.length(),android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                if (i == 2) lines.append(tr(" (optional)"," (opcjonalnie)"));
+                lines.append(": ").append(i == 1 && payeeFromTitle[0] ? tr("notification title","tytuł powiadomienia") : part(body,picks[i]));
+            }
+            state.setText(lines);
+            android.text.Editable shown = text.getText();
+            for (int i = 0; i < 3; i++) {
+                if (marks[i] != null) shown.removeSpan(marks[i]);
+                marks[i] = null;
+                if (picks[i] == null) continue;
+                marks[i] = new android.text.style.BackgroundColorSpan(MARK_COLORS[i]);
+                shown.setSpan(marks[i],picks[i].start,picks[i].end,android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            }
+        };
         show.run();
-        String[] names = {tr("Selected = amount","Zaznaczone = kwota"),tr("Selected = payee","Zaznaczone = płatnik"),
-            tr("Selected = account","Zaznaczone = konto")};
+        CheckBox sameTitle = new CheckBox(this);
+        RadioGroup direction = new RadioGroup(this);
+        RadioButton out = new RadioButton(this), in = new RadioButton(this);
+        TextView ask = new TextView(this);
+        ask.setText(tr("The selected text is:","Zaznaczony fragment to:"));
+        ask.setPadding(0,PlusUi.dp(this,8),0,0);
+        form.addView(ask);
+        LinearLayout row = new LinearLayout(this);
+        String[] ids = {"learn-amount","learn-payee","learn-account"};
         for (int i = 0; i < 3; i++) {
             final int which = i;
             Button b = PlusUi.style(new Button(this), false);
-            b.setAllCaps(false);
             b.setText(names[i]);
+            b.setPadding(PlusUi.dp(this,4),PlusUi.dp(this,8),PlusUi.dp(this,4),PlusUi.dp(this,8));
+            PlusUi.id(b,ids[i]);
             b.setOnClickListener(v -> {
                 int a = text.getSelectionStart(), z = text.getSelectionEnd();
                 if (a < 0 || a == z) { info(tr("Select a part of the text first.","Najpierw zaznacz fragment treści.")); return; }
                 picks[which] = new AlertLearn.Pick(a,z);
                 if (which == 1) payeeFromTitle[0] = false;
-                // Colour what is marked and drop the selection, so the next long press selects a new word.
-                android.text.Editable shown = text.getText();
-                if (marks[which] != null) shown.removeSpan(marks[which]);
-                marks[which] = new android.text.style.BackgroundColorSpan(MARK_COLORS[which]);
-                shown.setSpan(marks[which],a,z,android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                android.text.Selection.setSelection(shown,z);
+                if (which == 0) {
+                    // "+10,00" is money in and "-10,00" money out, also when only the number was selected.
+                    int first = picks[0].start;
+                    String sign = body.substring(Math.max(0,first - 1),first + 1);
+                    if (sign.contains("+")) direction.check(in.getId());
+                    else if (sign.contains("-") || sign.contains("−")) direction.check(out.getId());
+                }
+                // Drop the selection, so the next long press selects a new word.
+                android.text.Selection.setSelection(text.getText(),z);
                 show.run();
             });
-            form.addView(b);
+            LinearLayout.LayoutParams place = new LinearLayout.LayoutParams(0,-2,1f);
+            if (i > 0) place.setMarginStart(PlusUi.dp(this,6));
+            row.addView(b,place);
         }
-        Button byTitle = PlusUi.style(new Button(this), false);
-        byTitle.setAllCaps(false);
-        byTitle.setText(tr("Payee = notification title","Płatnik = tytuł powiadomienia"));
-        byTitle.setOnClickListener(v -> {
-            payeeFromTitle[0] = true;
-            picks[1] = null;
-            sameTitle.setChecked(false);
-            show.run();
-        });
-        form.addView(byTitle);
-        RadioGroup direction = new RadioGroup(this);
-        RadioButton out = new RadioButton(this);
+        form.addView(row);
+        direction.setOrientation(LinearLayout.HORIZONTAL);
         out.setText(tr("Expense","Wydatek"));
         out.setId(android.view.View.generateViewId());
-        RadioButton in = new RadioButton(this);
         in.setText(tr("Income","Wpływ"));
         in.setId(android.view.View.generateViewId());
-        direction.addView(out);
-        direction.addView(in);
-        direction.check(out.getId());
+        direction.addView(out,new RadioGroup.LayoutParams(0,-2,1f));
+        direction.addView(in,new RadioGroup.LayoutParams(0,-2,1f));
+        direction.check(guess.income ? in.getId() : out.getId());
         form.addView(direction);
-        ScrollView scroll = dialogScroll();
+        sameTitle.setText(tr("The title is always the same","Tytuł jest zawsze taki sam"));
+        sameTitle.setChecked(!title.isEmpty());
+        form.addView(sameTitle);
+        if (!title.isEmpty()) {
+            Button byTitle = PlusUi.style(new Button(this), false);
+            byTitle.setText(tr("Payee = notification title","Płatnik = tytuł powiadomienia"));
+            byTitle.setOnClickListener(v -> {
+                payeeFromTitle[0] = true;
+                picks[1] = null;
+                sameTitle.setChecked(false);
+                show.run();
+            });
+            form.addView(byTitle);
+        }
+        ScrollView scroll = dialogScroll(0.68f);
         scroll.addView(form);
         editor(tr("Learn from a notification","Naucz z powiadomienia"),scroll,() -> {
             if (picks[1] == null && !payeeFromTitle[0]) throw new JSONException(tr("Mark the payee or choose the title.","Zaznacz płatnika albo wybierz tytuł."));
@@ -1066,11 +1109,13 @@ public final class AlertProfilesActivity extends PlusScreen {
     }
 
     /**
-     * A scrolling dialog body at most 55% of the screen high. On the Material theme a long custom view (the shared
+     * A scrolling dialog body at most [part] (55%) of the screen high. On the Material theme a long custom view (the shared
      * profile's JSON) otherwise grows past the screen and pushes the dialog's buttons out of reach.
      */
-    ScrollView dialogScroll() {
-        final int max = (int) (getResources().getDisplayMetrics().heightPixels * 0.55f);
+    ScrollView dialogScroll() { return dialogScroll(0.55f); }
+
+    ScrollView dialogScroll(float part) {
+        final int max = (int) (getResources().getDisplayMetrics().heightPixels * part);
         return new ScrollView(this) {
             @Override protected void onMeasure(int widthSpec, int heightSpec) {
                 int mode = MeasureSpec.getMode(heightSpec);
