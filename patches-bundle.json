@@ -1,7 +1,7 @@
 {
-  "version": "1.0.8-dev.8",
-  "download_url": "https://github.com/ysosrsss/classic-budget-plus-patches/releases/download/v1.0.8-dev.8/classic-budget-plus-v1.0.8-dev.8-production.mpp",
-  "created_at": "2026-12-26T19:06:33",
-  "description": "Classic Budget Plus 1.0.8-dev.8 (pre-release). Available to 0 keeps savings in skipped categories and covers their overspending, WebDAV works with servers that tell letter case apart, and Koofr and WebDAV sync goes on by itself after a pause.",
-  "page_url": "https://github.com/ysosrsss/classic-budget-plus-patches/releases/tag/v1.0.8-dev.8"
+  "version": "1.0.8-dev.9",
+  "download_url": "https://github.com/ysosrsss/classic-budget-plus-patches/releases/download/v1.0.8-dev.9/classic-budget-plus-v1.0.8-dev.9-production.mpp",
+  "created_at": "2026-12-30T10:31:30",
+  "description": "Classic Budget Plus 1.0.8-dev.9 (pre-release). Payments that came while the app was closed in the background are read afterwards, a transfer or a scheduled payment booked days later is recognized, and learning a notification takes fewer steps.",
+  "page_url": "https://github.com/ysosrsss/classic-budget-plus-patches/releases/tag/v1.0.8-dev.9"
 }
