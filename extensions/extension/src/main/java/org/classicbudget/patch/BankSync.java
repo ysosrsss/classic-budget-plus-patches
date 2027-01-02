@@ -163,13 +163,50 @@ final class BankSync {
                         EnableBankingActivity.summarizeSnapshot(app, snapshot);
                     } catch (Exception failed) {
                         // A background download never interrupts the user; the bank screen shows the reason.
-                        prefs(app).edit().putString("drawer_summary", tr("From bank · download failed", "Z banku · nie udało się pobrać")).apply();
+                        prefs(app).edit().putString("drawer_summary", failedText()).apply();
                     }
                 }).start();
             }
         } catch (Exception unavailable) {
             // No open budget yet or no connection: nothing to do in the background.
         }
+    }
+
+    /** One recount at a time, apart from SyncHealth.READER: it may wait for a sync that holds the budget. */
+    private static final java.util.concurrent.ExecutorService COUNTER = java.util.concurrent.Executors.newSingleThreadExecutor();
+    /** Budget, its counter of changes and the download the "From bank" text was last counted for. */
+    private static String counted = "";
+
+    /**
+     * The "From bank" text is kept from the last visit to the bank screen, so a payment entered elsewhere since then
+     * ("To review", the original form, another device) still counted as "to do". Back in the menu the last download is
+     * planned again against the budget as it is now, only after a change in the budget; the bank is not asked.
+     */
+    static void recount(Context context) {
+        final Context app = context.getApplicationContext();
+        COUNTER.execute(() -> {
+            try {
+                java.io.File budget = BankImportStore.database(app);
+                if (budget == null || !hasSaved(app)) return;
+                synchronized (BankSync.class) {
+                    if (task != null && !task.isDone()) return; // the download counts when it ends
+                }
+                if (failedText().equals(prefs(app).getString("drawer_summary", ""))) return;
+                BudgetFile.awaitFree(app, budget, true);
+                String state = budget.getName() + "|" + BudgetFile.changes(budget) + "|" + lastTime(app);
+                if (state.equals(counted)) return;
+                Snapshot saved = saved(app);
+                if (saved == null) return;
+                EnableBankingActivity.summarizeSnapshot(app, saved);
+                counted = state;
+            } catch (Exception unavailable) {
+                BankImportStore.skipped("count for the menu", unavailable); // the old text stays; the next return tries again
+            }
+        });
+    }
+
+    private static String failedText() {
+        return tr("From bank · download failed", "Z banku · nie udało się pobrać");
     }
 
     /** {@code present}: the person asked for this download now (PSU headers); false in the background. */

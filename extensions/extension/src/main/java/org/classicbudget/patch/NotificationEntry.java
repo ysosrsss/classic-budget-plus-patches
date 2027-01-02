@@ -445,20 +445,31 @@ public final class NotificationEntry {
             long accountId = (Long) BankImportStore.no(state, "u");
             long amount = (Long) BankImportStore.no(state, "y");
             String payee = (String) BankImportStore.no(state, "m");
-            boolean wrongDirection = entry.inflow ? amount <= 0 : amount >= 0;
-            if (accountId <= 0 || wrongDirection || payee == null || payee.trim().isEmpty()) {
-                message(activity, entry.inflow ? tr("Check the account, the payee and a positive inflow amount.", "Sprawdź konto, płatnika i dodatnią kwotę wpływu.")
-                    : tr("Check the account, the payee and the expense amount.", "Sprawdź konto, płatnika i kwotę wydatku."));
+            boolean inflow = amount > 0; // as in the form: the person may have corrected the direction
+            if (accountId <= 0 || amount == 0 || payee == null || payee.trim().isEmpty()) {
+                message(activity, tr("Check the account, the payee and the amount.", "Sprawdź konto, płatnika i kwotę."));
                 return false;
             }
             if (store.onBudget(accountId) && (Long) BankImportStore.no(state, "v") <= 0
                 && !payee.startsWith("Transfer : ")) {
-                message(activity, entry.inflow ? tr("Choose a category for the inflow.", "Wybierz kategorię wpływu.") : tr("Choose a category for the expense.", "Wybierz kategorię wydatku."));
+                message(activity, inflow ? tr("Choose a category for the inflow.", "Wybierz kategorię wpływu.") : tr("Choose a category for the expense.", "Wybierz kategorię wydatku."));
                 return false;
             }
             boolean confirmed = takeConfirmation(activity);
-            if (!confirmed && similarTransaction(store, accountId, amount, date(state), payee)) {
-                new PlusTheme.Plain(activity).setTitle(entry.inflow ? tr("A similar inflow is already in the budget", "Podobny wpływ jest już w budżecie")
+            boolean similar = !confirmed && similarTransaction(store, accountId, amount, date(state), payee);
+            if (!confirmed && inflow != entry.inflow) {
+                // A profile can read the direction wrongly; a minus typed or left out by mistake must not pass in silence.
+                String question = inflow ? tr("The notification was read as an expense, and the form has an inflow.", "Powiadomienie odczytano jako wydatek, a w formularzu jest wpływ.")
+                    : tr("The notification was read as an inflow, and the form has an expense.", "Powiadomienie odczytano jako wpływ, a w formularzu jest wydatek.");
+                if (similar) question += "\n\n" + tr("A similar transaction is already in the budget. Check whether it is a separate one.", "Podobna operacja jest już w budżecie. Sprawdź, czy to osobna.");
+                new PlusTheme.Plain(activity).setTitle(inflow ? tr("Save as an inflow?", "Zapisać jako wpływ?") : tr("Save as an expense?", "Zapisać jako wydatek?"))
+                    .setMessage(question)
+                    .setNegativeButton(tr("Cancel", "Anuluj"), null)
+                    .setPositiveButton(tr("Save", "Zapisz"), (dialog, button) -> confirmSave(activity)).show();
+                return false;
+            }
+            if (similar) {
+                new PlusTheme.Plain(activity).setTitle(inflow ? tr("A similar inflow is already in the budget", "Podobny wpływ jest już w budżecie")
                     : tr("A similar expense is already in the budget", "Podobny wydatek jest już w budżecie"))
                     .setMessage(tr("Check whether it is a separate transaction on this account.", "Sprawdź, czy to osobna operacja na tym koncie."))
                     .setNegativeButton(tr("Cancel", "Anuluj"), null)

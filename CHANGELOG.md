@@ -4,6 +4,51 @@ For the full feature list and the menu paths, see the [user guide](docs/USER_GUI
 
 Releases before v1.0.0 are in the [early history](docs/EARLY_HISTORY.md).
 
+## [1.0.8](https://github.com/ysosrsss/classic-budget-plus-patches/releases/tag/v1.0.8) (2027-01-02)
+
+Stable release of everything in the v1.0.8 pre-releases (dev.1 to dev.9), plus three small fixes. **Update recommended for everyone**: entries changed or deleted while a sync was running could stay on the phone, with every sync method.
+
+**Before you start**
+
+- **Coming from 1.0.7?** Update before you use **Change sync method** or **Dropbox folder**: 1.0.7 erases payee and transfer rules, notification profiles and the bank connection on the phone when you do.
+- **Did an entry stay on the phone although everything looked sent?** The fix works for new changes. To send an older entry again, edit it on the phone, for example its memo. If you deleted it, delete it on the other device too.
+- **Check your skipped categories for Available → 0.** A checked category still keeps the money left in it, but its overspending is now covered. A category set to carry its debt to the next month keeps the debt.
+- **Export a new settings backup** in **Plus settings**: it now includes goals, saved filters, Budgeting choices and bank options.
+
+### Features
+
+- **Budgeting**: groups fold, a tap on the month name shows the whole year, and a swipe changes the month. Every bulk operation lists its changes first and has **Undo**. Tap a red **Available** amount to cover it. Amounts save in the background, long names and large amounts fit, and **Available → 0** can cover only the overspending.
+- **To review**: each card shows the category and the account the expense will get. **Skip older…** clears many old cards at once, with **Undo**. **Always ignore with the text…** keeps away adverts whose number changes every day.
+- **Bank notifications**: payments that came while Android had closed the app are read afterwards, if their notifications are still in the status bar. **Learn from a notification** marks the amount, payee and account by itself. **Notification diagnostics** shows one row for each bank.
+- **Refunds** get the category of the matching purchase instead of being proposed as income.
+- **Enable Banking review** (EU only, preview): one window for each transaction, fewer questions about scheduled payments, and when one bank fails the others still download. Plus reminds you 7 days before a consent ends.
+- **Scheduled transactions**: choose **Outflow** or **Inflow** instead of typing a minus, and change the account of an existing schedule.
+- **Sync status** names the device whose file is damaged or missing and says what to do. Until now it showed a successful sync.
+- **Reports** open transactions for editing, and the CSV export follows the region of the phone.
+- **Plus settings** in four groups, one look for all windows, and clearer labels for screen readers.
+- **App icon without a white frame**: a new patch, on by default.
+
+### Bug Fixes
+
+- **The counts in the menu** (new in this release): **To review** and **From bank** kept the old number after you had dealt with the cards. They are now right as soon as you come back.
+- **Notifications without an account number** (new in this release): **Account and payee…** on the card now asks which account they are for and remembers it. Until now you had to choose it every time or look for it in **Payees and accounts**.
+- **A direction read wrongly** (new in this release): when a notification was read as an expense but was an inflow, or the other way round, the corrected form was refused. Plus now asks once and saves it.
+- **Sync, every method**: an entry changed or deleted during an upload was marked as sent, and other devices never got the change. This was in the original app.
+- **Folder, Koofr and WebDAV**: an interrupted upload could stop sync for good. Sync now goes on by itself, also after the server asks for a pause (HTTP 429). WebDAV servers that tell upper and lower case apart open a budget made on the computer; this was checked with a test server, not with a real Nextcloud.
+- **Device letters**: a failed check or an unreadable device file could silently give the phone a new letter. Plus now stops and asks.
+- **Scheduled transactions** (Dropbox): one schedule without a category stopped the phone from entering all of them.
+- **Duplicates**: a transfer or a scheduled payment that the bank booked up to five days later is now suggested with **Already in YNAB?**. A shop written in capitals by the bank no longer becomes a second payee.
+- **Budgeting calculator**: 1000 × 1.085 gave 1090 instead of 1085.
+- **Reports**: categories left out of a report could change after the budget was loaded again. Hidden categories show under their own name.
+- **Bank import**: a card hold without a booking date blocked the whole bank, and a payment sent twice was proposed twice.
+- **Notifications**: accounts masked with one star, payments without a title line and amounts without decimals are handled.
+- **Android backup** no longer contains the WebDAV password or bank connections. Enter them again after a restore.
+- **During a sync**, opening reports could close the app, and other Plus screens could freeze.
+
+### Notes
+
+Checked on Android 14 and 16 emulators with all patches on: the full set of checks of the pre-releases, two phones changing the same schedules, random input, and updates from 1.0.7, 1.0.8-dev.6 and 1.0.8-dev.9 on a copy of a real budget. On an Android 6.0 emulator: a fresh install opening the Plus screens. The pre-releases were also used on a real phone with a real budget. The round trip with YNAB 4 for Windows was not repeated for this version. The full list for each pre-release is in the [changelog](https://github.com/ysosrsss/classic-budget-plus-patches/blob/main/CHANGELOG.md).
+
 ## [1.0.8-dev.9](https://github.com/ysosrsss/classic-budget-plus-patches/releases/tag/v1.0.8-dev.9) (2026-12-30)
 
 A pre-release about **bank notifications**: fewer missed payments, fewer duplicates, and simpler screens. It does not change how the budget is saved or synced.

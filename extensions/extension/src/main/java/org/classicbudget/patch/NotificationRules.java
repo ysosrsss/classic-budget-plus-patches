@@ -27,10 +27,17 @@ final class NotificationRules {
         return "notification_account:" + source + ":" + EnableBankingCore.sha256Hex(store.key) + ":";
     }
 
+    /** The notification's account in the keys of the assignments: its ending, "@" without a number, null when it cannot be assigned. */
+    private static String ending(MerchantNames.Seen entry) {
+        if (entry.source.isEmpty()) return null;
+        if (entry.accountMask.isEmpty()) return "@";
+        return validMask(entry.accountMask) ? entry.accountMask : null;
+    }
+
     static BankImportStore.Account account(BankImportStore store, MerchantNames.Seen entry) throws Exception {
-        if (entry.source.isEmpty() || (!entry.accountMask.isEmpty() && !validMask(entry.accountMask))) return null;
-        String suffix = entry.accountMask.isEmpty() ? "@" : entry.accountMask;
-        String guid = MerchantStore.prefs(store.context).getString(accountPrefix(store,entry.source) + suffix,"");
+        String ending = ending(entry);
+        if (ending == null) return null;
+        String guid = MerchantStore.prefs(store.context).getString(accountPrefix(store, entry.source) + ending, "");
         return guid.isEmpty() ? null : store.account(guid);
     }
 
@@ -47,13 +54,12 @@ final class NotificationRules {
     }
 
     private static void edit(Activity activity, BankImportStore store, MerchantNames.Seen entry, Runnable saved) throws Exception {
-        String mask = entry.accountMask;
-        boolean hasMask = !entry.source.isEmpty() && validMask(mask);
+        String ending = ending(entry);
         PayeeRules.Rule current = PayeeRules.find(entry.name, RuleDialog.load(activity));
         LinearLayout body = PlusUi.dialogBody(activity);
 
         String[] account = {""};
-        if (hasMask) {
+        if (ending != null) {
             List<String> guids = new ArrayList<>();
             List<String> names = new ArrayList<>();
             guids.add("");
@@ -63,10 +69,12 @@ final class NotificationRules {
                 guids.add(a.guid);
                 names.add(a.name);
             }
-            int chosen = Math.max(0, guids.indexOf(MerchantStore.prefs(activity).getString(accountPrefix(store, entry.source) + mask, "")));
+            int chosen = Math.max(0, guids.indexOf(MerchantStore.prefs(activity).getString(accountPrefix(store, entry.source) + ending, "")));
             account[0] = guids.get(chosen);
             TextView[] shown = new TextView[1];
-            shown[0] = PlusUi.choiceField(body, tr("Bank account ", "Rachunek ") + mask + tr(" is the account", " to konto"), names.get(chosen), () ->
+            String label = entry.accountMask.isEmpty() ? tr("Notifications without an account number are for", "Powiadomienia bez numeru rachunku dotyczą konta")
+                : tr("Bank account ", "Rachunek ") + ending + tr(" is the account", " to konto");
+            shown[0] = PlusUi.choiceField(body, label, names.get(chosen), () ->
                 new PlusTheme.Plain(activity).setTitle(tr("YNAB account", "Konto YNAB"))
                     .setSingleChoiceItems(names.toArray(new String[0]), guids.indexOf(account[0]), (d, which) -> {
                         account[0] = guids.get(which);
@@ -109,7 +117,7 @@ final class NotificationRules {
                 // A changed text alone also saves: same payee, new text (the old, longer text would still win).
                 boolean newText = current != null && !PayeeRules.normalize(text).equals(PayeeRules.normalize(current.pattern));
                 String chosen = payee[0] == null && newText ? current.payee : payee[0];
-                save(activity, store, mask, account[0], entry, chosen, text, newText ? current.pattern : null);
+                save(activity, store, account[0], entry, chosen, text, newText ? current.pattern : null);
                 self[0].dismiss();
                 return true;
             } catch (Exception failure) {
@@ -130,7 +138,7 @@ final class NotificationRules {
             tr("Also remembered for the next notifications.", "Zapamięta się też dla następnych powiadomień."), body);
     }
 
-    private static void save(Activity activity, BankImportStore original, String mask, String guid,
+    private static void save(Activity activity, BankImportStore original, String guid,
                              MerchantNames.Seen entry, String payee, String pattern, String replaced) throws Exception {
         BankImportStore store = BankImportStore.open(activity);
         if (original.budget != store.budget || !original.key.equals(store.key)) {
@@ -144,8 +152,9 @@ final class NotificationRules {
             if (problem == null) problem = RuleDialog.transferProblem(activity, payee);
             if (problem != null) throw new EnableBankingCore.BankException(problem);
         }
-        if (!entry.source.isEmpty() && validMask(mask)) {
-            String key = accountPrefix(store,entry.source) + mask;
+        String ending = ending(entry);
+        if (ending != null) {
+            String key = accountPrefix(store, entry.source) + ending;
             SharedPreferences.Editor change = MerchantStore.prefs(activity).edit();
             if (guid.isEmpty()) change.remove(key);
             else change.putString(key, guid);
